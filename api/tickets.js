@@ -1,30 +1,22 @@
 import {q,tx} from '../lib/db.js';
-import {need} from '../lib/auth.js';
+import {session,fullName} from '../lib/actor.js';
 import {sendReply} from '../lib/mail.js';
+import {notify} from '../lib/notify.js';
 
-// Tickets : liste, fiche, brouillon, réponse, note interne, macros, relance, prise en charge,
-// transfert, étiquettes, vérifications, urgence, résolution, demandes à l’administrateur, fusion, démarchage.
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
 const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const label=r=>[r?.name,r?.surname].filter(Boolean).join(' ');
+const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
 const fill=(body,who)=>String(body).split('{p}').join(who);
-const greet=t=>t.greeting||t.customer_name||'';
 const ev=(sid,tid,actor,text,run=q)=>run('insert into events(service_id,ticket_id,actor,label) values($1,$2,$3,$4)',[sid,tid,actor,text]);
-
-async function getMe(u){
- return (await q('select id,name,surname,role,service_id from users where id=$1 and removed_at is null and verified=true',[u.id])).rows[0];
-}
-async function getTicket(sid,id){
- return (await q('select * from tickets where id=$1 and service_id=$2',[id,sid])).rows[0];
-}
+async function getTicket(sid,id){return (await q('select * from tickets where id=$1 and service_id=$2',[id,sid])).rows[0]}
 async function ownerName(uid){
  const r=(await q('select name,surname from users where id=$1',[uid])).rows[0];
- return r?label(r):'un autre membre';
+ return r?fullName(r):'un autre membre';
 }
 async function quota(sv){
  const a=(await q("select count(*)::int n from messages m join tickets t on t.id=m.ticket_id where t.service_id=$1 and m.direction='out' and m.created_at>now()-interval '24 hours'",[sv.id])).rows[0].n;
@@ -33,7 +25,6 @@ async function quota(sv){
  if(g>=(+process.env.GLOBAL_DAILY_LIMIT||280))return 'Limite d’envoi de la plateforme atteinte pour le moment. Réessayez plus tard.';
  return null;
 }
-// Applique une macro au brouillon. Renvoie 'conflict' si le brouillon a été modifié et que force n’est pas demandé.
 async function applyMacro(sv,t,m,force,who,text){
  if(!force&&t.draft!=null&&t.draft!==t.draft_base)return 'conflict';
  const d=fill(m.body,greet(t));
@@ -43,13 +34,10 @@ async function applyMacro(sv,t,m,force,who,text){
 }
 
 export default async function h(req,res){
- const j=need(req,res);if(!j)return;
+ const s=await session(req,res);if(!s)return;
+ const {me:actor,sv}=s;
  try{
-  const actor=await getMe(j);
-  if(!actor)return fail(res,401,'Compte retiré ou introuvable.');
-  const sv=(await q('select * from services where id=$1',[actor.service_id])).rows[0];
-  if(!sv||sv.status!=='active')return fail(res,403,'Espace suspendu.');
-  const who=label(actor),b=req.body||{},act=String(req.query.action||'');
+  const who=fullName(actor),b=req.body||{},act=String(req.query.action||'');
   const id=req.query.id?Number(req.query.id):null;
 
   if(req.method==='GET'&&!id)return res.json(await listTickets(sv,actor,req.query));
@@ -91,9 +79,9 @@ async function listTickets(sv,actor,qs){
  const items=rows.map(r=>({
   id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
-  owner:r.owner_id?label({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
+  owner:r.owner_id?fullName({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
   preview:r.sensitive?null:(r.last_text||'').slice(0,160),
-  late:!r.status||[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
+  late:[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
   updated_at:r.updated_at
  }));
  const cr=(await q('select x tab,count(*)::int n from tickets t, unnest(t.tabs) x where t.service_id=$1 group by x',[sv.id])).rows;
@@ -109,7 +97,9 @@ async function detail(sv,t,reveal,who){
    text:masked&&m.direction==='in'?null:m.body_text}));
  const events=(await q('select actor,label,created_at from events where ticket_id=$1 order by created_at desc',[t.id])).rows;
  const requests=(await q(`select r.id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,u.name,u.surname
-  from admin_requests r left join users u on u.id=r.requested_by where r.ticket_id=$1 order by r.created_at`,[t.id])).rows;
+  from admin_requests r left join users u on u.id=r.requested_by where r.ticket_id=$1 order by r.created_at`,[t.id])).rows
+  .map(r=>({id:r.id,situation:r.situation,answer:r.answer,created_at:r.created_at,answered_at:r.answered_at,
+   reminded_at:r.reminded_at,requested_by:fullName(r)}));
  const history=(await q('select id,number,subject,category,status from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc',[sv.id,t.customer_email,t.id])).rows;
  const duplicates=t.status===DONE?[]:(await q('select id,number,category from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4',[sv.id,t.customer_email,t.id,DONE])).rows;
  return {
@@ -147,11 +137,12 @@ async function action(act,req,res,sv,actor,who,t,b){
   const last=(await q("select message_id,refs from messages where ticket_id=$1 and direction='in' order by created_at desc limit 1",[t.id])).rows[0];
   const r=await sendReply(sv,t,last,text,who);
   await q("insert into messages(ticket_id,direction,message_id,body_text,author_name) values($1,'out',$2,$3,$4)",[t.id,r.messageId,text,who]);
-  if(t.draft_base!=null&&text!==String(t.draft_base).trim())
+  const unchanged=t.draft_base!=null&&text===String(t.draft_base).trim();
+  if(t.draft_base!=null&&!unchanged)
    await q('insert into corrections(service_id,ticket_id,macro_id,draft_original,final_text,sensitive) values($1,$2,$3,$4,$5,$6)',[sid,t.id,t.macro_id,t.draft_base,text,t.sensitive]);
-  await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()) where id=$1",[t.id,SENT]);
+  await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()),draft=null where id=$1",[t.id,SENT]);
   await ev(sid,t.id,who,`Envoyé · Objet « ${r.subject} »`);
-  return res.json({ok:true,subject:r.subject,unchanged:t.draft_base!=null&&text===String(t.draft_base).trim()});
+  return res.json({ok:true,subject:r.subject,unchanged});
  }
 
  case 'claim':{
@@ -167,7 +158,7 @@ async function action(act,req,res,sv,actor,who,t,b){
   const dst=(await q('select id,name,surname from users where id=$1 and service_id=$2 and removed_at is null and verified=true',[b.to,sid])).rows[0];
   if(!dst)return fail(res,400,'Membre introuvable.');
   await q('update tickets set owner_id=$2,updated_at=now() where id=$1',[t.id,dst.id]);
-  await ev(sid,t.id,who,`Transféré à ${label(dst)} par ${who}`);
+  await ev(sid,t.id,who,`Transféré à ${fullName(dst)} par ${who}`);
   return res.json({ok:true});
  }
 
@@ -196,6 +187,8 @@ async function action(act,req,res,sv,actor,who,t,b){
   const u=!!b.urgent;
   await q('update tickets set urgent=$2,updated_at=now() where id=$1',[t.id,u]);
   await ev(sid,t.id,who,u?'Marqué urgent':'Urgence retirée');
+  if(u)await notify(sv,'urgent',{subject:`Ticket urgent #${t.number}`,
+   lines:[`Le ticket #${t.number} (${t.category}) a été marqué urgent.`]});
   return res.json({ok:true});
  }
 
