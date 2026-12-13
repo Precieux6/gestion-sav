@@ -41,3 +41,50 @@ create table if not exists setup_messages(
 create table if not exists macros(
  id bigserial primary key, service_id uuid not null references services on delete cascade,
  name text not null, body text not null, active boolean default true);
+
+-- v0.4 : fonctionnalités de la maquette. Ajouts seulement : relancer ce fichier ne supprime aucune donnée.
+alter table services add column if not exists alert_hours int not null default 4;
+alter table services add column if not exists reassign_hours int not null default 8;        -- 0 = jamais
+alter table services add column if not exists retention_months int not null default 12;
+alter table services add column if not exists csat_enabled boolean not null default false;
+alter table services add column if not exists access_mode text not null default 'Proposer à l’agent';
+alter table services add column if not exists lb_mode text not null default 'Lien direct';
+alter table services add column if not exists labels text[] not null default array['À rappeler','Vérifier LearnyBox','Attente administrateur'];
+alter table services add column if not exists notify jsonb not null default '{"urgent":true,"sensitive":true,"late":true,"absent":true,"channel":"E-mail"}';
+
+alter table users add column if not exists surname text not null default '';
+alter table users add column if not exists absent_msg text not null default '';
+alter table users add column if not exists photo text;
+alter table users add column if not exists removed_at timestamptz;
+alter table users add column if not exists delete_at timestamptz;
+
+alter table tickets add column if not exists tabs text[] not null default array['ordinaire'];
+alter table tickets add column if not exists spam boolean not null default false;
+alter table tickets add column if not exists labels text[] not null default '{}';
+alter table tickets add column if not exists checks jsonb not null default '[]';
+alter table tickets add column if not exists procedure text not null default 'Non déterminée';
+alter table tickets add column if not exists confidence text not null default '—';
+alter table tickets add column if not exists lang text not null default 'Français';
+alter table tickets add column if not exists greeting text;
+alter table tickets add column if not exists macro_id bigint;
+alter table tickets add column if not exists draft text;
+alter table tickets add column if not exists draft_base text;
+alter table tickets add column if not exists lb jsonb;
+alter table tickets add column if not exists first_reply_at timestamptz;
+
+alter table macros add column if not exists created_at timestamptz default now();
+
+-- Corrections faites par l'agent sur un brouillon (écran « Améliorations »).
+create table if not exists corrections(
+ id bigserial primary key, service_id uuid not null references services on delete cascade,
+ ticket_id bigint references tickets on delete cascade, macro_id bigint,
+ draft_original text not null, final_text text not null, sensitive boolean not null default false,
+ applied boolean not null default false, ignored boolean not null default false, created_at timestamptz default now());
+
+-- Demandes de l'agent à l'administrateur (écran « Demandes de l’équipe »).
+create table if not exists admin_requests(
+ id bigserial primary key, service_id uuid not null references services on delete cascade,
+ ticket_id bigint not null references tickets on delete cascade, requested_by uuid references users on delete set null,
+ situation text not null, answer text, answered_by uuid references users on delete set null, answered_at timestamptz,
+ reminded_at timestamptz, created_at timestamptz default now());
+create index if not exists admin_requests_svc on admin_requests(service_id,created_at desc);
