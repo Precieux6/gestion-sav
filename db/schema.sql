@@ -156,10 +156,29 @@ alter table services add column if not exists lb_enc text;
 alter table users add column if not exists absent_since timestamptz;
 alter table users add column if not exists absent_alerted boolean not null default false;
 
--- v0.6 : identifiant stable des macros de départ. Il survit au renommage par le propriétaire :
--- le classement et la relance retrouvent ainsi la bonne macro, avec son texte modifié.
+-- v0.6 : identifiant stable des macros de départ (survit au renommage)
 alter table macros add column if not exists kind text;
 update macros set kind=name where kind is null and name in (
  'Accès : codes non reçus ou mot de passe perdu','Facture','Replay d’un webinaire','Désinscription des e-mails',
  'Question avant achat','Remboursement dans les 14 jours','Message personnel (sensible)','Promotion terminée','Relance sans réponse');
 create index if not exists macros_kind on macros(service_id,kind);
+
+-- v0.7 : archives par mois, éditeur riche, pièces jointes
+alter table tickets add column if not exists resolved_at timestamptz;
+update tickets set resolved_at=updated_at where status='Résolu' and resolved_at is null;
+create index if not exists tickets_resolved on tickets(service_id,resolved_at);
+alter table tickets add column if not exists draft_html text;
+alter table messages add column if not exists body_html text;
+
+create table if not exists attachments(
+ id bigserial primary key,
+ service_id uuid not null references services on delete cascade,
+ ticket_id bigint not null references tickets on delete cascade,
+ message_id bigint references messages on delete cascade,
+ kind text not null default 'out' check (kind in ('in','out')),
+ filename text not null,
+ mime text not null default 'application/octet-stream',
+ size int not null,
+ data bytea not null,
+ created_at timestamptz default now());
+create index if not exists attachments_ticket on attachments(ticket_id);
