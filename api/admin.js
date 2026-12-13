@@ -1,0 +1,149 @@
+import {q,tx} from '../lib/db.js';
+import {session,fullName} from '../lib/actor.js';
+
+const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
+const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
+const RETENTION=[6,12,24];
+const mins=ts=>ts?Math.round((Date.now()-new Date(ts).getTime())/60000):0;
+const clip=(s,n)=>String(s??'').trim().slice(0,n);
+const fail=(res,c,error)=>res.status(c).json({error});
+
+// Éléments qui attendent une décision ou une relance. Les rôles n’en voient pas les mêmes.
+async function relances(sv,me){
+ const out=[];
+ if(me.role==='owner'){
+  (await q(`select r.id,r.created_at,t.id tid,t.number,t.customer_name from admin_requests r join tickets t on t.id=r.ticket_id
+    where r.service_id=$1 and r.answer is null order by r.created_at`,[sv.id])).rows
+   .forEach(r=>out.push({kind:'request',title:'Demande d’un agent sans réponse',ref:`${r.customer_name||''} · #${r.number}`,ticket_id:r.tid,since_min:mins(r.created_at),action:'Ouvrir le ticket'}));
+  (await q(`select id,number,customer_name,sensitive,updated_at from tickets where service_id=$1 and status=$2
+    and (sensitive or updated_at<now()-interval '2 hours') order by updated_at`,[sv.id,DRAFT])).rows
+   .forEach(t=>out.push({kind:'draft',title:t.sensitive?'Ticket sensible à relire':'Brouillon non validé depuis plus de 2 h',ref:`${t.customer_name||''} · #${t.number}`,ticket_id:t.id,since_min:mins(t.updated_at),action:'Ouvrir'}));
+  (await q('select email,name,expires_at,created_at from invites where service_id=$1 and expires_at>now() order by created_at',[sv.id])).rows
+   .forEach(i=>out.push({kind:'invite',title:'Invitation non acceptée',ref:i.email,ticket_id:null,since_min:mins(i.created_at),action:'Ouvrir l’équipe'}));
+ }else{
+  (await q(`select r.id,r.created_at,t.id tid,t.number,t.customer_name from admin_requests r join tickets t on t.id=r.ticket_id
+    where r.service_id=$1 and r.requested_by=$2 and r.answer is null order by r.created_at`,[sv.id,me.id])).rows
+   .forEach(r=>out.push({kind:'remind',title:'Votre demande à l’administrateur est sans réponse',ref:`${r.customer_name||''} · #${r.number}`,ticket_id:r.tid,since_min:mins(r.created_at),action:'Relancer l’administrateur'}));
+ }
+ (await q(`select id,number,customer_name,updated_at from tickets where service_id=$1 and status=$2 and updated_at<now()-interval '24 hours' order by updated_at`,[sv.id,SENT])).rows
+  .forEach(t=>out.push({kind:'client',title:'Client sans réponse depuis plus de 24 h',ref:`${t.customer_name||''} · #${t.number}`,ticket_id:t.id,since_min:mins(t.updated_at),action:'Préparer la relance'}));
+ return out;
+}
+
+async function dashboard(sv,me){
+ const [tot,st,cat,del,rep]=await Promise.all([
+  q('select count(*)::int n from tickets where service_id=$1',[sv.id]),
+  q('select status,count(*)::int n from tickets where service_id=$1 group by status',[sv.id]),
+  q('select category,count(*)::int n from tickets where service_id=$1 group by category order by n desc',[sv.id]),
+  q('select round(avg(extract(epoch from (first_reply_at-created_at))/3600)::numeric,1) h from tickets where service_id=$1 and first_reply_at is not null',[sv.id]),
+  q(`select count(*)::int replied,
+      (select count(distinct c.ticket_id)::int from corrections c where c.service_id=$1) corrected
+     from tickets where service_id=$1 and first_reply_at is not null`,[sv.id])
+ ]);
+ const replied=rep.rows[0].replied,corrected=rep.rows[0].corrected;
+ const statusCount=s=>st.rows.find(r=>r.status===s)?.n||0;
+ return {
+  total:tot.rows[0].n,
+  waiting:statusCount(DRAFT),
+  reminders:(await relances(sv,me)).length,
+  avg_delay_h:del.rows[0].h==null?null:Number(del.rows[0].h),
+  unchanged_pct:replied?Math.max(0,Math.round((replied-corrected)/replied*100)):null,
+  families:cat.rows,
+  statuses:STATUSES.map(s=>({status:s,count:statusCount(s)})),
+  status_note:'Nouveau : reçu, pas encore classé. Brouillon prêt : réponse préliminaire à vérifier. Envoyé : réponse envoyée au client. Résolu : ticket clôturé définitivement. Transmis à l’administrateur : en attente de sa décision.'
+ };
+}
+
+async function stats(sv){
+ const days=await q(`select d::date day,count(t.id)::int n
+  from generate_series((current_date-6)::timestamp,current_date::timestamp,interval '1 day') d
+  left join tickets t on t.service_id=$1 and t.created_at::date=d::date
+  group by d order by d`,[sv.id]);
+ const motifs=await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id]);
+ // Pas encore de collecte des réponses de satisfaction : la moyenne reste vide tant qu’elle n’existe pas.
+ return {days:days.rows,motifs:motifs.rows,csat:{enabled:sv.csat_enabled,average:null,responses:0}};
+}
+
+async function journal(sv,res,csv){
+ const rows=(await q(`select e.created_at,e.actor,e.label,t.number from events e left join tickets t on t.id=e.ticket_id
+  where e.service_id=$1 order by e.created_at desc limit 2000`,[sv.id])).rows;
+ if(!csv)return res.json({events:rows});
+ const esc=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+ const lines=['date;ticket;evenement;auteur',...rows.map(r=>[new Date(r.created_at).toISOString(),r.number?'#'+r.number:'',r.label,r.actor].map(esc).join(';'))];
+ res.setHeader('Content-Type','text/csv; charset=utf-8');
+ res.setHeader('Content-Disposition','attachment; filename="journal-audit.csv"');
+ return res.send('\uFEFF'+lines.join('\n'));
+}
+
+async function demandes(sv,me){
+ const own=me.role!=='owner';
+ const rows=(await q(`select r.id,r.ticket_id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,
+   t.number,t.customer_name,t.category,t.status,u.name uname,u.surname usurname
+  from admin_requests r join tickets t on t.id=r.ticket_id left join users u on u.id=r.requested_by
+  where r.service_id=$1 ${own?'and r.requested_by=$2':''} order by r.created_at desc limit 200`,own?[sv.id,me.id]:[sv.id])).rows;
+ return rows.map(r=>({id:r.id,ticket_id:r.ticket_id,number:r.number,customer_name:r.customer_name,category:r.category,
+  status:r.status,situation:r.situation,answer:r.answer,requested_by:fullName({name:r.uname,surname:r.usurname}),
+  created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
+}
+
+// Export RGPD : tous les tickets et messages d’un client. L’export est journalisé.
+async function exportClient(sv,me,email,res){
+ const tickets=(await q('select * from tickets where service_id=$1 and lower(customer_email)=$2 order by created_at',[sv.id,email])).rows;
+ if(!tickets.length)return fail(res,404,'Aucun ticket pour cette adresse.');
+ const out=[];
+ for(const t of tickets){
+  const msgs=(await q('select direction,author_name,body_text,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows;
+  out.push({number:t.number,subject:t.subject,category:t.category,status:t.status,created_at:t.created_at,
+   messages:msgs.map(m=>({direction:m.direction,author:m.author_name,at:m.created_at,text:m.body_text}))});
+ }
+ await q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Export des données d’un client']);
+ res.setHeader('Content-Disposition','attachment; filename="export-client.json"');
+ return res.json({customer_email:email,exported_at:new Date(),tickets:out});
+}
+
+// Suppression RGPD : l’adresse doit être recopiée pour confirmer.
+async function purge(sv,me,b,res){
+ const email=clip(b.email,200).toLowerCase();
+ if(!email||clip(b.confirm,200).toLowerCase()!==email)return fail(res,400,'Recopiez l’adresse du client pour confirmer la suppression.');
+ const n=await tx(async c=>{
+  const r=await c.query('delete from tickets where service_id=$1 and lower(customer_email)=$2 returning id',[sv.id,email]);
+  await c.query('delete from ignored_mail where service_id=$1 and lower(from_email)=$2',[sv.id,email]);
+  await c.query('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Données d’un client supprimées (demande RGPD)']);
+  return r.rowCount;
+ });
+ return res.json({ok:true,tickets:n});
+}
+
+export default async function h(req,res){
+ const s=await session(req,res);if(!s)return;
+ const {me,sv}=s;
+ const view=String(req.query.view||''),act=String(req.query.action||''),b=req.body||{};
+ const owner=me.role==='owner';
+ try{
+  if(req.method==='GET'){
+   if(view==='relances')return res.json({items:await relances(sv,me)});
+   if(view==='demandes')return res.json({items:await demandes(sv,me)});
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(view==='dash')return res.json(await dashboard(sv,me));
+   if(view==='stats')return res.json(await stats(sv));
+   if(view==='journal')return journal(sv,res,req.query.format==='csv');
+   if(view==='retention')return res.json({months:sv.retention_months,options:RETENTION});
+   if(view==='export')return exportClient(sv,me,clip(req.query.email,200).toLowerCase(),res);
+   return fail(res,400,'Vue inconnue.');
+  }
+  if(req.method!=='POST')return res.status(405).end();
+  if(!owner)return fail(res,403,'Réservé au propriétaire.');
+  if(act==='retention'){
+   const m=Number(b.months);
+   if(!RETENTION.includes(m))return fail(res,400,'Durée non autorisée.');
+   await q('update services set retention_months=$2 where id=$1',[sv.id,m]);
+   return res.json({ok:true});
+  }
+  if(act==='csat'){
+   await q('update services set csat_enabled=$2 where id=$1',[sv.id,!!b.enabled]);
+   return res.json({ok:true});
+  }
+  if(act==='purge')return purge(sv,me,b,res);
+  return fail(res,400,'Action inconnue.');
+ }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
+}
