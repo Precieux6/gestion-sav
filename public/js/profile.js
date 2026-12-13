@@ -1,0 +1,71 @@
+// Profil : nom, prénom, photo, mot de passe, suppression du compte.
+import {$,esc,fmtDate,S,api,reg,say,load,refreshMe,openModal,closeModal,isOwner} from './core.js';
+
+function profileHtml(){
+ if(!S.delCode)S.delCode=Math.random().toString(36).slice(2,8).toUpperCase();
+ return `<div class="mbox"><div class="mbody">
+  <p class="sec">Informations</p>
+  <input id="pn" value="${esc(S.me.name)}" placeholder="Nom">
+  <input id="pp" value="${esc(S.me.surname||'')}" placeholder="Prénom">
+  <input id="pf" type="file" accept="image/*" data-c="photo">
+  <div class="acts"><button data-a="saveProfile">Enregistrer le profil</button></div>
+  <p class="sec">Changer le mot de passe</p>
+  <input id="pc" type="password" placeholder="Mot de passe actuel">
+  <input id="pw" type="password" placeholder="Nouveau mot de passe (10 caractères min.)">
+  <input id="pw2" type="password" placeholder="Confirmer le nouveau mot de passe">
+  <div class="acts"><button data-a="savePw">Changer le mot de passe</button></div>
+  <p class="sec">Supprimer le compte</p>
+  ${S.delAt
+    ?`<p class="m">Suppression programmée le ${fmtDate(S.delAt)}.</p><button class="g" data-a="cancelDel">Annuler la suppression</button>`
+    :`<p class="m">Le compte est supprimé au bout de 15 jours. Recopiez le code ci-dessous pour confirmer.</p>
+      <div class="acts"><span class="tag">${S.delCode}</span><input id="dc" placeholder="Recopiez le code"></div>
+      ${isOwner()?'<label class="chk"><input type="checkbox" id="dis"> Si je suis le seul propriétaire, je confirme la dissolution de l’équipe.</label><p class="hint">Sans dissolution, transférez d’abord votre rôle depuis Équipe.</p>':''}
+      <button class="danger" data-a="deleteAcc">Supprimer mon compte</button>`}
+ </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
+}
+
+reg.act.profile=()=>{S.photo=null;openModal(profileHtml())};
+reg.act.closeModal=()=>{closeModal();return load()};
+
+reg.act.saveProfile=async()=>{
+ try{
+  await api('auth?action=profile',{body:{name:$('#pn').value.trim(),surname:$('#pp').value.trim(),photo:S.photo||undefined}});
+  await refreshMe();S.photo=null;closeModal();say('Profil enregistré.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.savePw=async()=>{
+ try{
+  await api('auth?action=password',{body:{current:$('#pc').value,password:$('#pw').value,confirm:$('#pw2').value}});
+  closeModal();say('Mot de passe modifié.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.deleteAcc=async()=>{
+ const typed=($('#dc')?.value||'').trim().toUpperCase();
+ if(typed!==S.delCode){say('Le code ne correspond pas.',false);return load()}
+ try{
+  const r=await api('auth?action=delete-account',{body:{code:typed,expected:S.delCode,dissolve:!!$('#dis')?.checked}});
+  S.delAt=r.delete_at;closeModal();say('Compte programmé pour suppression le '+fmtDate(r.delete_at)+'.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.cancelDel=async()=>{
+ try{await api('auth?action=cancel-delete',{body:{}});S.delAt=null;closeModal();say('Suppression annulée.')}
+ catch(e){say(e.message,false)}
+ return load();
+};
+
+// La photo est réduite à 256 px avant envoi.
+reg.chg.photo=el=>{
+ const f=el.files[0];if(!f)return;
+ const img=new Image();
+ img.onload=()=>{
+  const k=Math.min(1,256/Math.max(img.width,img.height,1));
+  const c=document.createElement('canvas');
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  S.photo=c.toDataURL('image/jpeg',0.85);
+ };
+ img.src=URL.createObjectURL(f);
+};
