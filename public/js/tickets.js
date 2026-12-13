@@ -1,5 +1,5 @@
-// Tickets : liste, fiche, réponse, brouillon, macros, relances, prise en charge, transfert, vérifications, demandes.
-import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT} from './core.js';
+// Tickets : liste, fiche, réponse avec envoi différé, brouillon, macros, relances, prise en charge, transfert, vérifications, demandes.
+import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT,SEND_DELAY} from './core.js';
 
 reg.views.tickets=async()=>{
  const p=new URLSearchParams();
@@ -56,7 +56,7 @@ reg.views.ticket=async()=>{
  const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
  const acts=closed
   ?'<div class="acts"><button class="g" data-a="reopen">Rouvrir le ticket</button></div>'
-  :`<div class="acts"><button class="g" data-a="relance">Relancer</button><button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button><a class="btn g" href="${'https://formation-elearning.learnybox.com/app/crm/'}" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}<button class="ok" data-a="resolve">Marquer résolu</button></div>`;
+  :`<div class="acts"><button class="g" data-a="relance">Relancer</button><button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button><a class="btn g" href="https://formation-elearning.learnybox.com/app/crm/" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}<button class="ok" data-a="resolve">Marquer résolu</button></div>`;
  const composer=closed?'<p class="m">Ticket résolu et fermé définitivement.</p>':`
  ${tk.owner_id&&!mine?`<p class="m"><b>${esc(tk.owner)}</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>`:''}
  <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
@@ -64,8 +64,8 @@ reg.views.ticket=async()=>{
  <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
  <p class="hint">Signature : ${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}</p>
  <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
- <div id="prev" class="note" hidden></div>
- <p class="hint">Ctrl+Entrée pour envoyer.</p>`;
+ <div id="prev" class="note" ${S.prevOpen?'':'hidden'}>${esc(tk.draft||'')}\n\n— ${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}</div>
+ <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation.</p>`;
  const hist=d.history.map(x=>`<button class="row" data-a="open" data-id="${x.id}"><span>#${x.number} · ${esc(x.category)}</span><span class="tag">${esc(x.status)}</span></button>`).join('')||'<p class="m">Aucun autre ticket pour ce client.</p>';
  const events=d.events.map(e=>`<div class="kv"><span>${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')||'<p class="m">Aucun événement.</p>';
  return `<h1>${esc(tk.customer_name||'Client')} · #${tk.number}</h1>
@@ -88,13 +88,13 @@ reg.views.ticket=async()=>{
  <div class="card"><p class="sec">Journal du ticket</p>${events}</div>`;
 };
 
-// Appel d’une action de ticket, puis rechargement de l’écran.
 async function tact(name,body,ok,id=S.tid){
  try{await api(`tickets?id=${id}&action=${name}`,{body:body||{}});if(ok)say(ok)}
  catch(e){say(e.message,false)}
  return load();
 }
 
+// Envoi effectif, appelé à l’échéance du délai si l’envoi n’a pas été annulé.
 async function doReply(id,text,note,read,takeover){
  try{
   const r=await api(`tickets?id=${id}&action=reply`,{body:{text,note,read_confirmed:read,takeover:!!takeover}});
@@ -107,7 +107,6 @@ async function doReply(id,text,note,read,takeover){
  return load();
 }
 
-// Action sur le brouillon (macro, relance) : confirmation si le brouillon a été modifié.
 async function draftAct(name,body,ok){
  try{await api(`tickets?id=${S.tid}&action=${name}`,{body});say(ok)}
  catch(e){
@@ -123,16 +122,34 @@ async function draftAct(name,body,ok){
 
 reg.act.open=el=>go('ticket',{tid:+el.dataset.id});
 reg.act.tab=el=>{S.tab=el.dataset.k;S.view='tickets';S.tid=null;return load()};
-reg.act.send=()=>{
+
+// Lance l’envoi différé : le message est enregistrié comme brouillon, puis envoyé à l’échéance.
+reg.act.send=async()=>{
  const text=($('#dr')?.value||'').trim();
  if(!text){say('Écrivez un message avant d’envoyer.',false);return load()}
- if(S.undo)clearTimeout(S.undo.t);
+ if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
  const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked;
- S.undo={t:setTimeout(()=>{S.undo=null;doReply(id,text,note,read)},10000)};
+ api(`tickets?id=${id}`,{method:'PATCH',body:{draft:text}}).catch(()=>{});
+ const t=setTimeout(()=>{
+  const u=S.undo;S.undo=null;
+  if(u)doReply(u.id,u.text,u.note,u.read);
+ },SEND_DELAY*1000);
+ S.undo={t,id,text,note,read,until:Date.now()+SEND_DELAY*1000};
  say('');
  return load();
 };
-reg.act.undo=()=>{if(S.undo)clearTimeout(S.undo.t);S.undo=null;say('Envoi annulé. Votre brouillon est conservé.');return load()};
+
+// Annulation : le message revient dans l’éditeur du ticket, prêt à être corrigé.
+reg.act.undo=async()=>{
+ const u=S.undo;
+ if(!u)return load();
+ clearTimeout(u.t);S.undo=null;
+ try{await api(`tickets?id=${u.id}`,{method:'PATCH',body:{draft:u.text}})}catch{}
+ say('Envoi annulé. Votre message est revenu dans l’éditeur pour être relu.');
+ if(S.view!=='ticket'||S.tid!==u.id)return go('ticket',{tid:u.id});
+ return load();
+};
+
 reg.act.prev=()=>{S.prevOpen=!S.prevOpen;return load()};
 reg.act.reveal=()=>{S.reveal=true;return load()};
 reg.act.relance=()=>draftAct('relance',{},'Relance préparée, à valider.');
