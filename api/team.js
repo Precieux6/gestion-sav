@@ -1,0 +1,112 @@
+import {q,tx} from '../lib/db.js';
+import {session,fullName} from '../lib/actor.js';
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const clip=(s,n)=>String(s??'').trim().slice(0,n);
+const fail=(res,c,error)=>res.status(c).json({error});
+
+async function overview(sv,me){
+ const members=(await q(`select u.id,u.name,u.surname,u.email,u.role,u.absent,u.absent_msg,
+   (select count(*)::int from tickets t where t.owner_id=u.id and t.status<>'Résolu') open_tickets
+  from users u where u.service_id=$1 and u.verified=true and u.removed_at is null
+  order by (u.role='owner') desc, u.created_at`,[sv.id])).rows;
+ const invites=(await q('select email,name,expires_at from invites where service_id=$1 and expires_at>now() order by expires_at',[sv.id])).rows;
+ return {
+  service:{name:sv.name},
+  me:{id:me.id,name:fullName(me),role:me.role,absent:me.absent,absent_msg:me.absent_msg},
+  members:members.map(m=>({id:m.id,name:fullName(m),email:m.email,role:m.role,absent:m.absent,absent_msg:m.absent_msg,open_tickets:m.open_tickets})),
+  invites
+ };
+}
+
+// Performance par agent. Le taux « sans modification » est calculé par ticket : un ticket sans correction enregistrée compte comme envoyé tel quel.
+async function perf(sv){
+ const rows=(await q(`select u.id,u.name,u.surname,
+   (select count(*)::int from tickets t where t.service_id=$1 and t.owner_id=u.id and t.first_reply_at is not null) replied,
+   (select round(avg(extract(epoch from (t.first_reply_at-t.created_at))/3600)::numeric,1) from tickets t
+     where t.service_id=$1 and t.owner_id=u.id and t.first_reply_at is not null) delay_h,
+   (select count(*)::int from tickets t where t.service_id=$1 and t.owner_id=u.id and t.first_reply_at is not null
+     and not exists(select 1 from corrections c where c.ticket_id=t.id)) unchanged
+  from users u where u.service_id=$1 and u.role='agent' and u.verified=true and u.removed_at is null order by u.created_at`,[sv.id])).rows;
+ return rows.map(r=>({id:r.id,name:fullName(r),handled:r.replied,delay_h:r.delay_h==null?null:Number(r.delay_h),
+  unchanged_pct:r.replied?Math.round(r.unchanged/r.replied*100):null}));
+}
+
+async function member(sid,id){
+ return (await q('select id,name,surname,role,absent from users where id=$1 and service_id=$2 and verified=true and removed_at is null',[id,sid])).rows[0];
+}
+
+// Réaffecte les tickets ouverts d’un membre vers un autre et journalise chaque transfert.
+async function moveOpen(c,sid,fromId,to,text){
+ const r=(await c.query("update tickets set owner_id=$3,updated_at=now() where service_id=$1 and owner_id=$2 and status<>'Résolu' returning id",[sid,fromId,to.id])).rows;
+ for(const t of r)await c.query('insert into events(service_id,ticket_id,actor,label) values($1,$2,$3,$4)',[sid,t.id,to.name,text]);
+ return r.length;
+}
+
+export default async function h(req,res){
+ const s=await session(req,res);if(!s)return;
+ const {me,sv}=s;
+ const act=String(req.query.action||''),b=req.body||{},owner=me.role==='owner';
+ try{
+  if(req.method==='GET'){
+   if(req.query.view==='perf'){
+    if(!owner)return fail(res,403,'Réservé au propriétaire.');
+    return res.json({agents:await perf(sv)});
+   }
+   return res.json(await overview(sv,me));
+  }
+  if(req.method!=='POST')return res.status(405).end();
+
+  switch(act){
+
+  case 'absence':{
+   const absent=!!b.absent;
+   await q('update users set absent=$2,absent_msg=$3 where id=$1',[me.id,absent,absent?clip(b.msg,200):'']);
+   return res.json({ok:true});
+  }
+
+  case 'service-name':{
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   const name=clip(b.name,120);
+   if(!name)return fail(res,400,'Le nom du service est obligatoire.');
+   await q('update services set name=$2 where id=$1',[sv.id,name]);
+   return res.json({ok:true});
+  }
+
+  case 'revoke-invite':{
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   const r=await q('delete from invites where service_id=$1 and email=$2',[sv.id,clip(b.email,200).toLowerCase()]);
+   if(!r.rowCount)return fail(res,404,'Invitation introuvable.');
+   return res.json({ok:true});
+  }
+
+  case 'reassign':{
+   // Reprise des tickets d’un membre absent par le propriétaire.
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(!UUID.test(String(b.from||'')))return fail(res,400,'Membre introuvable.');
+   const from=await member(sv.id,b.from);
+   if(!from)return fail(res,400,'Membre introuvable.');
+   if(from.id===me.id)return fail(res,400,'Choisissez un autre membre.');
+   if(!from.absent)return fail(res,400,'Ce membre n’est pas absent.');
+   const n=await tx(c=>moveOpen(c,sv.id,from.id,{id:me.id,name:fullName(me)},`Réaffecté depuis ${fullName(from)}`));
+   return res.json({ok:true,count:n});
+  }
+
+  case 'remove':{
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(!UUID.test(String(b.member||'')))return fail(res,400,'Membre introuvable.');
+   const target=await member(sv.id,b.member);
+   if(!target)return fail(res,400,'Membre introuvable.');
+   if(target.id===me.id||target.role==='owner')return fail(res,400,'Le propriétaire ne peut pas être retiré.');
+   await tx(async c=>{
+    await c.query('update users set removed_at=now(),absent=false where id=$1',[target.id]);
+    await moveOpen(c,sv.id,target.id,{id:me.id,name:fullName(me)},`Réaffecté depuis ${fullName(target)} (membre retiré)`);
+   });
+   return res.json({ok:true});
+  }
+
+  default:
+   return fail(res,400,'Action inconnue.');
+  }
+ }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
+}
