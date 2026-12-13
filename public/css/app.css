@@ -25,6 +25,7 @@ aside nav button.on{background:var(--or);color:#fff}
 .top{display:flex;gap:8px;align-items:center;padding:12px 22px;border-bottom:.5px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:4;flex-wrap:wrap}
 #gs{flex:1;min-width:160px}
 .wrap{padding:22px;max-width:1040px;min-width:0}
+.wrap.wide{max-width:1500px}
 .card{background:var(--card);border:.5px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;min-width:0}
 .sec{font-size:13px;color:var(--br);margin:0 0 8px;font-weight:500}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -94,6 +95,52 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .auth input,.auth button{width:100%}
 details{margin:8px 0;padding:8px 12px;border:.5px solid var(--line);border-radius:10px}
 summary{cursor:pointer}
+
+/* Fiche ticket : conversation à gauche, historique du client à droite */
+.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.col{min-width:0}
+.hside{position:sticky;top:72px;max-height:calc(100vh - 92px);overflow:auto}
+.hx summary{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hmsg{border-radius:10px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.hmsg small{display:block;font-size:11px;color:var(--m);margin-bottom:2px}
+.hmsg.cl{background:var(--cl)}
+.hmsg.sp{background:var(--card2)}
+.sz{font-size:11px;color:var(--m);font-weight:400}
+
+/* Éditeur riche */
+.tools{display:flex;gap:10px;align-items:center;margin:8px 0}
+button.rnd{width:40px;height:40px;border-radius:50%;padding:0;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.fmt{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:var(--card2);border-radius:12px;margin:8px 0}
+.fb,.eb{background:var(--card);color:var(--tx);border:.5px solid var(--line);padding:5px 10px;border-radius:8px;font-size:13px}
+.fb:hover,.eb:hover{border-color:var(--or)}
+.pal{display:flex;gap:8px;padding:8px 10px;background:var(--card2);border-radius:12px;margin:6px 0}
+.sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--card)}
+.emo{display:flex;flex-wrap:wrap;gap:4px;padding:10px;background:var(--card2);border-radius:12px;margin:8px 0;max-height:160px;overflow:auto}
+.eb{font-size:18px;padding:3px 7px}
+.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:anywhere}
+.editor:focus{border-color:var(--or)}
+.editor:empty::before{content:attr(data-ph);color:var(--m)}
+.editor h3,.rich h3{margin:8px 0 4px}
+.editor table,.rich table{border-collapse:collapse;margin:6px 0}
+.editor td,.editor th{border:1px solid var(--line);padding:4px 8px;min-width:40px}
+.rich td,.rich th{border:1px solid currentColor;padding:4px 8px}
+.editor blockquote,.rich blockquote{border-left:3px solid var(--line);margin:6px 0;padding-left:10px}
+.rich blockquote{border-left-color:currentColor}
+.editor pre,.rich pre,.editor code,.rich code{background:var(--card2);color:var(--tx);border-radius:4px;padding:1px 4px}
+.editor hr,.rich hr{border:0;border-top:1px solid var(--line)}
+.rich{white-space:normal!important}
+.rich p{margin:0 0 6px}
+
+/* Pièces jointes */
+.atts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+a.att{display:inline-block;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.35);color:inherit;text-decoration:none;border:.5px solid currentColor;font-size:12px}
+a.att:hover{background:var(--or);color:#fff;border-color:var(--or)}
+.tag.att{background:var(--cl);color:var(--tx)}
+
+@media (max-width:1100px){
+ .split{grid-template-columns:1fr}
+ .hside{position:static;max-height:none}
+}
 @media (max-width:900px){
  .app{grid-template-columns:1fr}
  aside{flex-direction:row;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;padding:10px 12px}
