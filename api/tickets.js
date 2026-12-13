@@ -29,6 +29,14 @@ async function ownerName(uid){
  const r=(await q('select name,surname from users where id=$1',[uid])).rows[0];
  return r?fullName(r):'un autre membre';
 }
+
+// Erreur de stockage : message clair pour l’agent, rien n’est envoyé au client.
+const STORAGE_MSG='Le stockage des pièces jointes est indisponible pour le moment. Le fichier n’a pas été enregistré et rien n’a été envoyé : réessayez dans quelques minutes, ou prévenez l’éditeur si le problème persiste.';
+const storageError=(res,e)=>{
+ console.error('stockage',e&&e.message);
+ return res.status(503).json({code:'storage',error:STORAGE_MSG});
+};
+
 async function quota(sv){
  const a=(await q("select count(*)::int n from messages m join tickets t on t.id=m.ticket_id where t.service_id=$1 and m.direction='out' and m.created_at>now()-interval '24 hours'",[sv.id])).rows[0].n;
  if(a>=sv.daily_limit)return `Limite de ${sv.daily_limit} réponses par 24 h atteinte pour votre équipe.`;
@@ -116,7 +124,9 @@ async function downloadAttachment(sv,t,attId,reveal,res){
   [Number(attId),t.id,sv.id])).rows[0];
  if(!a)return fail(res,404,'Pièce jointe introuvable.');
  if(t.sensitive&&a.kind==='in'&&!reveal)return fail(res,403,'Pièce jointe masquée : affichez le message complet pour la consulter.');
- const buf=await loadAtt(a);
+ let buf;
+ try{buf=await loadAtt(a)}
+ catch(e){return storageError(res,e)}
  res.setHeader('Content-Type',a.mime||'application/octet-stream');
  res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
  res.setHeader('X-Content-Type-Options','nosniff');
@@ -155,7 +165,8 @@ async function listTickets(sv,actor,qs){
   id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
   owner:r.owner_id?fullName({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
-  preview:r.sensitive?null:(r.last_text||'').slice(0,160),
+  // Aperçu court : le client ne voit pas son propre texte complet dans la liste.
+  preview:r.sensitive?null:(r.last_text||'').replace(/\s+/g,' ').slice(0,140),
   late:[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
   updated_at:r.updated_at,resolved_at:r.resolved_at
  }));
@@ -220,7 +231,9 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(cur.c>=MAX_PENDING)return fail(res,400,`Maximum ${MAX_PENDING} pièces jointes par message.`);
   if(cur.s+buf.length>MAX_TOTAL)return fail(res,413,'Total des pièces jointes : 8 Mo maximum par message. Retirez un fichier ou envoyez-le dans un autre message.');
   const mime=clip(b.mime,100)||'application/octet-stream';
-  const id=await storeAtt(sid,t.id,filename,mime,buf);
+  let id;
+  try{id=await storeAtt(sid,t.id,filename,mime,buf)}
+  catch(e){return storageError(res,e)}
   return res.json({ok:true,id,filename,size:buf.length});
  }
 
@@ -255,8 +268,11 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(limit)return fail(res,429,limit);
   if(t.owner_id&&t.owner_id!==actor.id)await ev(sid,t.id,who,`Prise en charge reprise (précédemment : ${await ownerName(t.owner_id)})`);
 
-  // Octets des pièces jointes lus depuis R2 ou la base, juste avant l’envoi.
-  const files=await Promise.all(atts.map(async a=>({filename:a.filename,content:await loadAtt(a),contentType:a.mime})));
+  // Octets des pièces jointes lus avant l’envoi : si le stockage est indisponible, rien ne part.
+  let files;
+  try{files=await Promise.all(atts.map(async a=>({filename:a.filename,content:await loadAtt(a),contentType:a.mime})))}
+  catch(e){return storageError(res,e)}
+
   const last=(await q("select message_id,refs from messages where ticket_id=$1 and direction='in' order by created_at desc limit 1",[t.id])).rows[0];
   const r=await sendReply(sv,t,last,text,who,{html:emailHtml(clean),attachments:files});
   const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",
@@ -437,5 +453,3 @@ async function action(act,req,res,sv,actor,who,t,b){
   return fail(res,400,'Action inconnue.');
  }
 }
-
-async function ownerNameSafe(uid){return ownerName(uid)}
