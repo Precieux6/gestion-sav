@@ -1,5 +1,5 @@
 // Connexions (propriétaire), conservation (propriétaire), journal (tous).
-import {$,esc,fmtDate,S,api,reg,say,load,NOTIFY} from './core.js';
+import {$,esc,fmtDate,S,api,reg,say,load,NOTIFY,download} from './core.js';
 
 const ck=(b,label)=>`<div class="kv"><span>${label}</span>${b?'<b class="ok">oui</b>':'<b class="ko">non</b>'}</div>`;
 
