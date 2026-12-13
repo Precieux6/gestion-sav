@@ -14,8 +14,9 @@ export const DEFAULT_MACROS=[
  {name:'Relance sans réponse',body:'Bonjour {p}, je reviens vers vous au sujet de votre demande. Avez-vous pu vérifier ce point ? Je reste disponible pour vous aider.'}
 ];
 
+// Le champ kind garde le nom d’origine : il identifie la macro même si le propriétaire la renomme.
 export async function seedMacros(sid,run=q){
- for(const m of DEFAULT_MACROS)await run('insert into macros(service_id,name,body) values($1,$2,$3)',[sid,m.name,m.body]);
+ for(const m of DEFAULT_MACROS)await run('insert into macros(service_id,name,body,kind) values($1,$2,$3,$4)',[sid,m.name,m.body,m.name]);
 }
 
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
