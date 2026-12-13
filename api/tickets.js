@@ -11,6 +11,13 @@ const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 
+// Pièces jointes envoyées par l’agent : 2,5 Mo par fichier (limite du corps JSON), 8 par message.
+const MAX_OUT=2.5*1024*1024;
+const MAX_PENDING=8;
+const BLOCKED=/\.(exe|bat|cmd|scr|js|vbs|msi|com|ps1|sh|jar|dll|reg|lnk)$/i;
+const B64=/^[A-Za-z0-9+/=\s]+$/;
+
+const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
 const fill=(body,who)=>String(body).split('{p}').join(who);
@@ -26,6 +33,10 @@ async function quota(sv){
  const g=(await q("select count(*)::int n from messages where direction='out' and created_at>now()-interval '24 hours'")).rows[0].n;
  if(g>=(+process.env.GLOBAL_DAILY_LIMIT||280))return 'Limite d’envoi de la plateforme atteinte pour le moment. Réessayez plus tard.';
  return null;
+}
+// Pièces jointes préparées par l’agent, pas encore envoyées.
+async function pendingAtts(tid){
+ return (await q("select id,filename,mime,data from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",[tid,MAX_PENDING])).rows;
 }
 async function applyMacro(sv,t,m,force,who,text){
  if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
@@ -50,7 +61,9 @@ export default async function h(req,res){
   const t=await getTicket(sv.id,id);
   if(!t)return fail(res,404,'Ticket introuvable.');
 
+  if(req.method==='GET'&&req.query.attachment)return downloadAttachment(sv,t,req.query.attachment,req.query.reveal==='1',res);
   if(req.method==='GET')return res.json(await detail(sv,t,req.query.reveal==='1',who));
+
   if(req.method==='PATCH'){
    const sets=[],vals=[t.id];
    if(typeof b.draft_html==='string'){
@@ -71,7 +84,17 @@ export default async function h(req,res){
  }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
 }
 
-// Mois d’archives : tickets résolus, regroupés par mois de résolution (UTC).
+// Téléchargement d’une pièce jointe. Un ticket sensible n’est accessible qu’après affichage du message complet.
+async function downloadAttachment(sv,t,attId,reveal,res){
+ const a=(await q('select filename,mime,data,kind from attachments where id=$1 and ticket_id=$2 and service_id=$3',[Number(attId),t.id,sv.id])).rows[0];
+ if(!a)return fail(res,404,'Pièce jointe introuvable.');
+ if(t.sensitive&&a.kind==='in'&&!reveal)return fail(res,403,'Pièce jointe masquée : affichez le message complet pour la consulter.');
+ res.setHeader('Content-Type',a.mime||'application/octet-stream');
+ res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
+ res.setHeader('X-Content-Type-Options','nosniff');
+ return res.send(a.data);
+}
+
 async function archiveMonths(sv){
  const rows=(await q(`select to_char(resolved_at at time zone 'UTC','YYYY-MM') ym,count(*)::int n from tickets
   where service_id=$1 and status='Résolu' and resolved_at is not null group by 1 order by 1 desc`,[sv.id])).rows;
@@ -84,7 +107,7 @@ async function listTickets(sv,actor,qs){
  const archive=YM.test(qs.archive||'')?qs.archive:null;
  if(archive)add("t.status='Résolu' and to_char(t.resolved_at at time zone 'UTC','YYYY-MM')=?",archive);
  else if(qs.status&&qs.status!=='Tous'&&STATUSES.includes(qs.status))add('t.status=?',qs.status);
- else if(!qs.q)w.push("t.status<>'Résolu'"); // les tickets résolus sont dans les archives (la recherche les retrouve)
+ else if(!qs.q)w.push("t.status<>'Résolu'"); // les tickets résolus sont dans les archives ; la recherche les retrouve
  if(qs.owner==='me')add('t.owner_id=?',actor.id);
  else if(qs.owner==='none')w.push('t.owner_id is null');
  else if(UUID.test(qs.owner||''))add('t.owner_id=?',qs.owner);
@@ -116,7 +139,7 @@ async function listTickets(sv,actor,qs){
 async function detail(sv,t,reveal,who){
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
- const att=(await q('select id,message_id,filename,size from attachments where ticket_id=$1 order by id',[t.id])).rows;
+ const att=(await q('select id,message_id,kind,filename,size from attachments where ticket_id=$1 order by id',[t.id])).rows;
  const messages=(await q('select id,direction,body_text,body_html,author_name,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows
   .map(m=>{
    const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
@@ -126,14 +149,14 @@ async function detail(sv,t,reveal,who){
     attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size})),
     hidden_att:hide?mine.length:0};
   });
- const pending=att.filter(a=>a.message_id==null).map(a=>({id:a.id,filename:a.filename,size:a.size}));
+ const pending=att.filter(a=>a.kind==='out'&&a.message_id==null).map(a=>({id:a.id,filename:a.filename,size:a.size}));
  const events=(await q('select actor,label,created_at from events where ticket_id=$1 order by created_at desc',[t.id])).rows;
  const requests=(await q(`select r.id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,u.name,u.surname
   from admin_requests r left join users u on u.id=r.requested_by where r.ticket_id=$1 order by r.created_at`,[t.id])).rows
   .map(r=>({id:r.id,situation:r.situation,answer:r.answer,created_at:r.created_at,answered_at:r.answered_at,
    reminded_at:r.reminded_at,requested_by:fullName(r)}));
 
- // Historique du client : ses autres tickets, avec leurs messages (sauf tickets sensibles, masqués ici).
+ // Historique du client : ses autres tickets, avec leurs derniers messages (tickets sensibles masqués).
  const past=(await q('select id,number,subject,category,status,sensitive,created_at from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc limit 20',[sv.id,t.customer_email,t.id])).rows;
  const ids=past.filter(h=>!h.sensitive).slice(0,10).map(h=>h.id);
  const hm=ids.length?(await q("select ticket_id,direction,left(body_text,800) as txt,author_name,created_at from messages where ticket_id=any($1::bigint[]) and direction in ('in','out') order by created_at",[ids])).rows:[];
@@ -156,13 +179,35 @@ async function action(act,req,res,sv,actor,who,t,b){
  const sid=sv.id;
  switch(act){
 
+ case 'upload':{
+  // Pièce jointe préparée pour le prochain envoi. Contenu transmis en base64 dans le corps JSON.
+  const filename=clip(String(b.filename||'').replace(/[\\/:*?"<>|\r\n]/g,'_'),150)||'fichier';
+  if(BLOCKED.test(filename))return fail(res,400,'Type de fichier refusé pour des raisons de sécurité.');
+  const data=String(b.data||'');
+  if(!data||!B64.test(data))return fail(res,400,'Fichier invalide.');
+  const buf=Buffer.from(data.replace(/\s/g,''),'base64');
+  if(!buf.length)return fail(res,400,'Fichier vide.');
+  if(buf.length>MAX_OUT)return fail(res,413,'Fichier trop volumineux : 2,5 Mo maximum.');
+  const count=(await q("select count(*)::int n from attachments where ticket_id=$1 and kind='out' and message_id is null",[t.id])).rows[0].n;
+  if(count>=MAX_PENDING)return fail(res,400,`Maximum ${MAX_PENDING} pièces jointes par message.`);
+  const mime=clip(b.mime,100)||'application/octet-stream';
+  const r=(await q("insert into attachments(service_id,ticket_id,kind,filename,mime,size,data) values($1,$2,'out',$3,$4,$5,$6) returning id",
+   [sid,t.id,filename,mime,buf.length,buf])).rows[0];
+  return res.json({ok:true,id:r.id,filename,size:buf.length});
+ }
+
+ case 'attach-remove':{
+  await q("delete from attachments where id=$1 and ticket_id=$2 and kind='out' and message_id is null",[Number(b.id),t.id]);
+  return res.json({ok:true});
+ }
+
  case 'reply':{
   const clean=typeof b.html==='string'?cleanHtml(b.html.slice(0,100000)):cleanHtml(textToHtml(String(b.text||'')));
   const text=htmlToText(clean);
   if(!text)return fail(res,400,'Écrivez un message.');
   if(t.status===DONE)return fail(res,409,'Ticket résolu : rouvrez-le pour répondre.');
-  const ids=[...new Set((Array.isArray(b.attachments)?b.attachments:[]).map(Number).filter(Number.isInteger))].slice(0,8);
-  const atts=ids.length?(await q("select id,filename,mime,data from attachments where id=any($1::bigint[]) and ticket_id=$2 and message_id is null and kind='out'",[ids,t.id])).rows:[];
+  const atts=await pendingAtts(t.id);
+
   if(b.note){
    const n=(await q("insert into messages(ticket_id,direction,body_text,body_html,author_name) values($1,'note',$2,$3,$4) returning id",[t.id,text,clean,who])).rows[0];
    if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[n.id,atts.map(a=>a.id)]);
@@ -183,7 +228,8 @@ async function action(act,req,res,sv,actor,who,t,b){
    html:emailHtml(clean),
    attachments:atts.map(a=>({filename:a.filename,content:a.data,contentType:a.mime}))
   });
-  const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",[t.id,r.messageId,text,clean,who])).rows[0];
+  const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",
+   [t.id,r.messageId,text,clean,who])).rows[0];
   if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[m.id,atts.map(a=>a.id)]);
   const unchanged=t.draft_base!=null&&norm(text)===norm(t.draft_base);
   if(t.draft_base!=null&&!unchanged)
@@ -335,7 +381,6 @@ async function action(act,req,res,sv,actor,who,t,b){
    for(const tb of ['messages','events','admin_requests','corrections','attachments'])
     await c.query(`update ${tb} set ticket_id=$1 where ticket_id=$2`,[t.id,o.id]);
    // Le ticket conservé garde son brouillon et son propriétaire ; à défaut, il reprend ceux du ticket absorbé.
-   // Les étiquettes sont réunies.
    await c.query(
     `update tickets set
       labels=(select coalesce(array_agg(distinct x),'{}') from unnest(labels||$2::text[]) x),
