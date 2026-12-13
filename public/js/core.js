@@ -1,0 +1,98 @@
+// Noyau : état, appels API, navigation, rendu et délégation des actions.
+export const $=(s,r=document)=>r.querySelector(s);
+export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const fmtDate=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+export const ago=m=>m<60?`${m} min`:m<1440?`${Math.round(m/60)} h`:`${Math.round(m/1440)} j`;
+export const STAT=['Nouveau','Brouillon prêt','Envoyé','Résolu','Transmis à l’administrateur'];
+export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible'],['acces','Accès aux formations'],['webinaire','Webinaires'],['spam','Démarchage / spam']];
+// [vue, libellé, réservée au propriétaire]
+export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
+export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
+export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
+
+export const S={me:null,sv:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,delAt:null,delCode:'',prevOpen:false,info:''};
+export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
+const HIST=[];
+
+export async function api(path,o={}){
+ const method=o.method||(o.body!==undefined?'POST':'GET');
+ const r=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{'content-type':'application/json'},body:o.body!==undefined?JSON.stringify(o.body):undefined});
+ const isJson=(r.headers.get('content-type')||'').includes('application/json');
+ const j=isJson?await r.json():{};
+ if(!r.ok){const e=new Error(j.error||'Erreur '+r.status);e.status=r.status;e.code=j.code;e.owner=j.owner;throw e}
+ return j;
+}
+export const isOwner=()=>S.me?.role==='owner';
+export const say=(t,ok=true)=>{S.msg=t;S.ok=ok};
+export const kc=(a,attrs,label,v)=>`<button class="kc" data-a="${a}" ${attrs}><span>${label}</span><b>${v}</b></button>`;
+
+export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
+
+function shell(body){
+ const adm=isOwner();
+ const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
+ const note=S.msg?`<div class="notice ${S.ok?'':'ko'}">${esc(S.msg)}</div>`:'';
+ const undo=S.undo?'<div class="notice">Envoi dans 10 secondes… <button class="g" data-a="undo">Annuler l’envoi</button></div>':'';
+ return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div><button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="profile">${esc(S.me.name)} ${esc(S.me.surname||'')}</button><button class="g" data-a="logout">Se déconnecter</button><p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p></aside>
+<div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
+<div class="wrap">${note}${undo}${body}</div></div></div>`;
+}
+
+export function go(v,o={}){
+ const tid=o.tid??null;
+ if(!o.noPush&&(S.view!==v||S.tid!==tid))HIST.push({view:S.view,tid:S.tid});
+ S.view=v;S.tid=tid;S.msg='';S.reveal=false;S.editMacro=null;S.prevOpen=false;
+ return load();
+}
+export function back(){
+ const p=HIST.pop();
+ if(!p)return go(isOwner()?'dash':'tickets',{noPush:true});
+ S.view=p.view;S.tid=p.tid;S.msg='';S.reveal=false;S.prevOpen=false;
+ return load();
+}
+export function resetHistory(){HIST.length=0}
+
+export async function load(){
+ if(!S.me)return reg.toLogin();
+ const view=reg.views[S.view];
+ if(!view){S.view=isOwner()?'dash':'tickets';return load()}
+ try{draw(await view())}
+ catch(e){
+  if(e.status===401){S.me=null;return reg.toLogin()}
+  draw(shell(`<div class="card"><p class="ko">${esc(e.message)}</p></div>`));
+ }
+}
+export async function refreshMe(){S.me=await api('auth?action=me')}
+
+export const openModal=h=>{$('#modal').innerHTML=`<div class="overlay">${h}</div>`};
+export const closeModal=()=>{$('#modal').innerHTML=''};
+export function download(name,text,type='application/json'){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
+}
+
+// Actions communes
+reg.act.go=el=>go(el.dataset.v);
+reg.act.back=()=>back();
+reg.act.menu=()=>$('#side').classList.toggle('open');
+reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
+reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
+
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-a]');
+ if(!el||el.disabled)return;
+ const f=reg.act[el.dataset.a];
+ if(!f)return;
+ e.preventDefault();
+ Promise.resolve().then(()=>f(el)).catch(err=>{say(err.message,false);S.me?load():reg.toLogin()});
+});
+document.addEventListener('change',e=>{
+ const el=e.target,name=el.dataset?.c,f=name&&reg.chg[name];
+ if(!f)return;
+ Promise.resolve().then(()=>f(el)).catch(err=>{say(err.message,false);if(S.me)load()});
+});
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.key==='Enter'&&$('#dr')){e.preventDefault();reg.act.send({});return}
+ if(e.key==='Enter'&&e.target?.id==='lp'){reg.act.login({});return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const g=$('#gs');if(g){e.preventDefault();g.focus()}}
+});
