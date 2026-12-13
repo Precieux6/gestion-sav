@@ -28,6 +28,7 @@ export const isOwner=()=>S.me?.role==='owner';
 export const say=(t,ok=true)=>{S.msg=t;S.ok=ok};
 export const kc=(a,attrs,label,v)=>`<button class="kc" data-a="${a}" ${attrs}><span>${label}</span><b>${v}</b></button>`;
 
+// Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
 function shell(body){
@@ -62,7 +63,8 @@ export async function load(){
  try{draw(await view())}
  catch(e){
   if(e.status===401){S.me=null;return reg.toLogin()}
-  draw(shell(`<div class="card"><p class="ko">${esc(e.message)}</p></div>`));
+  // Une seule passe de rendu : draw() ajoute le cadre, on ne le rajoute pas ici.
+  draw(`<div class="card"><p class="ko">${esc(e.message)}</p></div>`);
  }
 }
 export async function refreshMe(){S.me=await api('auth?action=me')}
@@ -74,12 +76,12 @@ export function download(name,text,type='application/json'){
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
 }
 
-// Compte à rebours de l’envoi différé : mise à jour du seul chiffre, sans recharger l’écran (le texte saisi reste intact).
+// Compte à rebours de l’envoi différé : seul le chiffre est mis à jour, le texte saisi reste intact.
 setInterval(()=>{
  const el=$('#undo-s');
  if(el&&S.undo)el.textContent=Math.max(0,Math.ceil((S.undo.until-Date.now())/1000));
 },500);
-// Un envoi en attente est annulé si la page est quittée : le brouillon reste enregistré côté serveur.
+// Quitter la page pendant un envoi en attente demande une confirmation : l’envoi serait sinon annulé.
 window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.returnValue=''}});
 
 reg.act.go=el=>go(el.dataset.v);
