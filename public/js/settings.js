@@ -29,15 +29,15 @@ reg.views.connexions=async()=>{
   </details>
  </div>
  <div class="card"><p class="sec">3. Notifications par e-mail</p>${NOTIFY.map(([k,l])=>`<label class="chk"><input type="checkbox" data-c="notify" data-k="${k}" ${s.notify[k]?'checked':''}> ${l}</label>`).join('')}<p class="m">Toutes les notifications partent par e-mail.</p></div>
- <div class="card"><p class="sec">Accès aux formations</p><p class="m">Mode de réinitialisation des accès perdus. Remboursements et litiges de paiement restent toujours manuels.</p>
-  <select data-c="access">${s.options.access.map(o=>`<option ${o===s.access_mode?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
+ <div class="card"><p class="sec">Accès aux formations</p><p class="m">Mode de réinitialisation des accès perdus. Ce réglage sera pris en compte avec le connecteur LearnyBox : il est conservé mais sans effet pour l’instant. Remboursements et litiges de paiement restent toujours manuels.</p>
+  <select data-c="access" disabled>${s.options.access.map(o=>`<option ${o===s.access_mode?'selected':''}>${esc(o)}</option>`).join('')}</select> <span class="tag">Bientôt disponible</span></div>
  <div class="card"><p class="sec">Intelligence artificielle (clé Anthropic)</p>
   <p class="m">Votre clé est chiffrée et ne s’affiche plus après l’enregistrement. Sans clé, les brouillons viennent des macros. La facturation se fait directement chez Anthropic, à l’usage.</p>
   <div class="acts"><input id="ak" type="password" placeholder="sk-ant-…"><button data-a="saveAi">Enregistrer la clé</button>${s.ai_configured?'<button class="g" data-a="testAi">Tester</button><button class="g" data-a="clearAi">Supprimer la clé</button>':''}<span class="tag">${s.ai_configured?'Configurée':'Non configurée'}</span></div></div>
  <div class="card"><p class="sec">LearnyBox</p><p class="m">Niveau d’accès. Les clés sont chiffrées ; le connecteur sera branché ultérieurement.</p>
   <select data-c="lbmode">${s.options.lb.map(o=>`<option ${o===s.lb_mode?'selected':''}>${esc(o)}</option>`).join('')}</select>
   <div class="acts"><input id="lk" placeholder="Clé API"><input id="lsec" type="password" placeholder="Clé secrète des webhooks"><button data-a="saveLb">Enregistrer</button><span class="tag">${s.lb_configured?'Configurée':'Non configurée'}</span></div></div>
- <div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Ignorés automatiquement : réponses automatiques et absences, rapports d’échec, adresses « ne-pas-répondre », listes de diffusion, messages venant de votre propre adresse, et tout expéditeur qui écrit plus de 5 fois en 10 minutes. Ils sont conservés 30 jours avec leur motif.</p></div>`;
+ <div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Ignorés automatiquement : réponses automatiques et absences, rapports d’échec, adresses « ne-pas-répondre », listes de diffusion, messages venant de votre propre adresse, et tout expéditeur qui écrit plus de 10 fois en 10 minutes. Ils sont conservés 30 jours avec leur motif.</p></div>`;
 };
 
 reg.act.copy=el=>{navigator.clipboard?.writeText(el.dataset.t);say('Adresse copiée.');return load()};
@@ -119,7 +119,6 @@ reg.act.exportC=async()=>{
  if(!em){say('Saisissez l’adresse du client.',false);return load()}
  try{
   const j=await api('admin?view=export&email='+encodeURIComponent(em));
-  const {download}=await import('./core.js');
   download(`export-${em}.json`,JSON.stringify(j,null,2));
   say('Export prêt.');
  }catch(e){say(e.message,false)}
