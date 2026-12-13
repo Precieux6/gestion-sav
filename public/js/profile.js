@@ -1,8 +1,10 @@
 // Profil : nom, prénom, photo, mot de passe, suppression du compte.
 import {$,esc,fmtDate,S,api,reg,say,load,refreshMe,openModal,closeModal,isOwner} from './core.js';
 
+// La date de suppression vient de S.me, renseignée par auth?action=me : elle survit au rechargement.
 function profileHtml(){
  if(!S.delCode)S.delCode=Math.random().toString(36).slice(2,8).toUpperCase();
+ const delAt=S.me.delete_at;
  return `<div class="mbox"><div class="mbody">
   <p class="sec">Informations</p>
   <input id="pn" value="${esc(S.me.name)}" placeholder="Nom">
@@ -15,8 +17,8 @@ function profileHtml(){
   <input id="pw2" type="password" placeholder="Confirmer le nouveau mot de passe">
   <div class="acts"><button data-a="savePw">Changer le mot de passe</button></div>
   <p class="sec">Supprimer le compte</p>
-  ${S.delAt
-    ?`<p class="m">Suppression programmée le ${fmtDate(S.delAt)}.</p><button class="g" data-a="cancelDel">Annuler la suppression</button>`
+  ${delAt
+    ?`<p class="m">Suppression programmée le ${fmtDate(delAt)}.</p><button class="g" data-a="cancelDel">Annuler la suppression</button>`
     :`<p class="m">Le compte est supprimé au bout de 15 jours. Recopiez le code ci-dessous pour confirmer.</p>
       <div class="acts"><span class="tag">${S.delCode}</span><input id="dc" placeholder="Recopiez le code"></div>
       ${isOwner()?'<label class="chk"><input type="checkbox" id="dis"> Si je suis le seul propriétaire, je confirme la dissolution de l’équipe.</label><p class="hint">Sans dissolution, transférez d’abord votre rôle depuis Équipe.</p>':''}
@@ -46,13 +48,16 @@ reg.act.deleteAcc=async()=>{
  if(typed!==S.delCode){say('Le code ne correspond pas.',false);return load()}
  try{
   const r=await api('auth?action=delete-account',{body:{code:typed,expected:S.delCode,dissolve:!!$('#dis')?.checked}});
-  S.delAt=r.delete_at;closeModal();say('Compte programmé pour suppression le '+fmtDate(r.delete_at)+'.');
+  S.me.delete_at=r.delete_at;
+  closeModal();say('Compte programmé pour suppression le '+fmtDate(r.delete_at)+'.');
  }catch(e){say(e.message,false)}
  return load();
 };
 reg.act.cancelDel=async()=>{
- try{await api('auth?action=cancel-delete',{body:{}});S.delAt=null;closeModal();say('Suppression annulée.')}
- catch(e){say(e.message,false)}
+ try{
+  await api('auth?action=cancel-delete',{body:{}});
+  S.me.delete_at=null;closeModal();say('Suppression annulée.');
+ }catch(e){say(e.message,false)}
  return load();
 };
 
