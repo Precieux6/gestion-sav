@@ -155,3 +155,11 @@ alter table services add column if not exists ai_key_enc text;
 alter table services add column if not exists lb_enc text;
 alter table users add column if not exists absent_since timestamptz;
 alter table users add column if not exists absent_alerted boolean not null default false;
+
+-- v0.6 : identifiant stable des macros de départ. Il survit au renommage par le propriétaire :
+-- le classement et la relance retrouvent ainsi la bonne macro, avec son texte modifié.
+alter table macros add column if not exists kind text;
+update macros set kind=name where kind is null and name in (
+ 'Accès : codes non reçus ou mot de passe perdu','Facture','Replay d’un webinaire','Désinscription des e-mails',
+ 'Question avant achat','Remboursement dans les 14 jours','Message personnel (sensible)','Promotion terminée','Relance sans réponse');
+create index if not exists macros_kind on macros(service_id,kind);
