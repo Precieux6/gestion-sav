@@ -58,9 +58,10 @@ async function absentAlerts(sv){
  return rows.length;
 }
 
-// Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie par le propriétaire.
+// Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie, à partir de leur date de résolution.
 async function purgeClosed(sv){
- const r=await q("delete from tickets where service_id=$1 and status='Résolu' and updated_at<now()-make_interval(months=>$2::int) returning id",[sv.id,sv.retention_months]);
+ const r=await q(`delete from tickets where service_id=$1 and status='Résolu'
+  and coalesce(resolved_at,updated_at)<now()-make_interval(months=>$2::int) returning id`,[sv.id,sv.retention_months]);
  return r.rowCount;
 }
 
@@ -71,6 +72,8 @@ async function housekeeping(){
  await q("delete from login_fail where at<now()-interval '1 day'");
  await q("delete from signup_log where at<now()-interval '2 days'");
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
+ // Pièces jointes téléversées mais jamais envoyées.
+ await q("delete from attachments where kind='out' and message_id is null and created_at<now()-interval '1 day'");
  const due=(await q('select id,service_id,role from users where delete_at is not null and delete_at<now()')).rows;
  let n=0;
  for(const u of due){
