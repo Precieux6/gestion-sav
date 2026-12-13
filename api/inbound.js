@@ -1,5 +1,8 @@
-import {q} from '../lib/db.js';import {same} from '../lib/crypto.js';import {ingest} from '../lib/ingest.js';
-// Reçoit un courrier brut (octet-stream) du Worker Cloudflare. En-têtes : x-secret (secret commun) et x-recipient (adresse visée).
+import {q} from '../lib/db.js';
+import {same} from '../lib/crypto.js';
+import {ingest} from '../lib/ingest.js';
+
+// Reçoit un courrier brut (octet-stream) du Worker Cloudflare ou de la redirection. En-têtes : x-secret et x-recipient.
 export default async function h(req,res){
  if(req.method!=='POST')return res.status(405).end();
  if(!same(req.headers['x-secret'],process.env.INBOUND_SECRET))return res.status(401).end();
