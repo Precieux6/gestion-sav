@@ -1,5 +1,6 @@
 // Connexion, inscription, confirmation, mot de passe oublié, invitation, déconnexion.
-import {$,esc,S,api,reg,say,draw,load,resetHistory} from './core.js';
+import {$,esc,S,api,reg,say,draw,resetHistory} from './core.js';
+import {load} from './core.js';
 
 const authCard=inner=>`<div class="auth"><div class="card"><div class="brand c">SAV · Votre espace</div>${S.msg?`<div class="notice ${S.ok?'':'ko'}">${esc(S.msg)}</div>`:''}${inner}</div><p class="fine" style="display:block;text-align:center">${esc(S.cfg.platform||'')}</p></div>`;
 
@@ -45,7 +46,14 @@ reg.act.acceptGo=async el=>{
  try{await api('auth?action=accept',{body:{token:el.dataset.t,password:$('#ip').value}});location.hash='';await start()}
  catch(e){say(e.message,false);draw(inviteHtml(el.dataset.t))}
 };
+
+// Déconnexion : un envoi en attente est annulé, le message reste dans le brouillon.
 reg.act.logout=async()=>{
+ if(S.undo){
+  clearTimeout(S.undo.t);
+  try{await api(`tickets?id=${S.undo.id}`,{method:'PATCH',body:{draft:S.undo.text}})}catch{}
+  S.undo=null;
+ }
  try{await api('auth?action=logout',{body:{}})}catch{}
  S.me=null;S.sv=null;resetHistory();location.hash='';
  say('Vous êtes déconnecté.');
@@ -73,7 +81,7 @@ export async function start(){
  }catch{return toLogin()}
 }
 
-// Contrôle de disponibilité du nom d’adresse pendant la saisie.
+// Disponibilité du nom d’adresse pendant la saisie.
 let slugT;
 document.addEventListener('input',e=>{
  if(e.target.id!=='sl')return;
