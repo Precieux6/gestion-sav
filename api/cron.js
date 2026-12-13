@@ -1,8 +1,10 @@
 import {q,tx} from '../lib/db.js';
 import {notify} from '../lib/notify.js';
+import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
 
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
+const dropKeys=keys=>Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
 
 // Ticket en retard : dernier message client plus ancien que le délai. Une seule alerte par message client.
 async function lateAlerts(sv){
@@ -59,10 +61,32 @@ async function absentAlerts(sv){
 }
 
 // Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie, à partir de leur date de résolution.
+// Les fichiers des tickets supprimés sont retirés de R2 après la suppression en base.
 async function purgeClosed(sv){
+ const keys=(await q(`select a.storage_key from attachments a join tickets t on t.id=a.ticket_id
+  where t.service_id=$1 and t.status='Résolu' and a.stored_in='r2'
+  and coalesce(t.resolved_at,t.updated_at)<now()-make_interval(months=>$2::int)`,[sv.id,sv.retention_months])).rows.map(r=>r.storage_key);
  const r=await q(`delete from tickets where service_id=$1 and status='Résolu'
   and coalesce(resolved_at,updated_at)<now()-make_interval(months=>$2::int) returning id`,[sv.id,sv.retention_months]);
+ await dropKeys(keys);
  return r.rowCount;
+}
+
+// Migration progressive : les pièces jointes encore dans la base partent vers R2, par lots de 10 par exécution.
+// Une ligne n’est vidée de la base qu’après l’écriture réussie dans R2.
+async function migrateAttachments(){
+ if(!storageEnabled())return 0;
+ const rows=(await q("select id,service_id,mime,data from attachments where stored_in='db' and data is not null order by id limit 10")).rows;
+ let n=0;
+ for(const r of rows){
+  try{
+   const key=newKey(r.service_id);
+   await putBytes(key,r.data,r.mime);
+   await q("update attachments set stored_in='r2',storage_key=$2,data=null where id=$1 and stored_in='db'",[r.id,key]);
+   n++;
+  }catch(e){console.error('migration',r.id,e.message)}
+ }
+ return n;
 }
 
 // Nettoyage global, puis suppressions différées de comptes.
@@ -72,14 +96,21 @@ async function housekeeping(){
  await q("delete from login_fail where at<now()-interval '1 day'");
  await q("delete from signup_log where at<now()-interval '2 days'");
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
- // Pièces jointes téléversées mais jamais envoyées.
+
+ // Pièces jointes téléversées mais jamais envoyées : objets R2 puis lignes.
+ const stale=(await q("select storage_key from attachments where kind='out' and message_id is null and stored_in='r2' and created_at<now()-interval '1 day'")).rows.map(r=>r.storage_key);
+ await dropKeys(stale);
  await q("delete from attachments where kind='out' and message_id is null and created_at<now()-interval '1 day'");
+
  const due=(await q('select id,service_id,role from users where delete_at is not null and delete_at<now()')).rows;
  let n=0;
  for(const u of due){
   if(u.role==='owner'){
    const others=(await q("select 1 from users where service_id=$1 and role='owner' and id<>$2 and removed_at is null and verified=true",[u.service_id,u.id])).rowCount;
    if(!others){
+    // Dissolution : les fichiers de l’équipe sont retirés de R2 avant la suppression du service.
+    const keys=(await q("select storage_key from attachments where service_id=$1 and stored_in='r2'",[u.service_id])).rows.map(r=>r.storage_key);
+    await dropKeys(keys);
     await q('delete from services where id=$1',[u.service_id]);
     n++;
     continue;
@@ -94,7 +125,7 @@ async function housekeeping(){
 export default async function h(req,res){
  const secret=process.env.CRON_SECRET;
  if(!secret||req.headers.authorization!==`Bearer ${secret}`)return res.status(401).end();
- const report={late:0,reassigned:0,absent_alerts:0,purged:0,accounts_deleted:0};
+ const report={late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0};
  try{
   const services=(await q("select * from services where status='active'")).rows;
   for(const sv of services){
@@ -103,6 +134,7 @@ export default async function h(req,res){
    report.absent_alerts+=await absentAlerts(sv);
    report.purged+=await purgeClosed(sv);
   }
+  report.migrated=await migrateAttachments();
   report.accounts_deleted=await housekeeping();
   res.json({ok:true,...report});
  }catch(e){
