@@ -1,0 +1,52 @@
+// Tableau de bord (tous), performance et statistiques (propriétaire).
+import {esc,S,api,reg,say,load,go,kc,isOwner} from './core.js';
+
+reg.views.dash=async()=>{
+ const d=await api('admin?view=dash');
+ const t=isOwner()?await api('team'):null;
+ const info={
+  delai:`Délai moyen : ${d.avg_delay_h==null?'–':d.avg_delay_h+' h'}, calculé entre la réception du message et l’envoi de la réponse, sur les tickets déjà répondus.`,
+  unch:`${d.unchanged_pct==null?'–':d.unchanged_pct+' %'} des réponses envoyées sont parties telles que le brouillon généré, sans correction.`
+ };
+ const max=Math.max(1,...d.families.map(f=>f.n));
+ const fam=d.families.map(f=>`<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
+ const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
+ const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
+ return `<h1>Tableau de bord</h1>
+ <div class="card"><div class="kpi">
+  ${kc('go','data-v="tickets"','Tickets',d.total)}
+  ${kc('statusGo','data-s="Brouillon prêt"','En attente de vous',d.waiting)}
+  ${kc('go','data-v="relances"','Rappels à traiter',d.reminders)}
+  ${kc('info','data-k="delai"','Délai moyen',d.avg_delay_h==null?'–':d.avg_delay_h+' h')}
+  ${kc('info','data-k="unch"','Envoyés sans modification',d.unchanged_pct==null?'–':d.unchanged_pct+' %')}
+ </div>${S.info&&info[S.info]?`<div class="info">${esc(info[S.info])}</div>`:''}</div>
+ ${team}
+ <div class="card"><p class="sec">Familles de demandes</p>${fam}</div>
+ <div class="card"><p class="sec">Statuts</p>${sts}<p class="m">${esc(d.status_note)}</p></div>`;
+};
+
+reg.act.statusGo=el=>{S.status=el.dataset.s;S.owner='';S.q='';S.tab='';go('tickets')};
+
+reg.views.perf=async()=>{
+ const d=await api('team?view=perf');
+ return `<h1>Performance par agent</h1><div class="card"><p class="m">Indicateurs par membre de l’équipe, sans données personnelles des clients.</p>
+ ${d.agents.map(a=>`<div class="kv"><span>${esc(a.name)}</span><span>${a.handled} ticket(s) traités · délai ${a.delay_h??'–'} h · sans modification ${a.unchanged_pct??'–'} %</span></div>`).join('')||'<p class="m">Aucun agent dans l’équipe.</p>'}</div>`;
+};
+
+reg.views.stats=async()=>{
+ const d=await api('admin?view=stats');
+ const max=Math.max(1,...d.days.map(x=>x.n));
+ const bars=d.days.map(x=>`<div class="barrow"><span>${new Date(x.day).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit'})}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n/max*100)}%"></i></div>`).join('');
+ const motifs=d.motifs.map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
+ return `<h1>Statistiques</h1>
+ <div class="card"><p class="sec">Tickets reçus sur 7 jours</p>${bars}</div>
+ <div class="card"><p class="sec">Motifs fréquents</p>${motifs}<p class="m">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div>
+ <div class="card"><p class="sec">Satisfaction client</p><p class="m">${d.csat.average==null?'Pas encore de réponses à l’enquête.':'Note moyenne : '+d.csat.average}</p>
+ <label class="chk"><input type="checkbox" data-c="csat" ${d.csat.enabled?'checked':''}> Envoyer une enquête à la clôture de chaque ticket</label></div>`;
+};
+
+reg.chg.csat=async el=>{
+ try{await api('admin?action=csat',{body:{enabled:el.checked}});say(el.checked?'Enquête activée.':'Enquête désactivée.')}
+ catch(e){say(e.message,false)}
+ return load();
+};
