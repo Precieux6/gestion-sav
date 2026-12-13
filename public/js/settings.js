@@ -1,7 +1,25 @@
-// Connexions (propriétaire), conservation (propriétaire), journal (tous).
+// Connexions (propriétaire), conservation (propriétaire). Stockage des pièces jointes et clés d’intégration.
 import {$,esc,fmtDate,S,api,reg,say,load,NOTIFY,download} from './core.js';
 
 const ck=(b,label)=>`<div class="kv"><span>${label}</span>${b?'<b class="ok">oui</b>':'<b class="ko">non</b>'}</div>`;
+const mo=n=>n>=1048576?(n/1048576).toFixed(1)+' Mo':Math.max(1,Math.round(n/1024))+' Ko';
+
+// Carte de stockage : usage propre à l’équipe, et niveau de capacité de la plateforme (sans détail interne).
+function storageCard(st){
+ const level=st.platform_status;
+ const warn=level==='full'
+  ?'<div class="notice ko">Le stockage de la plateforme est presque plein : les nouvelles pièces jointes peuvent être refusées. Prévenez l’éditeur.</div>'
+  :level==='warn'
+  ?'<div class="notice">Le stockage de la plateforme approche de sa limite. Prévenez l’éditeur.</div>'
+  :'';
+ return `<div class="card"><p class="sec">Stockage des pièces jointes</p>
+  <p class="m">${st.files} fichier(s) enregistré(s) pour votre équipe.</p>
+  <div class="kv"><span>Enregistrés sur la plateforme</span><span>${mo(st.db_bytes)}</span></div>
+  <div class="kv"><span>Enregistrés sur Cloudflare R2</span><span>${st.r2_enabled?mo(st.r2_bytes):'R2 non activé'}</span></div>
+  <p class="hint">Limites d’envoi : 2,5 Mo par fichier, 8 Mo au total par message.</p>
+  ${warn}
+ </div>`;
+}
 
 reg.views.connexions=async()=>{
  const [s,dns]=await Promise.all([api('settings'),api('dns').catch(()=>null)]);
@@ -28,16 +46,17 @@ reg.views.connexions=async()=>{
    <div class="acts"><button data-a="saveSmtp">Enregistrer</button>${s.custom_smtp?'<button class="g" data-a="clearSmtp">Revenir à l’envoi par la plateforme</button>':''}</div>
   </details>
  </div>
+ ${storageCard(s.storage)}
  <div class="card"><p class="sec">3. Notifications par e-mail</p>${NOTIFY.map(([k,l])=>`<label class="chk"><input type="checkbox" data-c="notify" data-k="${k}" ${s.notify[k]?'checked':''}> ${l}</label>`).join('')}<p class="m">Toutes les notifications partent par e-mail.</p></div>
- <div class="card"><p class="sec">Accès aux formations</p><p class="m">Mode de réinitialisation des accès perdus. Ce réglage sera pris en compte avec le connecteur LearnyBox : il est conservé mais sans effet pour l’instant. Remboursements et litiges de paiement restent toujours manuels.</p>
-  <select data-c="access" disabled>${s.options.access.map(o=>`<option ${o===s.access_mode?'selected':''}>${esc(o)}</option>`).join('')}</select> <span class="tag">Bientôt disponible</span></div>
+ <div class="card"><p class="sec">Accès aux formations</p><p class="m">Mode de réinitialisation des accès perdus. Remboursements et litiges de paiement restent toujours manuels.</p>
+  <select data-c="access">${s.options.access.map(o=>`<option ${o===s.access_mode?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
  <div class="card"><p class="sec">Intelligence artificielle (clé Anthropic)</p>
   <p class="m">Votre clé est chiffrée et ne s’affiche plus après l’enregistrement. Sans clé, les brouillons viennent des macros. La facturation se fait directement chez Anthropic, à l’usage.</p>
   <div class="acts"><input id="ak" type="password" placeholder="sk-ant-…"><button data-a="saveAi">Enregistrer la clé</button>${s.ai_configured?'<button class="g" data-a="testAi">Tester</button><button class="g" data-a="clearAi">Supprimer la clé</button>':''}<span class="tag">${s.ai_configured?'Configurée':'Non configurée'}</span></div></div>
  <div class="card"><p class="sec">LearnyBox</p><p class="m">Niveau d’accès. Les clés sont chiffrées ; le connecteur sera branché ultérieurement.</p>
   <select data-c="lbmode">${s.options.lb.map(o=>`<option ${o===s.lb_mode?'selected':''}>${esc(o)}</option>`).join('')}</select>
   <div class="acts"><input id="lk" placeholder="Clé API"><input id="lsec" type="password" placeholder="Clé secrète des webhooks"><button data-a="saveLb">Enregistrer</button><span class="tag">${s.lb_configured?'Configurée':'Non configurée'}</span></div></div>
- <div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Ignorés automatiquement : réponses automatiques et absences, rapports d’échec, adresses « ne-pas-répondre », listes de diffusion, messages venant de votre propre adresse, et tout expéditeur qui écrit plus de 10 fois en 10 minutes. Ils sont conservés 30 jours avec leur motif.</p></div>`;
+ <div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Ignorés automatiquement : réponses automatiques et absences, rapports d’échec, adresses « ne-pas-répondre », listes de diffusion, messages venant de votre propre adresse, et tout expéditeur qui écrit plus de 5 fois en 10 minutes. Ils sont conservés 30 jours avec leur motif.</p></div>`;
 };
 
 reg.act.copy=el=>{navigator.clipboard?.writeText(el.dataset.t);say('Adresse copiée.');return load()};
@@ -103,10 +122,10 @@ reg.act.saveLb=async()=>{
 reg.views.retention=async()=>{
  const r=await api('admin?view=retention');
  return `<h1>Conservation des données</h1>
- <div class="card"><p class="sec">Durée de conservation des tickets clôturés</p><p class="m">Au terme de ce délai, les tickets clôturés sont supprimés automatiquement.</p>
+ <div class="card"><p class="sec">Durée de conservation des tickets clôturés</p><p class="m">Au terme de ce délai, les tickets clôturés et leurs pièces jointes sont supprimés automatiquement.</p>
  <div class="acts"><select id="rm">${r.options.map(o=>`<option value="${o}" ${o===r.months?'selected':''}>${o} mois</option>`).join('')}</select><button data-a="retSave">Enregistrer la durée</button></div><p class="m">Durée actuelle : ${r.months} mois</p></div>
  <div class="card"><p class="sec">Export des données d’un client</p><p class="m">Sur demande du client, exportez ses tickets et messages.</p><div class="acts"><input id="exE" type="email" placeholder="Adresse e-mail du client"><button data-a="exportC">Exporter</button></div></div>
- <div class="card"><p class="sec">Suppression sur demande</p><p class="m">Supprime définitivement les données d’un client. Action irréversible : recopiez l’adresse pour confirmer.</p>
+ <div class="card"><p class="sec">Suppression sur demande</p><p class="m">Supprime définitivement les données d’un client, y compris ses pièces jointes. Action irréversible : recopiez l’adresse pour confirmer.</p>
  <div class="acts"><input id="puE" type="email" placeholder="Adresse e-mail du client"><input id="puC" type="email" placeholder="Recopiez l’adresse"><button class="danger" data-a="purgeC">Supprimer les données</button></div></div>`;
 };
 reg.act.retSave=async()=>{
