@@ -6,13 +6,13 @@ export const ago=m=>m<60?`${m} min`:m<1440?`${Math.round(m/60)} h`:`${Math.round
 export const STAT=['Nouveau','Brouillon prêt','Envoyé','Résolu','Transmis à l’administrateur'];
 export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible'],['acces','Accès aux formations'],['webinaire','Webinaires'],['spam','Démarchage / spam']];
 // [vue, libellé, réservée au propriétaire]
-export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
-export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
+export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['archives','Archives',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
+export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['created','Nouveau ticket reçu (propriétaire)'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Pendant ce délai, l’envoi peut être annulé.
 export const SEND_DELAY=60;
 
-export const S={me:null,sv:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:''};
+export const S={me:null,sv:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{}};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -39,13 +39,14 @@ function shell(body){
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div><button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="profile">${esc(S.me.name)} ${esc(S.me.surname||'')}</button><button class="g" data-a="logout">Se déconnecter</button><p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p></aside>
 <div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
-<div class="wrap">${note}${undo}${body}</div></div></div>`;
+<div class="wrap${S.view==='ticket'?' wide':''}">${note}${undo}${body}</div></div></div>`;
 }
 
 export function go(v,o={}){
  const tid=o.tid??null;
  if(!o.noPush&&(S.view!==v||S.tid!==tid))HIST.push({view:S.view,tid:S.tid});
  S.view=v;S.tid=tid;S.msg='';S.reveal=false;S.editMacro=null;S.prevOpen=false;
+ if(v==='archives')S.archive='';
  return load();
 }
 export function back(){
