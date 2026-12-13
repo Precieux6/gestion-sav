@@ -19,8 +19,9 @@ function profileHtml(){
   <p class="sec">Supprimer le compte</p>
   ${delAt
     ?`<p class="m">Suppression programmée le ${fmtDate(delAt)}.</p><button class="g" data-a="cancelDel">Annuler la suppression</button>`
-    :`<p class="m">Le compte est supprimé au bout de 15 jours. Recopiez le code ci-dessous pour confirmer.</p>
+    :`<p class="m">Le compte est supprimé au bout de 15 jours. Recopiez le code ci-dessous et saisissez votre mot de passe pour confirmer.</p>
       <div class="acts"><span class="tag">${S.delCode}</span><input id="dc" placeholder="Recopiez le code"></div>
+      <input id="dpw" type="password" placeholder="Votre mot de passe">
       ${isOwner()?'<label class="chk"><input type="checkbox" id="dis"> Si je suis le seul propriétaire, je confirme la dissolution de l’équipe.</label><p class="hint">Sans dissolution, transférez d’abord votre rôle depuis Équipe.</p>':''}
       <button class="danger" data-a="deleteAcc">Supprimer mon compte</button>`}
  </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
@@ -46,8 +47,10 @@ reg.act.savePw=async()=>{
 reg.act.deleteAcc=async()=>{
  const typed=($('#dc')?.value||'').trim().toUpperCase();
  if(typed!==S.delCode){say('Le code ne correspond pas.',false);return load()}
+ const password=$('#dpw')?.value||'';
+ if(!password){say('Saisissez votre mot de passe pour confirmer.',false);return load()}
  try{
-  const r=await api('auth?action=delete-account',{body:{code:typed,expected:S.delCode,dissolve:!!$('#dis')?.checked}});
+  const r=await api('auth?action=delete-account',{body:{code:typed,expected:S.delCode,password,dissolve:!!$('#dis')?.checked}});
   S.me.delete_at=r.delete_at;
   closeModal();say('Compte programmé pour suppression le '+fmtDate(r.delete_at)+'.');
  }catch(e){say(e.message,false)}
