@@ -3,6 +3,7 @@ import {session,fullName} from '../lib/actor.js';
 import {sendReply} from '../lib/mail.js';
 import {notify} from '../lib/notify.js';
 import {cleanHtml,htmlToText,textToHtml,emailHtml,norm} from '../lib/rich.js';
+import {storageEnabled,newKey,putBytes,getBytes,deleteBytes} from '../lib/storage.js';
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
@@ -11,7 +12,7 @@ const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 
-// Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total (délai de la fonction : 60 s sur le plan Hobby).
+// Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total.
 const MAX_OUT=2.5*1024*1024;
 const MAX_TOTAL=8*1024*1024;
 const MAX_PENDING=8;
@@ -35,10 +36,33 @@ async function quota(sv){
  if(g>=(+process.env.GLOBAL_DAILY_LIMIT||280))return 'Limite d’envoi de la plateforme atteinte pour le moment. Réessayez plus tard.';
  return null;
 }
+
+// Octets d’une pièce jointe : dans R2 si stored_in = 'r2', sinon dans la base.
+async function loadAtt(a){return a.stored_in==='r2'?getBytes(a.storage_key):a.data}
+
+// Enregistre une pièce jointe sortante : dans R2 si configuré, sinon dans la base.
+async function storeAtt(sid,tid,filename,mime,buf){
+ if(storageEnabled()){
+  const key=newKey(sid);
+  await putBytes(key,buf,mime);
+  const r=await q(
+   "insert into attachments(service_id,ticket_id,kind,filename,mime,size,data,stored_in,storage_key) values($1,$2,'out',$3,$4,$5,null,'r2',$6) returning id",
+   [sid,tid,filename,mime,buf.length,key]);
+  return r.rows[0].id;
+ }
+ const r=await q(
+  "insert into attachments(service_id,ticket_id,kind,filename,mime,size,data,stored_in) values($1,$2,'out',$3,$4,$5,$6,'db') returning id",
+  [sid,tid,filename,mime,buf.length,buf]);
+ return r.rows[0].id;
+}
+
 // Pièces jointes préparées par l’agent, pas encore envoyées.
 async function pendingAtts(tid){
- return (await q("select id,filename,mime,data from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",[tid,MAX_PENDING])).rows;
+ return (await q(
+  "select id,filename,mime,data,stored_in,storage_key from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",
+  [tid,MAX_PENDING])).rows;
 }
+
 async function applyMacro(sv,t,m,force,who,text){
  if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
  const d=fill(m.body,greet(t));
@@ -87,13 +111,16 @@ export default async function h(req,res){
 
 // Téléchargement d’une pièce jointe. Un ticket sensible n’est accessible qu’après affichage du message complet.
 async function downloadAttachment(sv,t,attId,reveal,res){
- const a=(await q('select filename,mime,data,kind from attachments where id=$1 and ticket_id=$2 and service_id=$3',[Number(attId),t.id,sv.id])).rows[0];
+ const a=(await q(
+  'select filename,mime,data,kind,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and service_id=$3',
+  [Number(attId),t.id,sv.id])).rows[0];
  if(!a)return fail(res,404,'Pièce jointe introuvable.');
  if(t.sensitive&&a.kind==='in'&&!reveal)return fail(res,403,'Pièce jointe masquée : affichez le message complet pour la consulter.');
+ const buf=await loadAtt(a);
  res.setHeader('Content-Type',a.mime||'application/octet-stream');
  res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
  res.setHeader('X-Content-Type-Options','nosniff');
- return res.send(a.data);
+ return res.send(buf);
 }
 
 async function archiveMonths(sv){
@@ -193,13 +220,15 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(cur.c>=MAX_PENDING)return fail(res,400,`Maximum ${MAX_PENDING} pièces jointes par message.`);
   if(cur.s+buf.length>MAX_TOTAL)return fail(res,413,'Total des pièces jointes : 8 Mo maximum par message. Retirez un fichier ou envoyez-le dans un autre message.');
   const mime=clip(b.mime,100)||'application/octet-stream';
-  const r=(await q("insert into attachments(service_id,ticket_id,kind,filename,mime,size,data) values($1,$2,'out',$3,$4,$5,$6) returning id",
-   [sid,t.id,filename,mime,buf.length,buf])).rows[0];
-  return res.json({ok:true,id:r.id,filename,size:buf.length});
+  const id=await storeAtt(sid,t.id,filename,mime,buf);
+  return res.json({ok:true,id,filename,size:buf.length});
  }
 
  case 'attach-remove':{
-  await q("delete from attachments where id=$1 and ticket_id=$2 and kind='out' and message_id is null",[Number(b.id),t.id]);
+  const a=(await q("select id,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and kind='out' and message_id is null",[Number(b.id),t.id])).rows[0];
+  if(!a)return res.json({ok:true});
+  await q('delete from attachments where id=$1',[a.id]);
+  if(a.stored_in==='r2')await deleteBytes(a.storage_key).catch(e=>console.error('r2',e.message));
   return res.json({ok:true});
  }
 
@@ -225,11 +254,11 @@ async function action(act,req,res,sv,actor,who,t,b){
   const limit=await quota(sv);
   if(limit)return fail(res,429,limit);
   if(t.owner_id&&t.owner_id!==actor.id)await ev(sid,t.id,who,`Prise en charge reprise (précédemment : ${await ownerName(t.owner_id)})`);
+
+  // Octets des pièces jointes lus depuis R2 ou la base, juste avant l’envoi.
+  const files=await Promise.all(atts.map(async a=>({filename:a.filename,content:await loadAtt(a),contentType:a.mime})));
   const last=(await q("select message_id,refs from messages where ticket_id=$1 and direction='in' order by created_at desc limit 1",[t.id])).rows[0];
-  const r=await sendReply(sv,t,last,text,who,{
-   html:emailHtml(clean),
-   attachments:atts.map(a=>({filename:a.filename,content:a.data,contentType:a.mime}))
-  });
+  const r=await sendReply(sv,t,last,text,who,{html:emailHtml(clean),attachments:files});
   const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",
    [t.id,r.messageId,text,clean,who])).rows[0];
   if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[m.id,atts.map(a=>a.id)]);
@@ -351,7 +380,6 @@ async function action(act,req,res,sv,actor,who,t,b){
  }
 
  case 'resolve':{
-  // Le ticket est clos et classé dans les archives du mois en cours (resolved_at).
   await q('update tickets set status=$2,resolved_at=now(),updated_at=now() where id=$1',[t.id,DONE]);
   await ev(sid,t.id,who,'Résolu et classé dans les archives');
   return res.json({ok:true});
@@ -409,3 +437,5 @@ async function action(act,req,res,sv,actor,who,t,b){
   return fail(res,400,'Action inconnue.');
  }
 }
+
+async function ownerNameSafe(uid){return ownerName(uid)}
