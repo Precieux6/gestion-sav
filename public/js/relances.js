@@ -30,10 +30,11 @@ reg.views.demandes=async()=>{
  return `<h1>Demandes de l’équipe</h1>${items||'<div class="card"><p class="m">Aucune demande en attente.</p></div>'}`;
 };
 
+// Une correction sensible n’affiche ni le texte ni d’action : elle sert seulement aux statistiques (comme dans la maquette).
 reg.views.ameliore=async()=>{
  const d=await api('corrections');
  const rows=d.items.map(c=>c.sensitive
-  ?`<div class="card"><p class="t">#${c.number} · sensible</p><p class="m">Correction comptée dans les statistiques seulement. Le texte n’est jamais repris dans les macros.</p><div class="acts"><button class="g" data-a="corrIgnore" data-id="${c.id}">Ignorer</button></div></div>`
+  ?`<div class="card"><p class="t">#${c.number} · sensible</p><p class="m">Correction comptée dans les statistiques seulement. Le texte n’est jamais repris dans les macros.</p></div>`
   :`<div class="card"><p class="t">#${c.number} · ${esc(c.macro_name||'Sans macro')}</p><p class="m">Brouillon généré</p><div class="note">${esc(c.draft_original)}</div><p class="m">Version envoyée par l’agent</p><div class="note">${esc(c.final_text)}</div>
    <div class="acts">${c.macro_id?`<button data-a="corrApply" data-id="${c.id}">Appliquer à la macro « ${esc(c.macro_name)} »</button>`:''}<button class="g" data-a="corrIgnore" data-id="${c.id}">Ignorer</button></div></div>`).join('');
  return `<h1>Améliorations</h1><div class="card"><p class="m">Chaque correction d’un agent sur un brouillon est conservée ici. Vous décidez de la reprendre ou non dans la macro. Le nom du client est remplacé par {p}.</p></div>${rows||'<div class="card"><p class="m">Aucune correction pour le moment.</p></div>'}`;
