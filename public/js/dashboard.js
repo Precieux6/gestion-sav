@@ -4,6 +4,8 @@ import {esc,S,api,reg,go,kc,isOwner} from './core.js';
 reg.views.dash=async()=>{
  const d=await api('admin?view=dash');
  const t=isOwner()?await api('team'):null;
+ const resolved=d.statuses.find(s=>s.status==='Résolu')?.count||0;
+ const open=Math.max(0,d.total-resolved);
  const info={
   delai:`Délai moyen : ${d.avg_delay_h==null?'–':d.avg_delay_h+' h'}, calculé entre la réception du message et l’envoi de la réponse, sur les tickets déjà répondus.`,
   unch:`${d.unchanged_pct==null?'–':d.unchanged_pct+' %'} des réponses envoyées sont parties telles que le brouillon généré, sans correction.`
@@ -14,9 +16,10 @@ reg.views.dash=async()=>{
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
  return `<h1>Tableau de bord</h1>
  <div class="card"><div class="kpi">
-  ${kc('go','data-v="tickets"','Tickets',d.total)}
+  ${kc('go','data-v="tickets"','Tickets en cours',open)}
   ${kc('statusGo','data-s="Brouillon prêt"','En attente de vous',d.waiting)}
   ${kc('go','data-v="relances"','Rappels à traiter',d.reminders)}
+  ${kc('go','data-v="archives"','Archivés',resolved)}
   ${kc('info','data-k="delai"','Délai moyen',d.avg_delay_h==null?'–':d.avg_delay_h+' h')}
   ${kc('info','data-k="unch"','Envoyés sans modification',d.unchanged_pct==null?'–':d.unchanged_pct+' %')}
  </div>${S.info&&info[S.info]?`<div class="info">${esc(info[S.info])}</div>`:''}</div>
