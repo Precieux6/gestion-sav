@@ -9,7 +9,10 @@ const FMT=[['h','H','Titre'],['bold','<b>B</b>','Gras'],['italic','<i>I</i>','It
  ['code','&lt;/&gt;','Code'],['hr','—','Ligne de séparation'],['table','▦','Tableau']]
  .map(([k,l,t])=>`<button class="fb" data-a="fx" data-cmd="${k}" title="${t}">${l}</button>`).join('');
 const ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp';
-const MAX_FILE=3*1024*1024;
+// Même limite que le serveur : 2,5 Mo par fichier, 8 Mo au total par message.
+const MAX_FILE=2.5*1024*1024;
+const MAX_TOTAL=8*1024*1024;
+const MAX_PENDING=8;
 
 const toHtml=t=>esc(t).replace(/\r?\n/g,'<br>');
 const fmtSize=n=>n<1024?n+' o':n<1048576?Math.round(n/1024)+' Ko':(n/1048576).toFixed(1)+' Mo';
@@ -110,8 +113,9 @@ reg.views.ticket=async()=>{
  const addLab=!closed&&freeLabs.length?`<select data-c="label"><option value="">+ Étiquette</option>${freeLabs.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:'';
  const checks=(tk.checks||[]).map((c,i)=>`<label class="chk"><input type="checkbox" data-c="check" data-i="${i}" ${c.done?'checked':''} ${closed?'disabled':''}> ${esc(c.label)}</label>`).join('');
 
+ // Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
  const files=m=>{
-  const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/attachments?id=${a.id}${rv}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
+  const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${rv}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
   return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
  };
  const thread=d.messages.map(m=>{
@@ -159,7 +163,7 @@ reg.views.ticket=async()=>{
  <p class="hint">Signature : ${sig}</p>
  <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
  <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
- <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : PDF, Word, Excel, PowerPoint, images, texte (3 Mo par fichier).</p>`;
+ <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
  // Historique du client : ses échanges passés, à droite de la saisie.
  const hist=d.history.map((x,i)=>{
@@ -290,18 +294,23 @@ reg.act.emo=el=>{
  ed.focus();ex('insertText',el.dataset.e);touched();
 };
 
+// Téléversement : chaque fichier est envoyé à part, puis la liste d’attente est rechargée.
 reg.chg.attFile=async el=>{
  const list=[...el.files];el.value='';
  if(!list.length)return;
  const tid=S.tid;
  dirty=true;await flush();
- let ok=0,err='';
+ let ok=0,err='',total=(S.ticket?.pendingBytes)||0;
+ const current=document.querySelectorAll('#atl span[data-id]').length;
+ let count=current;
  for(const f of list){
-  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 3 Mo.`;continue}
+  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo.`;continue}
+  if(count>=MAX_PENDING){err=`Maximum ${MAX_PENDING} pièces jointes par message.`;break}
+  if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message.';break}
   try{
    const data=await readB64(f);
-   await api(`attachments?ticket=${tid}`,{body:{name:f.name,data}});
-   ok++;
+   await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime:f.type||'application/octet-stream',data}});
+   ok++;count++;total+=f.size;
   }catch(e){err=e.message}
  }
  if(err)say(err,false);else say(ok>1?`${ok} fichiers joints.`:'Fichier joint.');
@@ -309,7 +318,7 @@ reg.chg.attFile=async el=>{
 };
 reg.act.attDel=async el=>{
  await flush();
- try{await api(`attachments?id=${el.dataset.id}`,{method:'DELETE'})}
+ try{await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id:+el.dataset.id}})}
  catch(e){say(e.message,false)}
  return load();
 };
