@@ -18,7 +18,8 @@ async function relances(sv,me){
   (await q(`select id,number,customer_name,sensitive,updated_at from tickets where service_id=$1 and status=$2
     and (sensitive or updated_at<now()-interval '2 hours') order by updated_at`,[sv.id,DRAFT])).rows
    .forEach(t=>out.push({kind:'draft',title:t.sensitive?'Ticket sensible à relire':'Brouillon non validé depuis plus de 2 h',ref:`${t.customer_name||''} · #${t.number}`,ticket_id:t.id,since_min:mins(t.updated_at),action:'Ouvrir'}));
-  (await q('select email,created_at from invites where service_id=$1 and expires_at>now() order by created_at',[sv.id])).rows
+  // La table invites n’a pas de colonne created_at : la création est 7 jours avant l’expiration.
+  (await q(`select email,expires_at-interval '7 days' created_at from invites where service_id=$1 and expires_at>now() order by expires_at`,[sv.id])).rows
    .forEach(i=>out.push({kind:'invite',title:'Invitation non acceptée',ref:i.email,ticket_id:null,since_min:mins(i.created_at),action:'Ouvrir l’équipe'}));
  }else{
   (await q(`select r.id,r.created_at,t.id tid,t.number,t.customer_name from admin_requests r join tickets t on t.id=r.ticket_id
@@ -42,10 +43,11 @@ async function dashboard(sv,me){
  ]);
  const replied=rep.rows[0].replied,corrected=rep.rows[0].corrected;
  const statusCount=s=>st.rows.find(r=>r.status===s)?.n||0;
+ const rem=await relances(sv,me);
  return {
   total:tot.rows[0].n,
   waiting:statusCount(DRAFT),
-  reminders:(await relances(sv,me)).length,
+  reminders:rem.length,
   avg_delay_h:del.rows[0].h==null?null:Number(del.rows[0].h),
   unchanged_pct:replied?Math.max(0,Math.round((replied-corrected)/replied*100)):null,
   families:cat.rows,
