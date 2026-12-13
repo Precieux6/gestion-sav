@@ -2,12 +2,14 @@ import {q,tx} from '../lib/db.js';
 import {need} from '../lib/auth.js';
 import {enc,dec} from '../lib/crypto.js';
 import {sendPlain,teamAddress} from '../lib/mail.js';
+import {testKey} from '../lib/ai.js';
 
 const LABEL_MAX=20;
 const NOTIFY_KEYS=['urgent','sensitive','late','absent'];
-const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const ACCESS=['Désactivée','Proposer à l’agent','Automatique'];
 const LB=['Lien direct','Lecture seule','Lecture et actions'];
+const ANTHROPIC_KEY=/^sk-ant-[A-Za-z0-9_\-]{10,}$/;
+const clip=(s,n)=>String(s??'').trim().slice(0,n);
 
 export default async function h(req,res){
  const u=need(req,res,'owner');if(!u)return;
@@ -25,7 +27,8 @@ export default async function h(req,res){
     daily_limit:sv.daily_limit,sent_24h:s24,setup_messages:sm,
     labels:sv.labels,alert_hours:sv.alert_hours,reassign_hours:sv.reassign_hours,
     notify:sv.notify,access_mode:sv.access_mode,lb_mode:sv.lb_mode,
-    lb_configured:!!process.env.LEARNYBOX_API_KEY,
+    ai_configured:!!sv.ai_key_enc,ai_model:process.env.ANTHROPIC_MODEL||'claude-haiku-5-5',
+    lb_configured:!!sv.lb_enc,
     csat_enabled:sv.csat_enabled,retention_months:sv.retention_months,
     options:{access:ACCESS,lb:LB,alert:[2,4,8],reassign:[0,4,8,24]}
    });
@@ -39,17 +42,34 @@ export default async function h(req,res){
    return res.json({ok:'Message de test envoyé à '+u.email+'.'});
   }
 
-  // Adresse de support, nom du service, SMTP personnel.
-  if(act==='' && (b.support_email!==undefined||b.smtp!==undefined||b.clearSmtp||b.name!==undefined)){
-   const own=b.smtp&&b.smtp.host
-    ?enc({host:b.smtp.host,port:b.smtp.port||undefined,user:b.smtp.user,pass:b.smtp.pass||(dec(sv.smtp_enc)||{}).pass})
-    :(b.clearSmtp?null:sv.smtp_enc);
-   await q('update services set name=coalesce($2,name),support_email=coalesce($3,support_email),smtp_enc=$4 where id=$1',
-    [sv.id,b.name?clip(b.name,120):null,b.support_email!==undefined?String(b.support_email).trim().toLowerCase():null,own]);
+  // Clé Anthropic de l’espace : chiffrée, jamais renvoyée. Vide = suppression.
+  if(act==='ai-key'){
+   const k=clip(b.key,200);
+   if(!k){await q('update services set ai_key_enc=null where id=$1',[sv.id]);return res.json({ok:true,configured:false})}
+   if(!ANTHROPIC_KEY.test(k))return res.status(400).json({error:'Clé invalide : elle doit commencer par sk-ant-.'});
+   await q('update services set ai_key_enc=$2 where id=$1',[sv.id,enc({key:k})]);
+   return res.json({ok:true,configured:true});
+  }
+  if(act==='ai-test'){
+   const k=dec(sv.ai_key_enc)?.key;
+   if(!k)return res.status(400).json({error:'Aucune clé enregistrée.'});
+   try{await testKey(k);return res.json({ok:'Clé valide : la connexion à Claude fonctionne.'})}
+   catch{return res.status(400).json({error:'La clé n’a pas été acceptée par Anthropic.'})}
+  }
+
+  // Clé LearnyBox de l’espace (clé API + clé secrète des webhooks). Le connecteur est livré ultérieurement.
+  if(act==='lb-key'){
+   const key=clip(b.key,200),secret=clip(b.secret,200);
+   if(!key){await q('update services set lb_enc=null where id=$1',[sv.id]);return res.json({ok:true,configured:false})}
+   await q('update services set lb_enc=$2 where id=$1',[sv.id,enc({key,secret})]);
+   return res.json({ok:true,configured:true});
+  }
+  if(act==='lb-mode'){
+   if(!LB.includes(b.mode))return res.status(400).json({error:'Niveau non autorisé.'});
+   await q('update services set lb_mode=$2 where id=$1',[sv.id,b.mode]);
    return res.json({ok:true});
   }
 
-  // Étiquettes globales.
   if(act==='labels-add'){
    const l=clip(b.label,LABEL_MAX);
    if(!l)return res.status(400).json({error:'Étiquette vide.'});
@@ -65,7 +85,6 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
-  // Délais, notifications, modes.
   if(act==='alerts'){
    const alert=Number(b.alert_hours),reassign=Number(b.reassign_hours);
    if(![2,4,8].includes(alert)||![0,4,8,24].includes(reassign))return res.status(400).json({error:'Valeur non autorisée.'});
@@ -84,9 +103,14 @@ export default async function h(req,res){
    await q('update services set access_mode=$2 where id=$1',[sv.id,b.mode]);
    return res.json({ok:true});
   }
-  if(act==='lb-mode'){
-   if(!LB.includes(b.mode))return res.status(400).json({error:'Niveau non autorisé.'});
-   await q('update services set lb_mode=$2 where id=$1',[sv.id,b.mode]);
+
+  // Adresse de support, nom du service, SMTP personnel.
+  if(act===''){
+   const own=b.smtp&&b.smtp.host
+    ?enc({host:b.smtp.host,port:b.smtp.port||undefined,user:b.smtp.user,pass:b.smtp.pass||(dec(sv.smtp_enc)||{}).pass})
+    :(b.clearSmtp?null:sv.smtp_enc);
+   await q('update services set name=coalesce($2,name),support_email=coalesce($3,support_email),smtp_enc=$4 where id=$1',
+    [sv.id,b.name?clip(b.name,120):null,b.support_email!==undefined?String(b.support_email).trim().toLowerCase():null,own]);
    return res.json({ok:true});
   }
 
