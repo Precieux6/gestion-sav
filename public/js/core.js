@@ -9,8 +9,10 @@ export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible
 export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
 export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
+// Délai avant l’envoi effectif d’un message, en secondes. Pendant ce délai, l’envoi peut être annulé.
+export const SEND_DELAY=60;
 
-export const S={me:null,sv:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,delAt:null,delCode:'',prevOpen:false,info:''};
+export const S={me:null,sv:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:''};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -32,7 +34,8 @@ function shell(body){
  const adm=isOwner();
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
  const note=S.msg?`<div class="notice ${S.ok?'':'ko'}">${esc(S.msg)}</div>`:'';
- const undo=S.undo?'<div class="notice">Envoi dans 10 secondes… <button class="g" data-a="undo">Annuler l’envoi</button></div>':'';
+ const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
+ const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div><button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="profile">${esc(S.me.name)} ${esc(S.me.surname||'')}</button><button class="g" data-a="logout">Se déconnecter</button><p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p></aside>
 <div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
 <div class="wrap">${note}${undo}${body}</div></div></div>`;
@@ -71,7 +74,14 @@ export function download(name,text,type='application/json'){
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
 }
 
-// Actions communes
+// Compte à rebours de l’envoi différé : mise à jour du seul chiffre, sans recharger l’écran (le texte saisi reste intact).
+setInterval(()=>{
+ const el=$('#undo-s');
+ if(el&&S.undo)el.textContent=Math.max(0,Math.ceil((S.undo.until-Date.now())/1000));
+},500);
+// Un envoi en attente est annulé si la page est quittée : le brouillon reste enregistré côté serveur.
+window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.returnValue=''}});
+
 reg.act.go=el=>go(el.dataset.v);
 reg.act.back=()=>back();
 reg.act.menu=()=>$('#side').classList.toggle('open');
