@@ -124,11 +124,13 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
+  // Session courante : rôle, nom, absence et date de suppression lus en base.
   if(a==='me'){
    const j=user(req);if(!j)return bad(res,401,'Non connecté');
-   const u=(await q('select id,name,surname,role,absent,absent_msg from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
-   return u?res.json({id:u.id,sid:j.sid,role:u.role,name:u.name,surname:u.surname,email:j.email,absent:u.absent,absent_msg:u.absent_msg})
-           :bad(res,401,'Non connecté');
+   const u=(await q('select id,name,surname,role,absent,absent_msg,delete_at from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
+   if(!u)return bad(res,401,'Non connecté');
+   return res.json({id:u.id,sid:j.sid,role:u.role,name:u.name,surname:u.surname,email:j.email,
+    absent:u.absent,absent_msg:u.absent_msg,delete_at:u.delete_at});
   }
 
   if(a==='logout'){
@@ -181,7 +183,6 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
-  // Changement de mot de passe : mot de passe actuel exigé.
   if(post&&a==='password'){
    const j=need(req,res);if(!j)return;
    const u=(await q('select pass_hash from users where id=$1',[j.id])).rows[0];
