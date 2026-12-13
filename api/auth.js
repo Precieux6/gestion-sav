@@ -1,6 +1,10 @@
-import bcrypt from 'bcryptjs';import crypto from 'node:crypto';
-import {q,tx} from '../lib/db.js';import {sign,setCookie,user,need} from '../lib/auth.js';
-import {sha,same} from '../lib/crypto.js';import {sendSystem} from '../lib/mail.js';import {cleanSlug,slugError} from '../lib/slug.js';
+import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
+import {q,tx} from '../lib/db.js';
+import {sign,setCookie,user,need} from '../lib/auth.js';
+import {sha,same} from '../lib/crypto.js';
+import {sendSystem} from '../lib/mail.js';
+import {cleanSlug,slugError} from '../lib/slug.js';
 import {seedMacros} from './macros.js';
 
 const bad=(res,c,m)=>res.status(c).json({error:m});
@@ -9,12 +13,21 @@ const link=(k,t)=>`${APP()}/#${k}=${t}`;
 const okPw=p=>String(p||'').length>=10;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 
+// Vérifie le rôle propriétaire en base (et non dans le jeton, qui reste valable 7 jours après un transfert).
+async function ownerFromDb(req,res){
+ const j=need(req,res);if(!j)return null;
+ const u=(await q('select id,service_id,role from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
+ if(!u||u.role!=='owner'){bad(res,403,'Réservé au propriétaire.');return null}
+ return u;
+}
+
 async function newToken(uid,kind,hours){
  const t=crypto.randomBytes(24).toString('hex');
  await q("insert into email_tokens(token_hash,user_id,kind,expires_at) values($1,$2,$3,now()+($4||' hours')::interval)",[sha(t),uid,kind,String(hours)]);
  return t;
 }
-const sendConfirm=(email,name,t)=>sendSystem(email,'Confirmez votre adresse e-mail',`Bonjour ${name},\n\nPour activer l’espace de votre équipe, confirmez votre adresse e-mail (lien valable 48 h) :\n${link('confirm',t)}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message.\n`);
+const sendConfirm=(email,name,t)=>sendSystem(email,'Confirmez votre adresse e-mail',
+ `Bonjour ${name},\n\nPour activer l’espace de votre équipe, confirmez votre adresse e-mail (lien valable 48 h) :\n${link('confirm',t)}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message.\n`);
 
 export default async function h(req,res){
  const a=req.query.action,b=req.body||{},post=req.method==='POST';
@@ -41,14 +54,20 @@ export default async function h(req,res){
    const email=String(b.email||'').trim().toLowerCase();
    if(!b.teamName||!b.name||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!okPw(b.password))
     return bad(res,400,'Champs manquants, e-mail invalide ou mot de passe trop court (10 caractères minimum).');
-   const hash=await bcrypt.hash(b.password,12);let u,sid;
+   const hash=await bcrypt.hash(b.password,12);
+   let u,sid;
    try{
     await tx(async c=>{
-     sid=(await c.query('insert into services(name,slug,support_email) values($1,$2,$3) returning id',[clip(b.teamName,120),slug,String(b.supportEmail||'').trim().toLowerCase()])).rows[0].id;
-     u=(await c.query("insert into users(service_id,email,name,surname,role,pass_hash) values($1,$2,$3,$4,'owner',$5) returning *",[sid,email,clip(b.name,80),clip(b.surname,80),hash])).rows[0];
+     sid=(await c.query('insert into services(name,slug,support_email) values($1,$2,$3) returning id',
+      [clip(b.teamName,120),slug,String(b.supportEmail||'').trim().toLowerCase()])).rows[0].id;
+     u=(await c.query("insert into users(service_id,email,name,surname,role,pass_hash) values($1,$2,$3,$4,'owner',$5) returning *",
+      [sid,email,clip(b.name,80),clip(b.surname,80),hash])).rows[0];
      await seedMacros(sid,(s,p)=>c.query(s,p));
     });
-   }catch(e){if(e.code==='23505')return bad(res,409,'Cette adresse d’équipe ou cet e-mail est déjà utilisé.');throw e}
+   }catch(e){
+    if(e.code==='23505')return bad(res,409,'Cette adresse d’équipe ou cet e-mail est déjà utilisé.');
+    throw e;
+   }
    try{await sendConfirm(email,b.name,await newToken(u.id,'verify',48))}
    catch(e){console.error(e);await q('delete from services where id=$1',[sid]);return bad(res,502,'Impossible d’envoyer l’e-mail de confirmation. Réessayez plus tard.')}
    return res.json({ok:true});
@@ -60,7 +79,8 @@ export default async function h(req,res){
    const u=(await q('update users set verified=true where id=$1 returning *',[t.user_id])).rows[0];
    await q("update services set status='active' where id=$1 and status='pending'",[u.service_id]);
    await q("delete from email_tokens where user_id=$1 and kind='verify'",[u.id]);
-   setCookie(res,sign(u));return res.json({ok:true});
+   setCookie(res,sign(u));
+   return res.json({ok:true});
   }
 
   if(post&&a==='resend'){
@@ -71,7 +91,10 @@ export default async function h(req,res){
 
   if(post&&a==='forgot'){
    const u=(await q('select * from users where email=$1 and verified=true and removed_at is null',[String(b.email||'').trim().toLowerCase()])).rows[0];
-   if(u)try{await sendSystem(u.email,'Réinitialisation du mot de passe',`Bonjour ${u.name},\n\nChoisissez un nouveau mot de passe (lien valable 1 h) :\n${link('reset',await newToken(u.id,'reset',1))}\n`)}catch(e){console.error(e)}
+   if(u)try{
+    await sendSystem(u.email,'Réinitialisation du mot de passe',
+     `Bonjour ${u.name},\n\nChoisissez un nouveau mot de passe (lien valable 1 h) :\n${link('reset',await newToken(u.id,'reset',1))}\n`);
+   }catch(e){console.error(e)}
    return res.json({ok:true});
   }
 
@@ -97,26 +120,36 @@ export default async function h(req,res){
    if(!u.verified)return bad(res,403,'Confirmez d’abord votre adresse e-mail (lien reçu par e-mail).');
    const s=(await q('select status from services where id=$1',[u.service_id])).rows[0];
    if(!s||s.status!=='active')return bad(res,403,'Cet espace est suspendu. Contactez l’administrateur de la plateforme.');
-   setCookie(res,sign(u));return res.json({ok:true});
+   setCookie(res,sign(u));
+   return res.json({ok:true});
   }
 
   if(a==='me'){
    const j=user(req);if(!j)return bad(res,401,'Non connecté');
    const u=(await q('select id,name,surname,role,absent,absent_msg from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
-   return u?res.json({...j,name:u.name,surname:u.surname,role:u.role,absent:u.absent,absent_msg:u.absent_msg}):bad(res,401,'Non connecté');
+   return u?res.json({id:u.id,sid:j.sid,role:u.role,name:u.name,surname:u.surname,email:j.email,absent:u.absent,absent_msg:u.absent_msg})
+           :bad(res,401,'Non connecté');
   }
 
-  if(a==='logout'){res.setHeader('Set-Cookie','sav=; Max-Age=0; Path=/');return res.json({ok:true})}
+  if(a==='logout'){
+   res.setHeader('Set-Cookie','sav=; Max-Age=0; Path=/');
+   return res.json({ok:true});
+  }
 
   if(post&&a==='invite'){
-   const u=need(req,res,'owner');if(!u)return;
+   const me=await ownerFromDb(req,res);if(!me)return;
    const email=String(b.email||'').trim().toLowerCase();
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return bad(res,400,'Adresse e-mail invalide.');
-   const t=crypto.randomBytes(24).toString('hex'),sv=(await q('select name from services where id=$1',[u.sid])).rows[0];
-   await q("insert into invites(token_hash,service_id,email,name,expires_at) values($1,$2,$3,$4,now()+interval '7 days')",[sha(t),u.sid,email,clip(b.name,80)]);
-   const l=link('invite',t);let mailed=false;
-   try{await sendSystem(email,`Invitation à rejoindre ${sv.name}`,`Bonjour,\n\nVous êtes invité(e) à rejoindre l’équipe SAV « ${sv.name} ».\nCréez votre mot de passe ici (lien valable 7 jours) :\n${l}\n`);mailed=true}
-   catch(e){console.error(e)}
+   const t=crypto.randomBytes(24).toString('hex');
+   const sv=(await q('select name from services where id=$1',[me.service_id])).rows[0];
+   await q("insert into invites(token_hash,service_id,email,name,expires_at) values($1,$2,$3,$4,now()+interval '7 days')",[sha(t),me.service_id,email,clip(b.name,80)]);
+   const l=link('invite',t);
+   let mailed=false;
+   try{
+    await sendSystem(email,`Invitation à rejoindre ${sv.name}`,
+     `Bonjour,\n\nVous êtes invité(e) à rejoindre l’équipe SAV « ${sv.name} ».\nCréez votre mot de passe ici (lien valable 7 jours) :\n${l}\n`);
+    mailed=true;
+   }catch(e){console.error(e)}
    return res.json({ok:true,mailed,link:mailed?undefined:l});
   }
 
@@ -128,18 +161,23 @@ export default async function h(req,res){
    try{
     u=(await q("insert into users(service_id,email,name,role,pass_hash,verified) values($1,$2,$3,'agent',$4,true) returning *",
      [i.service_id,i.email,i.name||i.email.split('@')[0],await bcrypt.hash(b.password,12)])).rows[0];
-   }catch(e){if(e.code==='23505')return bad(res,409,'Cet e-mail a déjà un compte.');throw e}
+   }catch(e){
+    if(e.code==='23505')return bad(res,409,'Cet e-mail a déjà un compte.');
+    throw e;
+   }
    await q('delete from invites where token_hash=$1',[i.token_hash]);
-   setCookie(res,sign(u));return res.json({ok:true});
+   setCookie(res,sign(u));
+   return res.json({ok:true});
   }
 
-  // Profil : nom, prénom, photo.
+  // Profil : nom, prénom, photo (image en data URL, 300 Ko maximum).
   if(post&&a==='profile'){
    const j=need(req,res);if(!j)return;
    const name=clip(b.name,80),surname=clip(b.surname,80);
    if(!name)return bad(res,400,'Le nom est obligatoire.');
-   const photo=typeof b.photo==='string'&&b.photo.length<=300000?b.photo:undefined;
-   await q('update users set name=$2,surname=$3'+(photo!==undefined?',photo=$4':'')+' where id=$1',photo!==undefined?[j.id,name,surname,photo]:[j.id,name,surname]);
+   const hasPhoto=typeof b.photo==='string'&&b.photo.length<=300000;
+   if(hasPhoto)await q('update users set name=$2,surname=$3,photo=$4 where id=$1',[j.id,name,surname,b.photo]);
+   else await q('update users set name=$2,surname=$3 where id=$1',[j.id,name,surname]);
    return res.json({ok:true});
   }
 
@@ -154,19 +192,31 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
-  // Suppression du compte : programmée à 15 jours, avec code de confirmation recopié.
-  if(post&&(a==='delete-account'||a==='cancel-delete')){
+  // Suppression du compte, différée de 15 jours. Le dernier propriétaire doit transférer son rôle,
+  // ou confirmer la dissolution de l’équipe (dissolve: true).
+  if(post&&a==='delete-account'){
    const j=need(req,res);if(!j)return;
-   if(a==='cancel-delete'){
-    await q('update users set delete_at=null where id=$1',[j.id]);
-    return res.json({ok:true});
-   }
    if(clip(b.code,20).toUpperCase()!==clip(b.expected,20).toUpperCase())return bad(res,400,'Le code ne correspond pas.');
+   const me=(await q('select id,service_id,role from users where id=$1',[j.id])).rows[0];
+   if(me.role==='owner'){
+    const others=(await q("select 1 from users where service_id=$1 and role='owner' and id<>$2 and removed_at is null and verified=true",[me.service_id,me.id])).rowCount;
+    if(!others&&b.dissolve!==true)
+     return res.status(409).json({code:'sole_owner',error:'Vous êtes le seul propriétaire. Transférez d’abord ce rôle à un membre, ou confirmez la dissolution de l’équipe.'});
+   }
    const at=(await q("select now()+interval '15 days' d")).rows[0].d;
-   await q('update users set delete_at=$2 where id=$1',[j.id,at]);
+   await q('update users set delete_at=$2 where id=$1',[me.id,at]);
    return res.json({ok:true,delete_at:at});
   }
 
-  bad(res,404,'Action inconnue');
- }catch(e){console.error(e);bad(res,500,'Erreur serveur')}
+  if(post&&a==='cancel-delete'){
+   const j=need(req,res);if(!j)return;
+   await q('update users set delete_at=null where id=$1',[j.id]);
+   return res.json({ok:true});
+  }
+
+  return bad(res,404,'Action inconnue');
+ }catch(e){
+  console.error(e);
+  bad(res,500,'Erreur serveur');
+ }
 }
