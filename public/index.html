@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAV · maquette v7</title>
+<style>
+:root{--bg:#F5EBDD;--card:#FFF8EE;--card2:#EFE2CF;--cl:#E9D9C0;--line:#DCC9AE;--tx:#3B2A20;--m:#7A6252;--br:#6B4A36;--cr:#FFF8EE;--or:#E8702A}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--tx);font-size:14px;line-height:1.5}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+aside{background:var(--card2);padding:18px 12px;display:flex;flex-direction:column;gap:12px;border-right:0.5px solid var(--line)}
+.brand{font-weight:500;color:var(--br);padding:0 8px 6px;font-size:15px}
+.menu-btn{display:none}
+.mlogout{display:none}
+nav{display:flex;flex-direction:column;gap:2px}
+nav button{text-align:left;background:none;border:0;color:var(--tx);padding:8px 10px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--or);color:#fff}
+.menu-bottom{margin-top:auto}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 26px;border-bottom:0.5px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:4}
+.topbar .crumb{flex:1;color:var(--m);font-size:13px;min-width:120px}
+.wrap{padding:22px 26px;max-width:1040px;min-width:0}
+h1{font-size:20px;font-weight:500;margin:0 0 14px;color:var(--br)}
+.card{background:var(--card);border:0.5px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px;min-width:0}
+.sec{font-size:13px;color:var(--br);margin:0 0 8px;font-weight:500}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kc{background:var(--card2);border-radius:10px;padding:12px;cursor:pointer;border:0.5px solid transparent}
+.kc:hover{border-color:var(--or)}
+.kc span{display:block;font-size:12px;color:var(--m)}
+.kc b{font-size:22px;font-weight:500;color:var(--br)}
+.open{background:var(--card2);border-radius:10px;padding:12px 14px;margin-top:10px;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0;border-top:0.5px solid var(--line);cursor:pointer}
+.row:first-child{border-top:0}
+.t{font-weight:500;margin:0}
+.m{color:var(--m);font-size:13px;margin:3px 0 0}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.macro-actions{display:flex;gap:8px;width:100%;margin-top:8px}
+.macro-actions .btn{flex:1;text-align:center;padding:7px 4px}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--card2);color:var(--br);white-space:nowrap}
+.tag.o{background:var(--or);color:#fff}
+.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}
+.btn.g{background:transparent;color:var(--br);border:0.5px solid var(--br)}
+.btn.s{background:var(--br);color:var(--cr)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.center{display:flex;justify-content:center;margin-top:14px}
+input,select,textarea{font:inherit;color:var(--tx);background:#FFFFFF;border:0.5px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;max-width:100%}
+textarea{width:100%;min-height:110px;resize:vertical;line-height:1.6}
+.bar2{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.bar2 input{flex:1;min-width:160px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.pill{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:0.5px solid var(--line);background:transparent;color:var(--tx);cursor:pointer}
+.pill.on{background:var(--br);color:var(--cr);border-color:transparent}
+.notice{background:var(--br);color:var(--cr);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.facts>div{background:var(--card2);border-radius:8px;padding:9px 11px;min-width:0;overflow-wrap:anywhere}
+.facts span{display:block;font-size:12px;color:var(--m)}
+.facts select{width:100%;margin-top:4px}
+.chk{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
+.acts>input{flex:1;min-width:160px}
+.rw{display:flex;margin:8px 0}
+.r{justify-content:flex-end}
+.l{justify-content:flex-start}
+.bub{max-width:78%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bc{background:var(--cl);color:var(--tx);border-bottom-right-radius:4px}
+.bt{background:var(--br);color:var(--cr);border-bottom-left-radius:4px}
+.bub small{display:block;font-size:11px;margin-bottom:3px;font-weight:500}
+.sys{font-size:12px;color:var(--m);text-align:center;margin:10px 0}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:0.5px solid var(--line);font-size:13px;flex-wrap:wrap}
+.kv span:first-child{color:var(--m)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.hint{font-size:12px;color:var(--m)}
+.note{background:var(--card2);border-radius:12px;padding:10px 12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.note small{display:block;font-size:11px;color:var(--br);margin-bottom:3px}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:var(--card2);padding:6px 8px;border-radius:6px;word-break:break-all}
+.bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--or)}
+.modal-bg{position:fixed;inset:0;background:rgba(59,42,32,.25);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal{background:var(--card);border:0.5px solid var(--line);border-radius:14px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column}
+.modal-body{padding:20px;overflow:auto}
+.modal-foot{padding:14px 20px;border-top:0.5px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.fine{font-size:12px;color:var(--m);padding:0 8px}
+@media (max-width:900px){
+.app{grid-template-columns:1fr}
+aside{flex-direction:row;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:5;padding:10px 12px}
+.brand{white-space:nowrap;order:2;margin-left:auto}
+nav{display:none;flex-direction:column;width:100%;order:3}
+aside.open nav{display:flex;position:fixed;inset:0;z-index:50;flex-direction:column;background:var(--card2);padding:72px 20px 24px;overflow:auto;width:auto}
+.menu-btn{display:inline-block;order:1;padding:8px 12px;position:relative;z-index:60}
+.burger{display:inline-flex;flex-direction:column;gap:4px;width:18px}
+.burger i{display:block;height:2px;background:currentColor;border-radius:2px}
+.mlogout{display:block;margin-top:10px}
+.menu-bottom{display:none}
+.fine{display:none}
+}
+@media (max-width:640px){
+.wrap{padding:16px 14px}
+.topbar{padding:10px 14px;flex-wrap:nowrap;gap:6px}
+.topbar .crumb{display:none}
+#gs{flex:1 1 0;min-width:0 !important;width:0}
+.topbar .btn{padding:7px 10px}
+h1{font-size:18px}
+.kpi{grid-template-columns:1fr 1fr}
+.facts{grid-template-columns:1fr}
+.bub{max-width:92%}
+.modal-bg{padding:0;align-items:flex-end}
+.modal{max-width:none;max-height:94vh;border-radius:14px 14px 0 0}
+.row{align-items:flex-start}
+.tags{justify-content:flex-start}
+}
+.ico{width:40px;height:40px;border-radius:50%;border:1px solid var(--br);background:transparent;color:var(--br);font-size:16px;cursor:pointer;margin-right:8px}
+.icons{display:flex;gap:8px;margin:6px 0}
+.fmtbar{display:flex;flex-wrap:wrap;gap:6px;background:var(--card2);padding:8px;border-radius:10px;margin:8px 0}
+.fmtbar button{min-width:34px;height:32px;border:0;border-radius:6px;background:var(--card);color:var(--tx);cursor:pointer;padding:0 8px}
+.attmenu{display:flex;gap:8px;background:var(--card2);padding:8px;border-radius:10px;margin:8px 0}
+.attmenu button{padding:8px 12px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer}
+
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:60}
+.topbar,aside{top:env(safe-area-inset-top,0px)}
+.inote{background:#FFF1D6;border:1px dashed var(--or);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.inote small{display:block;color:var(--or);font-size:11px;margin-bottom:2px}
+.tag.late{background:#B3261E;color:#fff}
+:root[data-theme="dark"]{--bg:#1F1713;--card:#2A201A;--card2:#35291F;--cl:#4A3828;--line:#4A3A2E;--tx:#F1E6D8;--m:#B9A38F;--br:#E6C9A8;--cr:#2A201A;color-scheme:dark}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:var(--card2)}
+:root[data-theme="dark"] .inote{background:#3A2C1C}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+<div class="brand">SAV · Votre espace</div>
+<button class="btn g menu-btn" onclick="document.querySelector('aside').classList.toggle('open')"><span class="burger"><i></i><i></i><i></i></span></button>
+<nav id="nav"></nav>
+<div class="menu-bottom" id="who"></div>
+<p class="fine">Maquette : aucun envoi réel, aucune connexion réelle.</p>
+</aside>
+<div>
+<div class="topbar" id="top"><button class="btn g" id="bk" onclick="back()">← Retour</button><span class="crumb" id="crumb"></span><input id="gs" placeholder="Recherche globale (Ctrl+K)" style="min-width:200px" onchange="globalSearch(this.value)"><button class="btn g" onclick="toggleTheme()" title="Mode sombre / mode clair" aria-label="Changer de mode">🌓</button><button class="btn g" onclick="openProfile()">Mon profil</button><button class="btn" onclick="logout()">Se déconnecter</button></div>
+<main><div class="wrap" id="main"></div></main>
+</div>
+</div>
+<div id="modal"></div>
+<script>
+var ACC={admin:{e:'admin@sav.test',p:'Admin2026!',n:'Précieux',pr:'Tossou',r:'admin',svc:'Service SAV Voyage en Soi',photo:null,del:null},agent:{e:'agent@sav.test',p:'Agent2026!',n:'Agent',pr:'Test',r:'agent',svc:'Service SAV Voyage en Soi',photo:null,del:null,perf:{t:4,d:1.5,u:50}}};
+var S={user:null,v:'dash',tab:'ordinaire',st:'Tous',q:'',cur:null,msg:'',open:'',modal:null,inv_open:null,labels:['À rappeler','Vérifier LearnyBox','Attente administrateur'],inv:[],conns:{mail:'Non connectée',tg:'Non connecté',orn:'Non connecté',wh:'Non connecté',wa:'Non connecté'}};
+var H=[];
+var STAT=['Nouveau','Brouillon prêt','Envoyé','Résolu','Transmis à l’administrateur'];
+var TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible'],['acces','Accès aux formations'],['webinaire','Webinaires'],['spam','Démarchage / spam']];
+var NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
+var M=[
+{n:'Accès : codes non reçus ou mot de passe perdu',t:'Bonjour {p}, ne vous inquiétez pas, je viens de faire le nécessaire. Vous allez recevoir vos accès par e-mail dans quelques instants. Pensez à regarder dans vos spams.'},
+{n:'Facture',t:'Bonjour {p}, votre facture vous a été envoyée par e-mail quelques minutes après votre achat. Pensez à regarder dans vos spams.'},
+{n:'Replay d’un webinaire',t:'Bonjour {p}, merci pour votre message et pardon pour ce contretemps. Voici le lien pour regarder le replay : [lien testé].'},
+{n:'Désinscription des e-mails',t:'Bonjour {p}, c’est fait : votre adresse est retirée de nos envois.'},
+{n:'Question avant achat',t:'Bonjour {p}, la page de la formation présente son programme, sa durée et son prix : [lien].'},
+{n:'Remboursement dans les 14 jours',t:'Bonjour {p}, je viens de vous rembourser [montant] €. La somme apparaîtra sur votre compte sous quelques jours.'},
+{n:'Message personnel (sensible)',t:'Bonjour {p}, merci pour votre message et pour votre confiance. Nous vous souhaitons beaucoup de courage.'},
+{n:'Promotion terminée',t:'Bonjour {p}, la promotion s’est terminée et le code n’est plus actif. Vous pouvez vous inscrire au tarif habituel : [lien].'},
+{n:'Relance sans réponse',t:'Bonjour {p}, je reviens vers vous au sujet de votre demande. Avez-vous pu vérifier ce point ? Je reste disponible pour vous aider.'}
+];
+var T=[
+{id:'17094',n:'Fatima Bihan Cisse',p:'Madame Bihan Cisse',cat:'Accès aux formations',proc:'Procédure 2, cas C',conf:'Haute',st:'Brouillon prêt',sens:false,tabs:['ordinaire','acces'],lab:[],mac:0,ago:120,msgs:[{f:'c',t:'Ceci est un suivi concernant votre demande précédente. Je n’ai plus mes preuves d’achat et je n’arrive pas à me connecter « Objectif minceur ».',w:'10 h 11'}],chk:['Achat dans LearnyBox','Accès ouvert'],ev:[['Brouillon créé','10 h 12']]},
+{id:'17095',urg:true,n:'José Medina',p:'José',cat:'Question sur une formation',proc:'Procédure 6',conf:'Moyenne',st:'Brouillon prêt',sens:false,tabs:['ordinaire','acces'],lab:['Vérifier LearnyBox'],mac:4,ago:300,msgs:[{f:'c',t:'Je ne trouve pas les documents, et la page est inexistante. Comment faire ?',w:'11 h 21'}],chk:['Achat dans LearnyBox','Lien de commande testé'],ev:[['Brouillon créé','11 h 22']]},
+{id:'17089',n:'Barbara Pousset',p:'Madame Pousset',cat:'Replay de webinaire',proc:'Procédure 3',conf:'Haute',st:'Envoyé',sens:false,tabs:['ordinaire','webinaire'],lab:['À rappeler'],mac:2,ago:1600,s:true,unch:true,delay:2,msgs:[{f:'c',t:'Le replay disparaît demain soir. Pouvez-vous me renvoyer le lien ?',w:'Hier 19 h 11'},{f:'t',t:'Bonjour Madame Pousset, voici le lien pour regarder le replay : https://…',w:'Hier 19 h 14'}],chk:['Lien testé avant envoi'],ev:[['Envoyé','Hier 19 h 14']]},
+{id:'17096',n:'Brigitte Lallau',p:'Madame Lallau',cat:'Replay de webinaire',proc:'Procédure 11',conf:'Haute',st:'Brouillon prêt',sens:true,tabs:['sensible','webinaire'],lab:[],mac:6,ago:60,msgs:[{f:'c',t:'Texte complet du message du client, visible uniquement dans l’outil.',w:'12 h 51'}],chk:['Lien replay testé','Aucun lien commercial'],ev:[['Brouillon créé','12 h 52']]},
+{id:'17085',n:'Sacha Guého',p:'Sacha',cat:'Proposition de partenariat',proc:'Transmission',conf:'Non applicable',st:'Transmis à l’administrateur',sens:false,tabs:['ordinaire'],lab:['Attente administrateur'],mac:-1,ago:1500,msgs:[{f:'c',t:'Bonjour, je vous contacte au sujet de Dreamer’s Codex, un journal de rêves. Je propose un partenariat : un accès gratuit pour vous, un code pour votre audience et une commission sur les abonnements.',w:'Hier 17 h 57'}],chk:['Décision de l’administrateur'],ev:[['Transmis à l’administrateur','Hier 18 h']],notes:[{t:'Situation : proposition de partenariat. Décision demandée : accepter ou décliner.',w:'Hier 18 h',nAgo:1500,rep:null}]},
+{id:'17070',n:'Yves Lambert',p:'Monsieur Lambert',cat:'Facture',proc:'Procédure 4',conf:'Haute',st:'Résolu',sens:false,tabs:['ordinaire'],lab:[],mac:1,ago:4000,s:true,unch:false,delay:1,cl:true,msgs:[{f:'c',t:'Pouvez-vous me renvoyer ma facture ?',w:'Lundi'},{f:'t',t:'Bonjour Monsieur Lambert, votre facture vous a été envoyée par e-mail.',w:'Lundi'}],chk:['Facture vérifiée'],ev:[['Résolu et fermé','Lundi']]},
+{id:'17097',n:'Nouvelle demande',p:'Madame',cat:'Non classée',proc:'Non déterminée',conf:'—',st:'Nouveau',sens:false,tabs:['ordinaire'],lab:[],mac:-1,ago:5,msgs:[{f:'c',t:'Bonjour, je n’arrive plus à ouvrir ma formation depuis hier soir.',w:'À l’instant'}],chk:[],ev:[['Ticket reçu','À l’instant']]}
+,
+{id:'17099',n:'Marie Dupont',p:'Madame Dupont',cat:'Demande de remboursement',proc:'Procédure 8',conf:'Moyenne',st:'Transmis à l’administrateur',sens:false,tabs:['ordinaire'],lab:[],mac:5,ago:200,msgs:[{f:'c',t:'Bonjour, j’ai acheté la formation il y a 20 jours et je souhaite être remboursée.',w:'Hier 10 h 02'}],chk:['Achat vérifié'],ev:[['Transmis à l’administrateur','Hier 10 h 30']],notes:[{t:'Situation : demande de remboursement hors délai de 14 jours. Décision demandée : accepter ou refuser.',w:'Hier 10 h 30',nAgo:200,rep:null}]},
+{id:'17100',n:'Paul Martin',p:'Monsieur Martin',cat:'Bug technique',proc:'Transmission',conf:'Non applicable',st:'Transmis à l’administrateur',sens:false,tabs:['ordinaire','webinaire'],lab:[],mac:-1,ago:90,msgs:[{f:'c',t:'La vidéo du module 3 ne se lance pas, j’ai essayé sur deux navigateurs.',w:'Aujourd’hui 9 h 15'}],chk:['Bug reproduit'],ev:[['Transmis à l’administrateur','Aujourd’hui 9 h 40']],notes:[{t:'Situation : bug de lecture vidéo sur le module 3, reproduit sur deux navigateurs. Décision demandée : faut-il escalader auprès de LearnyBox ?',w:'Aujourd’hui 9 h 40',nAgo:90,rep:null}]},
+{id:'17101',n:'Chantal Roux',p:'Madame Roux',cat:'Accès aux formations',proc:'Procédure 2, cas A',conf:'Haute',st:'Transmis à l’administrateur',sens:false,tabs:['ordinaire','acces'],lab:[],mac:0,ago:400,msgs:[{f:'c',t:'Je n’ai jamais reçu mes codes d’accès.',w:'Hier 14 h'}],chk:['Achat dans LearnyBox'],ev:[['Réponse de l’administrateur reçue','Hier 16 h']],notes:[{t:'Situation : accès non ouvert après paiement. Réponse attendue sur la procédure à suivre.',w:'Hier 15 h',nAgo:400,rep:'Ouvrez son accès dans LearnyBox puis renvoyez le lien de connexion depuis sa fiche.'}]},
+{id:'17102',n:'Fatima Bihan Cisse',p:'Madame Bihan Cisse',cat:'Accès aux formations',proc:'Procédure 2, cas C',conf:'Haute',st:'Nouveau',sens:false,tabs:['ordinaire','acces'],lab:[],mac:0,ago:20,msgs:[{f:'c',t:'Je relance : toujours aucun accès à ma formation.',w:'Il y a 20 min'}],chk:['Achat dans LearnyBox','Accès ouvert'],ev:[['Ticket reçu','Il y a 20 min']]},
+{id:'17103',n:'SEO Boost',p:'Madame, Monsieur',cat:'Démarchage commercial',proc:'Aucune',conf:'Haute',st:'Nouveau',sens:false,spam:true,lang:'Anglais',tabs:['spam'],lab:[],mac:-1,ago:30,msgs:[{f:'c',t:'Dear owner, we can boost your website ranking in 7 days. Reply for a free audit.',w:'Il y a 30 min'}],chk:[],ev:[['Détecté comme démarchage','Il y a 30 min']]}
+];
+var OW={'17094':'Agent Test','17089':'Agent Test','17070':'Agent Test'};
+T.forEach(function(x){x.att=x.att||[];x.urg=!!x.urg;x.cd=x.chk.map(function(){return false});x.notes=x.notes||[];x.nf=false;x.cl=!!x.cl;x.shown=false;x.owner=x.owner||OW[x.id]||null;x.lang=x.lang||'Français';if(x.mac>=0){x.d=fill(x.mac,x.p);x.o=x.d}else{x.d=null;x.o=null}});
+find('17070').corr={o:fill(1,'Monsieur Lambert'),f:'Bonjour Monsieur Lambert, votre facture vous a été envoyée par e-mail juste après votre achat. Si vous ne la trouvez pas, regardez dans vos spams ou répondez-moi directement.',mac:1,sens:false,ap:false};
+function evAdd(x,a){a[2]=S.user?S.user.n+' '+S.user.pr:'Système';x.ev.unshift(a)}
+function me(){return S.user.n+' '+S.user.pr}
+function late(x){return !x.cl&&x.st!=='Envoyé'&&x.st!=='Résolu'&&x.ago>(S.alertH||4)*60}
+function agOk(x){var a=S.ag||'';return !a||(a==='me'?x.owner===me():a==='none'?!x.owner:x.owner===a)}
+function agOpts(){var o=[['','Tous les tickets'],['me','Mes tickets'],['none','Non assignés']];Object.keys(ACC).forEach(function(k){if(!ACC[k].gone&&ACC[k]!==S.user)o.push([ACC[k].n+' '+ACC[k].pr,'Agent : '+ACC[k].n+' '+ACC[k].pr])});return o.map(function(p){return '<option value="'+esc(p[0])+'"'+((S.ag||'')===p[0]?' selected':'')+'>'+esc(p[1])+'</option>'}).join('')}
+function fill(i,p){return M[i].t.split('{p}').join(p)}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function fw(t,n){var w=t.split(' ');return w.slice(0,n).join(' ')+(w.length>n?' …':'')}
+function find(id){return T.find(function(x){return x.id===id})}
+function ago(m){return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' j'}
+function isAdmin(){return !!S.user&&S.user.r==='admin'}
+function kc(f,l,v){return '<div class="kc" onclick="'+f+'"><span>'+l+'</span><b>'+v+'</b></div>'}
+function snap(){return {v:S.v,cur:S.cur,dcur:S.dcur}}
+function go(v){if(S.v===v&&!S.cur&&!S.dcur)return;H.push(snap());S.v=v;S.cur=null;S.dcur=null;S.msg='';render()}
+function goW(st){H.push(snap());S.v='tickets';S.tab='';S.st=st;S.cur=null;S.msg='';render()}
+function openT(id){H.push(snap());S.cur=id;S.v='ticket';S.msg='';render()}
+function back(){var p=H.pop();if(p){S.v=p.v;S.cur=p.cur;S.dcur=p.dcur||null}else{S.v='dash';S.cur=null;S.dcur=null}S.msg='';S.modal=null;render()}
+function setTab(k){S.tab=k;S.st='Tous';render()}
+function toggleOpen(k){S.open=S.open===k?'':k;render()}
+function render(){
+document.querySelector('aside').classList.remove('open');
+if(S.inv_open!=null){document.getElementById('top').style.display='none';document.querySelector('.menu-btn').style.display='none';document.getElementById('who').innerHTML='';document.getElementById('nav').innerHTML='';document.getElementById('main').innerHTML='<div class="wrap">'+inviteHtml()+'</div>';document.getElementById('modal').innerHTML='';return}
+if(!S.user){document.getElementById('top').style.display='none';document.querySelector('.menu-btn').style.display='none';document.getElementById('who').innerHTML='';document.getElementById('nav').innerHTML='';document.getElementById('main').innerHTML='<div class="wrap">'+loginHtml()+'</div>';document.getElementById('modal').innerHTML=modalHtml();return}
+document.getElementById('top').style.display='flex';
+document.querySelector('.menu-btn').style.display='';
+document.getElementById('bk').style.display=S.v==='dash'?'none':'';
+var adm=isAdmin();
+document.getElementById('nav').innerHTML=NAV.filter(function(n){return adm||!n[2]}).map(function(n){return '<button class="'+(S.v===n[0]||(S.v==='ticket'&&n[0]==='tickets')?'on':'')+'" onclick="go(\''+n[0]+'\')">'+n[1]+'</button>'}).join('');
+document.getElementById('crumb').textContent=S.user.svc+' · '+S.user.n+' '+S.user.pr+' · '+(adm?'Propriétaire (chef du service)':'Agent SAV');
+if(!adm&&NAV.some(function(n){return n[0]===S.v&&n[2]}))S.v='dash';
+var V={dash:dash,tickets:list,ticket:ticket,relances:relances,demandes:demandes,equipe:equipe,connexions:connexions,etiq:etiq,journal:journal,macros:macrosView,perf:perf,stats:stats,ameliore:ameliore,retention:retention,dispo:dispo};
+var h=V[S.v]();
+if(ACC.admin.abs&&!isAdmin())h='<div class="notice">Administrateur absent'+(ACC.admin.absMsg?' : '+esc(ACC.admin.absMsg):'')+'. Les demandes urgentes restent visibles.</div>'+h;
+if(S.pend)h='<div class="notice">Envoi dans 10 s… <button class="btn g" style="background:var(--cr)" onclick="undoSend()">Annuler l’envoi</button></div>'+h;
+if(S.msg)h='<div class="notice">'+esc(S.msg)+'</div>'+h;
+document.getElementById('main').innerHTML='<div class="wrap">'+h+'</div>';
+document.getElementById('modal').innerHTML=modalHtml();
+}
+function relItems(){
+var out=[];
+if(isAdmin()){
+T.forEach(function(x){x.notes.forEach(function(n){if(n.rep==null)out.push({t:'Demande d’un agent sans réponse',s:x.n+' · #'+x.id,a:n.nAgo||0,b:'Ouvrir',f:"openT('"+x.id+"')"})})});
+T.forEach(function(x){if(x.st==='Brouillon prêt'&&x.ago>=120)out.push({t:'Brouillon non validé depuis plus de 2 h',s:x.n+' · #'+x.id,a:x.ago,b:'Ouvrir',f:"openT('"+x.id+"')"})});
+T.forEach(function(x){if(x.st==='Brouillon prêt'&&x.sens)out.push({t:'Ticket sensible à relire',s:x.n+' · #'+x.id,a:x.ago,b:'Ouvrir',f:"openT('"+x.id+"')"})});
+S.inv.forEach(function(i){out.push({t:'Invitation non acceptée',s:i.e+' · '+i.r,a:0,b:'Ouvrir l’équipe',f:"go('equipe')"})});
+}else{
+T.forEach(function(x){x.notes.forEach(function(n){if(n.rep==null)out.push({t:'Votre demande à l’administrateur est sans réponse',s:x.n+' · #'+x.id,a:n.nAgo||0,b:'Relancer l’administrateur',f:"relanceAdmin('"+x.id+"')"})})});
+}
+T.forEach(function(x){if(x.st==='Envoyé'&&x.ago>1440)out.push({t:'Client sans réponse depuis plus de 24 h',s:x.n+' · #'+x.id,a:x.ago,b:'Préparer la relance',f:"relance('"+x.id+"')"})});
+return out;
+}
+function dash(){
+var sent=T.filter(function(x){return x.s});
+var unch=sent.filter(function(x){return x.unch}).length;
+var del=T.filter(function(x){return x.delay}).map(function(x){return x.delay});
+var avg=del.length?(del.reduce(function(a,b){return a+b},0)/del.length).toFixed(1):'–';
+var bro=T.filter(function(x){return x.st==='Brouillon prêt'}).length;
+var pct=sent.length?Math.round(unch/sent.length*100):0;
+var info='';
+if(S.open==='delai')info='<div class="open">Délai moyen : '+avg+' h, calculé entre la réception du message et l’envoi de la réponse, sur '+del.length+' ticket(s) envoyé(s).</div>';
+if(S.open==='unch')info='<div class="open">'+pct+' % des réponses envoyées ('+unch+' sur '+sent.length+') sont parties telles que le brouillon généré, sans correction.</div>';
+var cats={};T.forEach(function(x){cats[x.cat]=(cats[x.cat]||0)+1});
+var max=Math.max.apply(null,Object.keys(cats).map(function(k){return cats[k]}));
+var rows=Object.keys(cats).map(function(k){return '<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+esc(k)+'</span><span>'+cats[k]+'</span></div><div class="bar"><i style="width:'+(cats[k]/max*100)+'%"></i></div></div>'}).join('');
+var st=STAT.map(function(s){return '<div class="row" onclick="goW(\''+s+'\')"><span>'+s+'</span><span class="tag">'+T.filter(function(x){return x.st===s}).length+'</span></div>'}).join('');
+return '<h1>Tableau de bord</h1><div class="card"><div class="kpi">'+
+kc("go('tickets')",'Tickets',T.length)+
+kc("goW('Brouillon prêt')",'En attente de vous',bro)+
+kc("go('relances')",'Rappels à traiter',relItems().length)+
+kc("toggleOpen('delai')",'Délai moyen',avg+' h')+
+kc("toggleOpen('unch')",'Envoyés sans modification',pct+' %')+
+'</div>'+info+'</div>'+readyCard()+teamCard()+'<div class="card"><p class="sec">Familles de demandes</p>'+rows+'</div><div class="card"><p class="sec">Statuts</p>'+st+'<p class="m" style="margin-top:10px">Nouveau : reçu, pas encore classé. Brouillon prêt : réponse préliminaire à vérifier. Envoyé : réponse envoyée au client. Résolu : ticket clôturé définitivement. Transmis à l’administrateur : en attente de sa décision.</p></div>';
+}
+function list(){
+var q=S.q.toLowerCase();
+var rows=T.filter(function(x){
+return agOk(x)&&(!S.tab||x.tabs.indexOf(S.tab)>-1)&&(S.st==='Tous'||x.st===S.st)&&(!q||(x.id+' '+x.n+' '+x.cat+' '+(x.sens&&!x.shown?'':x.msgs.map(function(m){return m.t}).join(' '))+' '+x.lab.join(' ')).toLowerCase().indexOf(q)>-1);
+}).map(function(x){
+var last=x.msgs[x.msgs.length-1];
+var prev=x.sens&&!x.shown?'Aperçu masqué':fw(last.t,8);
+return '<div class="row" onclick="openT(\''+x.id+'\')"><div style="min-width:0"><p class="t">'+esc(x.n)+' · #'+x.id+'</p><p class="m">'+esc(x.cat)+' · '+esc(prev)+'</p></div><div class="tags">'+(x.sens?'<span class="tag o">Sensible</span>':'')+'<span class="tag">'+x.st+'</span>'+(x.urg?'<span class="tag o">Urgent</span>':'')+(late(x)?'<span class="tag late">En retard</span>':'')+(x.lang!=='Français'?'<span class="tag">'+esc(x.lang)+'</span>':'')+(x.owner?'<span class="tag">'+esc(x.owner)+'</span>':'')+x.lab.map(function(l){return '<span class="tag">'+esc(l)+'</span>'}).join('')+'</div></div>';
+}).join('');
+return '<h1>Tickets</h1><div class="tabs">'+TABS.map(function(t){return '<button class="pill '+(S.tab===t[0]?'on':'')+'" onclick="setTab(\''+t[0]+'\')">'+t[1]+' ('+T.filter(function(x){return x.tabs.indexOf(t[0])>-1}).length+')</button>'}).join('')+'</div>'+
+'<div class="bar2"><select onchange="S.ag=this.value;render()">'+agOpts()+'</select><input placeholder="Rechercher un nom, un numéro, un mot" value="'+esc(S.q)+'" onchange="S.q=this.value;render()"><select onchange="S.st=this.value;render()">'+['Tous'].concat(STAT).map(function(s){return '<option'+(S.st===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select></div>'+
+'<div class="card">'+(rows||'<p class="m">Aucun ticket pour ces critères.</p>')+'</div>';
+}
+function bubble(x,m){
+if(m.f==='n')return '<div class="inote"><small>Note interne · '+esc(m.a||'')+' · '+esc(m.w)+'</small>'+esc(m.t)+'</div>';
+if(m.f==='c'){var txt=x.sens&&!x.shown?'Message masqué dans cette vue.':m.t;return '<div class="rw r"><div class="bub bc"><small>'+esc(x.n)+' · '+m.w+'</small>'+esc(txt)+'</div></div>'}
+return '<div class="rw l"><div class="bub bt"><small>Support · '+m.w+'</small>'+esc(m.t)+'</div></div>';
+}
+function ticket(){
+var x=find(S.cur);if(!x){S.v='tickets';return list()}
+var macros='<option value="-1"'+(x.mac<0?' selected':'')+'>Aucune</option>'+M.map(function(m,i){if(m.off&&x.mac!==i)return '';return '<option value="'+i+'"'+(x.mac===i?' selected':'')+'>'+esc(m.n)+'</option>'}).join('');
+var labOpts=S.labels.filter(function(l){return x.lab.indexOf(l)<0}).map(function(l){return '<option>'+esc(l)+'</option>'}).join('');
+var labs=x.lab.map(function(l,i){return '<span class="tag">'+esc(l)+' <a href="#" style="color:inherit" onclick="rmLab(\''+x.id+'\','+i+');return false">×</a></span>'}).join('');
+var checks=x.chk.map(function(c,i){return '<label class="chk"><input type="checkbox"'+(x.cd[i]?' checked':'')+' onchange="setChk(\''+x.id+'\','+i+',this.checked)"> '+esc(c)+'</label>'}).join('');
+var thread=x.msgs.map(function(m){return bubble(x,m)}).join('');
+var reveal=x.sens&&!x.shown?'<div class="acts"><button class="btn g" onclick="reveal(\''+x.id+'\')">Afficher le message complet</button></div>':'';
+var notes=x.notes.map(function(n){return '<div class="note"><small>Demande à l’administrateur · '+esc(n.w)+'</small>'+esc(n.t)+'</div>'+(n.rep?'<div class="note"><small>Réponse de l’administrateur</small>'+esc(n.rep)+'</div><div class="acts"><button class="btn s" onclick="usef(\''+x.id+'\')">Utiliser comme base de réponse</button></div>':'')}).join('');
+var noteForm=x.nf?'<div class="card"><p class="sec">Demande à l’administrateur</p><textarea id="nt">Situation : '+esc(x.cat)+' (#'+x.id+').\nDécision demandée : </textarea><div class="acts"><button class="btn" onclick="noteSend()">Envoyer la demande</button><button class="btn g" onclick="togNote(\''+x.id+'\')">Annuler</button></div></div>':'';
+var composer=composerHtml(x);
+var actions=x.cl?'<div class="acts"><button class="btn g" onclick="reopen(\''+x.id+'\')">Rouvrir le ticket</button></div>':'<div class="acts"><button class="btn g" onclick="relance(\''+x.id+'\')">Relancer</button>'+'<button class="btn g" onclick="toggleUrg(\''+x.id+'\')">'+(x.urg?'Retirer l’urgence':'Marquer urgent')+'</button>'+(x.owner&&(x.owner===S.user.n+' '+S.user.pr||isAdmin())?'<button class="btn g" onclick="openModal(\'transfer\',\''+x.id+'\')">Transférer</button>':'')+(isAdmin()?'':'<button class="btn" onclick="togNote(\''+x.id+'\')">Transmettre à l’administrateur</button>')+'<a class="btn g" href="https://formation-elearning.learnybox.com/app/crm/" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a><button class="btn s" onclick="openModal(\'resolve\',\''+x.id+'\')">Marquer résolu</button></div>';
+var journal=x.ev.map(function(e){return '<div class="kv"><span>'+esc(e[0])+'</span><span>'+esc(e[2]||'Système')+' · '+esc(e[1])+'</span></div>'}).join('');
+return '<h1>'+esc(x.n)+' · #'+x.id+'</h1>'+
+'<div class="card"><div class="facts"><div><span>Catégorie</span>'+esc(x.cat)+'</div><div><span>Procédure du livret</span>'+esc(x.proc)+'</div><div><span>Niveau de confiance</span>'+x.conf+'</div><div><span>Pris en charge par</span>'+esc(x.owner||'Non assigné')+'</div><div><span>Macro source</span><select onchange="changeMacro(\''+x.id+'\',this.value)">'+macros+'</select></div></div>'+
+'<p class="m" style="margin-top:10px">Ordre de génération : ticket reçu → analyse → macro « '+(x.mac>=0?esc(M[x.mac].n):'aucune')+' » → brouillon personnalisé avec « Bonjour '+esc(x.p)+' ».</p>'+
+'<div class="acts"><span class="tag '+(x.cl?'o':'')+'">'+x.st+'</span>'+(x.sens?'<span class="tag o">Sensible</span>':'')+labs+(x.cl||!labOpts?'':'<select onchange="addLab(\''+x.id+'\',this.value)"><option value="">+ Étiquette</option>'+labOpts+'</select>')+'</div></div>'+
+'<div class="card"><p class="sec">Vérifications avant envoi</p>'+checks+'</div>'+
+extra(x)+actions+noteForm+
+(x.notes.length&&!isAdmin()?'<div class="card"><p class="sec">Demandes et réponses de l’administrateur</p>'+notes+'</div>':'')+
+'<div class="card"><p class="sec">Conversation</p><div>'+thread+'</div>'+reveal+'<div style="margin-top:10px">'+composer+'</div></div>'+
+'<div class="card"><p class="sec">Historique du client</p>'+hist(x)+'</div><div class="card"><p class="sec">Pièces jointes</p>'+att(x)+'</div><div class="card"><p class="sec">Journal du ticket</p>'+journal+'</div>';
+}
+function relances(){
+var it=relItems();
+var head=isAdmin()?'Éléments qui attendent votre décision. Traitez-les dès que vous êtes disponible.':'Vos demandes et relances en cours.';
+var rows=it.map(function(i){return '<div class="row" style="cursor:default"><div><p class="t">'+esc(i.t)+'</p><p class="m">'+esc(i.s)+(i.a?' · depuis '+ago(i.a):'')+'</p></div><button class="btn g" onclick="'+i.f+'">'+i.b+'</button></div>'}).join('');
+return '<h1>Relances</h1><div class="card"><p class="m">'+head+'</p></div><div class="card">'+(rows||'<p class="m">Rien à relancer pour le moment.</p>')+'</div>';
+}
+function equipe(){
+var mem=Object.keys(ACC).filter(function(k){return !ACC[k].gone}).map(function(k){var m=ACC[k];var me=m===S.user||m.r==='admin';return '<div class="row" style="cursor:default"><div><p class="t">'+esc(m.n+' '+m.pr)+(me?' (vous)':'')+'</p><p class="m">'+esc(m.e)+' · '+(m.r==='admin'?'Propriétaire (chef du service)':'Agent SAV')+'</p></div>'+(me?'<span class="tag">Actif</span>':'<button class="btn g" onclick="openModal(\'remove\',\''+k+'\')">Retirer de l’équipe</button>')+'</div>'}).join('');
+var inv=S.inv.map(function(i,k){return '<div class="row" style="cursor:default"><div><p class="t">'+esc(i.e)+'</p><p class="m">'+i.r+' · invitation envoyée</p></div><div class="tags"><button class="btn g" onclick="openInvite('+k+')">Ouvrir le lien (test)</button><button class="btn g" onclick="revoke('+k+')">Révoquer</button></div></div>'}).join('');
+return '<h1>Équipe</h1>'+
+'<div class="card"><p class="sec">Nom du service</p><div class="acts"><input value="'+esc(S.user.svc)+'" onchange="setSvc(this.value)"></div><p class="m">Ce nom s’affiche dans l’interface de l’administrateur et de tous les agents du service.</p></div>'+
+'<div class="card"><p class="sec">Membres</p>'+mem+inv+'</div>'+
+'<div class="card"><p class="sec">Inviter un agent SAV</p><div class="acts"><input id="ie" placeholder="Adresse e-mail"><select id="ir"><option>Agent SAV</option></select><button class="btn" onclick="invite()">Envoyer l’invitation</button></div><p class="m">L’agent reçoit un lien pour créer son mot de passe. Seul le propriétaire peut inviter. Il n’y a pas de rôle intermédiaire et le propriétaire ne peut pas être retiré.</p></div>';
+}
+function connexions(){
+var c=S.conns;
+var st=function(k){return '<span class="tag">'+esc(c[k])+'</span>'};
+return '<h1>Connexions</h1><div class="card"><p class="sec">Réglages propres à votre service</p><p class="m">Chaque service client configure sa propre adresse de support, son envoi SMTP, son domaine, sa clé IA, ses macros et son équipe. Rien n’est partagé entre services : « '+esc(S.user.svc)+' » ne voit que ses propres tickets.</p></div>'+
+'<div class="card"><p class="sec">1. Réception : boîte du support (IMAP)</p><p class="m">Les clients répondent à l’adresse de support de votre service. Cette adresse doit envoyer une copie de chaque message vers la boîte lue par l’outil, à la place de la redirection vers Zendesk.</p><p class="m">Les messages envoyés à votre adresse de support arrivent ici. Renseignez la boîte et testez la connexion.</p><div class="acts"><input placeholder="Adresse du support"><input placeholder="Serveur IMAP"><input placeholder="Identifiant"><input type="password" placeholder="Mot de passe d’application"></div><div class="acts"><button class="btn" onclick="conn(\'mail\')">Tester la connexion</button>'+st('mail')+'</div></div>'+
+sendCards()+accCard()+antiCard()+'<div class="card"><p class="sec">2. Webhook de cet espace</p><p class="m">Ce lien reçoit les nouveaux messages depuis votre boîte ou un autre outil.</p><div class="code" style="margin:8px 0">https://votre-espace.fr/webhooks/entrant/'+esc(S.user.svc.toLowerCase().split(' ').join('-'))+'</div></div>'+
+'<div class="card"><p class="sec">3. Autres plateformes</p>'+
+'<div class="row" style="cursor:default"><div><p class="t">Telegram</p><p class="m">Notifications sur votre téléphone, sans texte client.</p></div><div class="tags">'+st('tg')+'<button class="btn g" onclick="conn(\'tg\')">Connecter</button></div></div>'+
+'<div class="row" style="cursor:default"><div><p class="t">LearnyBox</p><p class="m">Optionnel et propre à chaque service. Clé API et clé secrète des webhooks stockées côté serveur. Niveau : <select onchange="S.lbMode=this.value;S.msg=\'Niveau LearnyBox : \'+this.value+\'.\';render()">'+['Lien direct','Lecture seule','Lecture et actions'].map(function(o){return '<option'+((S.lbMode||'Lien direct')===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></p></div><div class="tags">'+st('orn')+'<button class="btn g" onclick="conn(\'orn\')">Connecter</button></div></div>'+
+'<div class="row" style="cursor:default"><div><p class="t">WhatsApp</p><p class="m">Alertes et notes à l’équipe, sans texte client.</p></div><div class="tags">'+st('wa')+'<button class="btn g" onclick="conn(\'wa\')">Connecter</button></div></div>'+
+'<div class="row" style="cursor:default"><div><p class="t">Webhook personnalisé</p><p class="m">Pour tout autre outil qui envoie des messages.</p></div><div class="tags">'+st('wh')+'<button class="btn g" onclick="conn(\'wh\')">Connecter</button></div></div></div>'+
+'<div class="card"><p class="sec">Intelligence artificielle (clé API)</p><p class="m">Votre clé d’accès au service d’intelligence artificielle. Elle est chiffrée et ne se réaffiche jamais. Elle est facturée directement par le fournisseur, à l’usage.</p><div class="acts"><input type="password" placeholder="Coller la clé API"><button class="btn" onclick="conn(\'ai\')">Enregistrer la clé</button><span class="tag">Non configurée</span></div></div><div class="card"><p class="sec">Notifications au chef et à l’équipe</p><label class="chk"><input type="checkbox" checked> Ticket urgent</label><label class="chk"><input type="checkbox" checked> Ticket sensible reçu</label><label class="chk"><input type="checkbox" checked> Ticket en retard</label><label class="chk"><input type="checkbox" checked> Agent absent avec tickets en attente</label><div class="acts"><select><option>Telegram</option><option>WhatsApp</option><option>E-mail</option></select></div></div><div class="card"><p class="sec">4. Bascule depuis Zendesk (temporaire)</p><p class="m"><b>Aujourd’hui :</b> LearnyBox et LearnyMail envoient avec support@voyageensoi.com, et cette adresse renvoie les réponses des clients vers Zendesk. <b>Bascule :</b> 1) garder Zendesk et ajouter la boîte de cet espace en copie ; 2) vérifier que les messages arrivent ici ; 3) répondre depuis cet espace ; 4) couper la redirection vers Zendesk.</p><p class="m">À quoi ça sert : pendant la bascule, une même adresse de support peut envoyer ses messages à deux outils. Une fois la boîte de cet espace branchée et les tickets en cours traités, cette section n’a plus d’utilité et peut être retirée.</p></div>';
+}
+function etiq(){
+var rows=S.labels.map(function(l,i){return '<div class="row" style="cursor:default"><span>'+esc(l)+'</span><button class="btn g" onclick="rmGlobal('+i+')">Supprimer</button></div>'}).join('');
+return '<h1>Étiquettes</h1><div class="card"><p class="sec">Vos étiquettes</p>'+rows+'<div class="acts"><input id="nl" placeholder="Nouvelle étiquette"><button class="btn" onclick="addGlobal()">Ajouter</button></div></div>';
+}
+function journal(){
+var all=[];T.forEach(function(x){x.ev.forEach(function(e){all.push([x.id,e[0],e[1],e[2]||'Système'])})});
+return '<h1>Journal</h1><div class="acts"><button class="btn" onclick="exportCsv()">Exporter le journal (CSV)</button></div><div class="card">'+(all.map(function(r){return '<div class="kv"><span>#'+r[0]+' · '+esc(r[1])+'</span><span>'+esc(r[3])+' · '+esc(r[2])+'</span></div>'}).join('')||'<p class="m">Aucun événement.</p>')+'</div>';
+}
+function loginHtml(){return `<div style='max-width:420px;margin:40px auto'><div class='card'><p class='t' style='font-size:18px'>Connexion</p>${S.msg?`<p class='m'>${esc(S.msg)}</p>`:''}<div style='display:flex;flex-direction:column;gap:10px;margin-top:12px'><input id='le' placeholder='Adresse e-mail'><input id='lp' type='password' placeholder='Mot de passe'><button class='btn' onclick='login()'>Se connecter</button></div><p class='sec' style='margin-top:14px'>Accès de test</p><p class='m'>Administrateur : admin@sav.test / Admin2026!</p><p class='m'>Agent SAV : agent@sav.test / Agent2026!</p></div><div class='center'><button class='btn' onclick='openCreate()'>Créer son espace</button></div></div>`;}
+function login(){var e=document.getElementById('le').value.trim().toLowerCase();var p=document.getElementById('lp').value;var k=Object.keys(ACC).filter(function(k){return ACC[k].e===e&&ACC[k].p===p&&!ACC[k].gone})[0];if(!k){S.msg='Identifiants incorrects.';render();return}S.user=ACC[k];S.v='dash';H=[];S.msg='Connecté en tant que '+(ACC[k].r==='admin'?'administrateur':'agent SAV')+'.';render()}
+function logout(){S.user=null;S.modal=null;H=[];S.msg='Vous êtes déconnecté.';render()}
+function openProfile(){S.modal={t:'profile'};S.delCode=Math.random().toString(36).slice(2,8).toUpperCase();render()}
+function photo(i){var f=i.files[0];if(!f)return;var r=new FileReader();r.onload=function(e){S.user.photo=e.target.result;render()};r.readAsDataURL(f)}
+function saveProfile(){var u=S.user;u.n=document.getElementById('pn1').value.trim()||u.n;u.pr=document.getElementById('pn2').value.trim()||u.pr;S.msg='Profil enregistré.';render()}
+function changePw(){var u=S.user;var c=document.getElementById('pc').value,n=document.getElementById('pn').value,c1=document.getElementById('pc1').value,c2=document.getElementById('pc2').value;if(c!==u.p){S.msg='Le mot de passe actuel est incorrect.'}else if(n.length<8){S.msg='Le nouveau mot de passe doit comporter au moins 8 caractères.'}else if(n!==c1||n!==c2){S.msg='Les confirmations ne correspondent pas au nouveau mot de passe.'}else{u.p=n;S.msg='Mot de passe modifié.'}render()}
+function deleteAcc(){var u=S.user;if(document.getElementById('dc').value.trim().toUpperCase()!==S.delCode){S.msg='Le code ne correspond pas.';render();return}u.del=new Date(Date.now()+15*86400000).toLocaleDateString('fr-FR');S.msg='Compte programmé pour suppression le '+u.del+'.';render()}
+function cancelDel(){S.user.del=null;S.msg='Suppression annulée.';render()}
+function dcChk(){var b=document.getElementById('db');if(b)b.disabled=document.getElementById('dc').value.trim().toUpperCase()!==S.delCode}
+function profileHtml(){var u=S.user;var av=u.photo?`<img src='${u.photo}' alt='' style='width:72px;height:72px;border-radius:50%;object-fit:cover'>`:`<div style='width:72px;height:72px;border-radius:50%;background:var(--or);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:500'>${esc((u.n[0]||'')+(u.pr[0]||''))}</div>`;var del=u.del?`<p class='m'>Suppression programmée le ${u.del}.</p><button class='btn g' onclick='cancelDel()'>Annuler la suppression</button>`:`<div class='acts'><span class='tag'>${S.delCode}</span><input id='dc' placeholder='Recopiez le code' oninput='dcChk()'><button class='btn' id='db' disabled onclick='deleteAcc()'>Supprimer</button></div>`;return `<div class='modal-bg'><div class='modal'><div class='modal-body'><div style='display:flex;gap:14px;align-items:center;flex-wrap:wrap'>${av}<div><p class='t'>${esc(u.n+' '+u.pr)}</p><p class='m'>${u.r==='admin'?'Propriétaire (chef du service)':'Agent SAV'}</p></div></div><p class='sec' style='margin-top:14px'>Photo de profil</p><input type='file' accept='image/*' onchange='photo(this)'><p class='sec' style='margin-top:14px'>Informations</p><div class='acts'><input id='pn1' value='${esc(u.n)}' placeholder='Nom'><input id='pn2' value='${esc(u.pr)}' placeholder='Prénom'></div><button class='btn' onclick='saveProfile()'>Enregistrer</button><p class='sec' style='margin-top:16px'>Changer le mot de passe</p><div style='display:flex;flex-direction:column;gap:8px'><input type='password' id='pc' placeholder='Mot de passe actuel'><input type='password' id='pn' placeholder='Nouveau mot de passe'><input type='password' id='pc1' placeholder='Confirmer le mot de passe'><input type='password' id='pc2' placeholder='Confirmer le nouveau mot de passe'><button class='btn' onclick='changePw()'>Changer le mot de passe</button></div><p class='sec' style='margin-top:16px'>Supprimer le compte</p><p class='m'>Le compte sera supprimé de la base au bout de 15 jours. Recopiez le code affiché pour confirmer.</p>${del}</div><div class='modal-foot'><button class='btn s' onclick='logout()'>Se déconnecter</button><button class='btn g' onclick='closeModal()'>Fermer</button></div></div></div>`;}
+function modalHtml(){
+var m=S.modal;if(!m)return '';
+if(m.t==='profile')return profileHtml();
+if(m.t==='cf')return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">'+m.txt+'</p></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="'+m.yes+'">Confirmer</button></div></div></div>';
+if(m.t==='transfer'){var tx=find(m.id);var opts=Object.keys(ACC).filter(function(k){return !ACC[k].gone && ACC[k]!==S.user}).map(function(k){return '<option>'+esc(ACC[k].n+' '+ACC[k].pr)+'</option>'}).join('');return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">Transférer le ticket #'+tx.id+'</p><p class="m">Choisissez le membre qui reprend le dossier, par exemple en cas d’indisponibilité. Le ticket et son historique le suivent.</p><select id="tr" style="margin-top:10px;width:100%">'+opts+'</select></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="transferTo(\''+tx.id+'\')">Transférer</button></div></div></div>';}
+if(m.t==='editmacro'){var em=M[m.id];return `<div class='modal-bg'><div class='modal'><div class='modal-body'><p class='t'>Modifier la macro</p><div style='display:flex;flex-direction:column;gap:10px;margin-top:12px'><input id='emn' value='${esc(em.n)}'><textarea id='emt'>${esc(em.t)}</textarea></div></div><div class='modal-foot'><button class='btn g' onclick='closeModal()'>Annuler</button><button class='btn' onclick='saveMacro(${m.id})'>Enregistrer les modifications</button></div></div></div>`;}
+if(m.t==='delmacro'){var dm=M[m.id];return `<div class='modal-bg'><div class='modal'><div class='modal-body'><p class='t'>Supprimer la macro « ${esc(dm.n)} » ?</p><p class='m'>Les tickets qui utilisaient cette macro gardent leur brouillon, mais n’ont plus de macro source.</p></div><div class='modal-foot'><button class='btn g' onclick='closeModal()'>Annuler</button><button class='btn' onclick='deleteMacro(${m.id})'>Supprimer</button></div></div></div>`;}
+if(m.t==='create')return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">Créer son espace administrateur</p><div style="display:flex;flex-direction:column;gap:10px;margin-top:12px"><input id="cs" placeholder="Nom du service (ex. Service SAV Voyage en Soi)"><input id="cn" placeholder="Nom"><input id="cpr" placeholder="Prénom"><input id="ce" placeholder="Adresse e-mail"><input id="cp" type="password" placeholder="Mot de passe (8 caractères minimum)"></div></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="createAcc()">Créer</button></div></div></div>';
+if(m.t==='remove'){var mu=ACC[m.id];return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">Retirer '+esc(mu.n+' '+mu.pr)+' de l’équipe ?</p><p class="m">Cette personne ne pourra plus se connecter à l’espace. Ses réponses déjà envoyées restent dans l’historique.</p></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="removeMember()">Retirer</button></div></div></div>';}
+var x=find(m.id);
+if(m.t==='note')return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">Transmettre à l’administrateur</p><textarea id="nt" style="margin-top:10px">Situation : '+esc(x.cat)+' (#'+x.id+').\nDécision demandée : </textarea></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="noteSend()">Envoyer à l’administrateur</button></div></div></div>';
+return '<div class="modal-bg"><div class="modal"><div class="modal-body"><p class="t">Marquer ce ticket comme résolu ?</p><p class="m">Le ticket sera fermé définitivement. Vous ne pourrez plus envoyer de message.</p></div><div class="modal-foot"><button class="btn g" onclick="closeModal()">Annuler</button><button class="btn" onclick="resolve()">Fermer définitivement</button></div></div></div>';
+}
+function openModal(t,id){S.modal={t:t,id:id};if(t==='note'){var x=find(id);x.nf=true;S.modal=null}render()}
+function closeModal(){S.modal=null;render()}
+function togNote(id){var x=find(id);x.nf=!x.nf;render()}
+function setD(id,v){find(id).d=v;var e=document.getElementById('dstate');if(e)e.textContent='Brouillon enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+' · visible par vous seul'}
+function setChk(id,i,v){find(id).cd[i]=v}
+function reveal(id){var x=find(id);x.shown=true;evAdd(x,['Message complet affiché','Maintenant']);render()}
+function changeMacro(id,v){var x=find(id);var i=+v;x.mac=i;if(i>=0&&x.d!==null){x.d=fill(i,x.p);x.o=x.d}evAdd(x,['Macro changée : '+(i>=0?M[i].n:'aucune'),'Maintenant']);S.msg='Brouillon mis à jour avec la macro choisie.';render()}
+function addLab(id,v){if(!v)return;var x=find(id);if(x.lab.indexOf(v)<0)x.lab.push(v);render()}
+function rmLab(id,i){find(id).lab.splice(i,1);render()}
+function addGlobal(){var v=document.getElementById('nl').value.trim();if(v&&S.labels.indexOf(v)<0)S.labels.push(v);render()}
+function rmGlobal(i){S.labels.splice(i,1);render()}
+function relance(id,ok){var x=find(id);if(x.d!==null&&x.d!==x.o&&x.st!=='Envoyé'&&!ok){S.modal={t:'cf',txt:'Votre brouillon modifié sera remplacé par la relance. Continuer ?',yes:"relance('"+id+"',1)"};render();return}S.modal=null;x.mac=relIdx();x.d=fill(x.mac,x.p);x.o=x.d;evAdd(x,['Relance préparée, à valider','Maintenant']);H.push(snap());S.v='ticket';S.cur=id;S.msg='Relance préparée. Vérifiez-la avant d’envoyer.';render()}
+function relanceAdmin(id){var x=find(id);x.notes.forEach(function(n){if(n.rep==null)n.nAgo=0});evAdd(x,['Relance envoyée à l’administrateur','Maintenant']);S.msg='Relance envoyée à l’administrateur.';render()}
+function noteSend(){
+var x=find(S.cur);var ta=document.getElementById('nt');var v=ta?ta.value.trim():'';
+if(!v){S.msg='Précisez la situation avant d’envoyer.';render();return}
+x.notes.push({t:v,w:'Maintenant',nAgo:0,rep:null});x.st='Transmis à l’administrateur';x.nf=false;evAdd(x,['Transmis à l’administrateur','Maintenant']);
+S.modal=null;S.msg='Demande envoyée à l’administrateur. Sa réponse apparaîtra dans le ticket.';render();
+}
+function frep(id){
+var x=find(id);var v=document.getElementById('fr-'+id).value.trim();
+if(!v){S.msg='Écrivez la réponse avant de l’envoyer.';render();return}
+x.notes[x.notes.length-1].rep=v;x.d=v;x.o=v;x.st='Brouillon prêt';evAdd(x,['Réponse de l’administrateur reçue','Maintenant']);
+S.msg='Réponse envoyée à l’agent.';render();
+}
+function usef(id){var x=find(id);x.d=x.notes[x.notes.length-1].rep;x.o=x.d;evAdd(x,['Réponse de l’administrateur utilisée comme base','Maintenant']);S.v='ticket';S.msg='Réponse copiée dans le brouillon. Adaptez-la avant d’envoyer.';render()}
+function resolve(){var x=find(S.modal.id);x.cl=true;x.st='Résolu';evAdd(x,['Résolu et fermé définitivement','Maintenant']);S.modal=null;S.msg='Ticket fermé définitivement.';render()}
+function setSvc(v){S.user.svc=v.trim()||S.user.svc;S.msg='Nom du service enregistré.';render()}
+function invite(){var e=document.getElementById('ie').value.trim();var r=document.getElementById('ir').value;if(!e){S.msg='Saisissez une adresse e-mail.';render();return}S.inv.push({e:e,r:r,svc:S.user.svc});S.msg='Invitation envoyée à '+e+'.';render()}
+function revoke(k){S.inv.splice(k,1);render()}
+function openInvite(k){S.inv_open=k;S.msg='';render()}
+function inviteHtml(){var i=S.inv[S.inv_open];if(!i)return `<p class='m'>Invitation introuvable.</p>`;return `<div class='card' style='max-width:420px;margin:40px auto'><p class='t' style='font-size:18px'>Rejoindre ${esc(i.svc)}</p><p class='m'>Invitation pour ${esc(i.e)} · rôle : ${esc(i.r)}</p>${S.msg?`<p class='m'>${esc(S.msg)}</p>`:''}<div style='display:flex;flex-direction:column;gap:10px;margin-top:12px'><input id='ip' type='password' placeholder='Mot de passe (8 caractères minimum)'><input id='ip2' type='password' placeholder='Confirmer le mot de passe'><button class='btn' onclick='joinTeam()'>Valider la création du compte</button></div></div>`;}
+function joinTeam(){var i=S.inv[S.inv_open];var p=document.getElementById('ip').value,p2=document.getElementById('ip2').value;if(p.length<8||p!==p2){S.msg='Le mot de passe doit comporter 8 caractères minimum et être identique dans les deux champs.';render();return}var k='a'+Date.now();ACC[k]={e:i.e,p:p,n:i.e.split('@')[0],pr:'',r:i.r==='Administrateur'?'admin':'agent',svc:i.svc,photo:null,del:null};S.inv.splice(S.inv_open,1);S.inv_open=null;S.user=ACC[k];S.v='dash';H=[];S.msg='Bienvenue dans l’équipe.';render()}
+function removeMember(){var k=S.modal.id;ACC[k].gone=true;S.modal=null;S.msg='Membre retiré de l’équipe. Il ne peut plus se connecter.';render()}
+function createAcc(){var s=document.getElementById('cs').value.trim(),n=document.getElementById('cn').value.trim(),pr=document.getElementById('cpr').value.trim(),e=document.getElementById('ce').value.trim().toLowerCase(),p=document.getElementById('cp').value;if(!s||!n||!pr||!e||p.length<8){S.msg='Renseignez tous les champs. Le mot de passe doit comporter 8 caractères minimum.';render();return}var k='u'+Date.now();ACC[k]={e:e,p:p,n:n,pr:pr,r:'admin',svc:s,photo:null,del:null};S.user=ACC[k];S.v='dash';H=[];S.modal=null;S.msg='Espace '+s+' créé. Bienvenue.';render()}
+function openCreate(){S.modal={t:'create'};render()}
+function conn(k){S.conns[k]=k==='mail'?'Test simulé, à brancher sur le serveur réel':'Connecté (simulé)';S.msg='Connexion simulée. Aucune donnée n’a été échangée.';render()}
+function hist(x){var h=T.filter(function(t){return t.n===x.n}).map(function(t){return `<div class='kv'><span>#${t.id} · ${esc(t.cat)}</span><span>${t.st}</span></div>`}).join('');return h+`<div class='kv'><span>Achats et accès</span><span><a href='https://formation-elearning.learnybox.com/app/crm/' target='_blank' rel='noopener'>Voir dans LearnyBox</a></span></div>`;}
+function att(x){var l=(x.att||[]).map(function(f){return `<div class='kv'><span>${esc(f)}</span><span>Ajoutée</span></div>`}).join('');return l+`<p class='hint'>Pour joindre un fichier, utilisez le trombone dans la zone de réponse.</p>`;}
+function addAtt(id){var f=document.getElementById('af');var n=f&&f.files&&f.files[0]?f.files[0].name:'piece-jointe.pdf';var x=find(String(id));x.att.push(n);evAdd(x,['Pièce jointe ajoutée : '+n,'Maintenant']);S.msg='Pièce jointe ajoutée au ticket.';render()}
+function globalSearch(q){q=(q||'').trim();if(!q)return;var l=q.toLowerCase();var tk=T.filter(function(x){return (x.id+' '+x.n+' '+x.cat).toLowerCase().indexOf(l)>-1}).length;var mc=M.filter(function(m){return (m.n+' '+m.t).toLowerCase().indexOf(l)>-1}).length;H.push(snap());S.q=q;S.v='tickets';S.tab='';S.st='Tous';S.cur=null;S.msg='Recherche « '+q+' » : '+tk+' ticket(s), '+mc+' macro(s).';render()}
+function toggleMacro(i){M[i].off=!M[i].off;S.msg='Macro mise à jour.';render()}
+function addMacro(){var n=document.getElementById('mn').value.trim(),t=document.getElementById('mt').value.trim();if(!n||!t){S.msg='Renseignez le nom et le texte de la macro.';render();return}M.push({n:n,t:t});S.msg='Macro ajoutée.';render()}
+function perf(){var rows=Object.keys(ACC).filter(function(k){return !ACC[k].gone&&ACC[k].r==='agent'}).map(function(k){var a=ACC[k];var p=a.perf||{t:0,d:'–',u:'–'};return `<div class='kv'><span>${esc(a.n+' '+a.pr)}</span><span>${p.t} tickets traités · délai ${p.d} h · sans modification ${p.u} %</span></div>`}).join('');return `<h1>Performance par agent</h1><div class='card'><p class='m'>Indicateurs par membre de l’équipe, sans données personnelles des clients. Données de démonstration.</p>${rows||'<p class=\'m\'>Aucun agent dans l’équipe.</p>'}</div>`;}
+function retention(){return `<h1>Conservation des données</h1><div class='card'><p class='sec'>Durée de conservation des tickets</p><p class='m'>Au terme de ce délai, les tickets clôturés sont supprimés automatiquement.</p><div class='acts'><select id='rd'><option>6 mois</option><option selected>12 mois</option><option>24 mois</option></select><button class='btn' onclick='saveRet()'>Enregistrer la durée</button></div><p class='m'>Durée actuelle : ${S.ret||'12 mois'}</p></div><div class='card'><p class='sec'>Export des données d’un client</p><p class='m'>Sur demande du client, l’administrateur exporte ses tickets et pièces jointes.</p><div class='acts'><input id='ex' placeholder='Adresse e-mail du client'><button class='btn' onclick='exportC()'>Exporter</button></div></div><div class='card'><p class='sec'>Suppression sur demande</p><p class='m'>Supprime définitivement les données d’un client. Action irréversible.</p><div class='acts'><input id='dl' placeholder='Adresse e-mail du client'><button class='btn g' onclick='purgeC()'>Supprimer les données</button></div></div>`;}
+function saveRet(){S.ret=document.getElementById('rd').value;S.msg='Durée de conservation enregistrée : '+S.ret+'.';render()}
+function exportC(){var e=document.getElementById('ex').value.trim();S.msg=e?'Export préparé pour '+e+'. Le fichier arrive dans votre espace.':'Saisissez l’adresse du client.';render()}
+function purgeC(){var e=document.getElementById('dl').value.trim();S.msg=e?'Suppression programmée pour '+e+'. Action irréversible.':'Saisissez l’adresse du client.';render()}
+function demandes(){
+if(S.dcur){var dx=find(S.dcur);if(dx)return demandeDetail(dx)}
+var n=T.filter(function(x){return x.notes.length});
+if(!n.length)return `<h1>Demandes de l’équipe</h1><div class='card'><p class='m'>Aucune demande en attente.</p></div>`;
+var rows=n.map(function(x){var nt=x.notes[x.notes.length-1];return `<div class='row' onclick='openDem(${x.id})'><div style='min-width:0'><p class='t'>${esc(x.n)} · #${x.id}</p><p class='m'>${esc(x.cat)} · ${esc(fw(nt.t,10))}</p></div><div class='tags'><span class='tag ${nt.rep?'':'o'}'>${nt.rep?'Répondue':'En attente de votre réponse'}</span><span class='tag'>${ago(nt.nAgo||0)}</span></div></div>`}).join('');
+return `<h1>Demandes de l’équipe</h1><div class='card'><p class='m'>Cliquez sur une demande pour lire le message complet et répondre.</p>${rows}</div>`;
+}
+function demandeDetail(x){var nt=x.notes[x.notes.length-1];var msgs=x.msgs.map(function(m){return bubble(x,m)}).join('');var rev=x.sens&&!x.shown?`<div class='acts'><button class='btn g' onclick='revealN(${x.id})'>Afficher le message complet</button></div>`:'';var reply=nt.rep?`<div class='rw r'><div class='bub bc'><small>Vous · réponse</small>${esc(nt.rep)}</div></div>`:`<p class='sec' style='margin-top:12px'>Votre réponse à l’agent</p><textarea id='fr-${x.id}' placeholder='Écrivez votre réponse ici'></textarea><div class='foot'><span class='hint'>Votre réponse s’affiche dans le ticket de l’agent.</span><button class='btn' onclick='frepN(${x.id})'>Envoyer la réponse</button></div>`;return `<h1>Demande de ${esc(x.n)}</h1><div class='card'><p class='t'>${esc(x.n)} · #${x.id} · ${esc(x.cat)}</p><p class='m'>Statut : ${x.st}</p><div style='margin-top:10px'>${msgs}</div>${rev}<div class='rw l'><div class='bub bt'><small>Agent SAV · demande</small>${esc(nt.t)}</div></div>${reply}<div class='acts'><button class='btn g' onclick='openTN(${x.id})'>Ouvrir le ticket</button></div></div>`;}
+function openDem(id){H.push(snap());S.dcur=String(id);S.msg='';render()}
+function openTN(id){openT(String(id))}
+function revealN(id){reveal(String(id))}
+function frepN(id){frep(String(id))}
+function macrosView(){var rows=M.map(function(m,i){return `<div class='row' style='cursor:default'><div style='min-width:0'><p class='t'>${esc(m.n)}${m.off?' · désactivée':''}</p><p class='m'>${esc(fw(m.t,14))}</p></div><div class='macro-actions'><button class='btn g' onclick='openEditMacro(${i})'>Modifier</button><button class='btn g' onclick='toggleMacro(${i})'>${m.off?'Réactiver':'Désactiver'}</button><button class='btn g' onclick='openDelMacro(${i})'>Supprimer</button></div></div>`}).join('');return `<h1>Macros</h1><div class='card'><p class='m'>Les macros servent de base aux brouillons. Modifiez le texte, désactivez une macro pour la retirer des propositions, ou supprimez-la définitivement.</p>${rows}</div><div class='card'><p class='sec'>Nouvelle macro</p><div class='acts'><input id='mn' placeholder='Nom de la macro'></div><textarea id='mt' placeholder='Texte. Utilisez {p} pour le nom du client.'></textarea><div class='acts'><button class='btn' onclick='addMacro()'>Ajouter la macro</button></div></div>`;}
+function openEditMacro(i){S.modal={t:'editmacro',id:i};render()}
+function openDelMacro(i){S.modal={t:'delmacro',id:i};render()}
+function saveMacro(i){var n=document.getElementById('emn').value.trim(),t=document.getElementById('emt').value.trim();if(!n||!t){S.msg='Le nom et le texte sont obligatoires.';render();return}M[i].n=n;M[i].t=t;S.modal=null;S.msg='Macro modifiée. Les nouveaux brouillons utiliseront cette version.';render()}
+function deleteMacro(i){M.splice(i,1);T.forEach(function(x){if(x.mac===i)x.mac=-1;else if(x.mac>i)x.mac--});S.modal=null;S.msg='Macro supprimée.';render()}
+function relIdx(){var i=M.findIndex(function(m){return m.n==='Relance sans réponse'});return i>=0?i:0}
+function sendMsg(id,ok){
+var x=find(id),txt=(x.d||'').trim(),an=document.getElementById('asnote'),asNote=an&&an.checked;
+if(S.pend)return;
+if(!txt){S.msg='Écrivez un message avant d’envoyer.';render();return}
+if(x.owner&&x.owner!==me()&&!asNote&&!ok){S.modal={t:'cf',txt:esc(x.owner)+' a pris ce ticket en charge. Reprendre la prise en charge pour répondre ?',yes:"takeSend('"+id+"')"};render();return}
+if(asNote){x.msgs.push({f:'n',t:txt,w:'À l’instant',a:me()});evAdd(x,['Note interne ajoutée','À l’instant']);S.msg='Note interne ajoutée. Visible de l’équipe seulement.';render();return}
+var ph=txt.match(/\[[^\]]+\]/);
+if(ph){S.msg='Le message contient encore un marqueur à compléter : '+ph[0]+'. Remplacez-le avant d’envoyer.';render();return}
+if(x.cd.some(function(c){return !c})){S.msg='Cochez d’abord les vérifications avant d’envoyer.';render();return}
+var lu=document.getElementById('lu');
+if(x.sens&&(!lu||!lu.checked)){S.msg='Pour un ticket sensible, confirmez que vous avez relu le message complet.';render();return}
+S.msg='';S.pend={id:id,txt:txt,t:setTimeout(commitSend,10000)};render();
+}
+function takeSend(id){var x=find(id);evAdd(x,['Prise en charge reprise (précédemment : '+x.owner+')','Maintenant']);x.owner=me();S.modal=null;sendMsg(id,true)}
+function commitSend(){var p=S.pend;if(!p)return;S.pend=null;var x=find(p.id);
+x.msgs.push({f:'t',t:p.txt+'\n\n'+me()+' · Service SAV',w:'À l’instant'});
+if(p.txt!==(x.o||'').trim())x.corr={o:x.o,f:p.txt,mac:x.mac,sens:x.sens,ap:false};
+x.st='Envoyé';x.s=true;x.unch=!x.corr||x.corr.f!==p.txt;x.delay=Math.max(0.1,Math.round(x.ago/6)/10);x.ago=0;x.dfiles=[];
+evAdd(x,['Envoyé depuis '+SM.from+' · Objet « '+subj(x)+' »','À l’instant']);S.msg='Message envoyé (simulé).'+(smtpOk()?'':' Envoi réel impossible tant que l’envoi SMTP n’est pas configuré dans Connexions.');render()}
+function undoSend(){if(!S.pend)return;clearTimeout(S.pend.t);S.pend=null;S.msg='Envoi annulé. Votre brouillon est conservé.';render()}
+function toggleUrg(id){var x=find(id);x.urg=!x.urg;evAdd(x,[x.urg?'Marqué urgent':'Urgence retirée','Maintenant']);render()}
+function reopen(id){var x=find(id);x.cl=false;x.st='Envoyé';evAdd(x,['Ticket rouvert','Maintenant']);S.msg='Ticket rouvert.';render()}
+function simReply(id){var x=find(id),was=x.cl;x.msgs.push({f:'c',t:'Merci, mais c’est toujours bloqué de mon côté.',w:'À l’instant'});x.cl=false;x.mac=x.mac>=0?x.mac:0;x.d=fill(x.mac,x.p);x.o=x.d;x.st='Brouillon prêt';x.ago=1;evAdd(x,[was?'Réponse du client : ticket rouvert automatiquement':'Réponse du client rattachée au ticket','Maintenant']);S.msg='Réponse rattachée au ticket, nouveau brouillon généré.';render()}
+function merge(id,oid){var x=find(id),o=find(oid);x.msgs=x.msgs.concat(o.msgs);T.splice(T.indexOf(o),1);evAdd(x,['Fusion du ticket #'+oid,'Maintenant']);S.msg='Ticket #'+oid+' fusionné ici.';render()}
+function notSpam(id){var x=find(id);x.spam=false;x.tabs=['ordinaire'];x.cat='Non classée';x.d='Bonjour '+x.p+',\n\n';x.o=x.d;x.st='Brouillon prêt';evAdd(x,['Reclassé : pas du spam','Maintenant']);render()}
+function accCard(){var m=S.accMode||'Proposer à l’agent';return '<div class="card"><p class="sec">Accès perdus : réinitialisation rapide</p><p class="m">Pour un client dont l’accès est perdu, ancien ou bloqué après paiement, l’outil lance la réinitialisation du mot de passe et prévient le client par e-mail. Mode : <select onchange="S.accMode=this.value;S.msg=\'Mode accès : \'+this.value+\'.\';render()">'+['Désactivée','Proposer à l’agent','Automatique'].map(function(o){return '<option'+(m===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></p><p class="m">Conditions du mode automatique : l’expéditeur correspond à un client du CRM avec un achat ou une inscription valide ; demande classée « accès » avec confiance haute ; ticket non sensible ; une réinitialisation par client et par 24 h. Sinon l’agent reprend la main.</p><p class="m"><b>Toujours manuels, non modifiables :</b> remboursements et litiges de paiement. Aucune action automatique : décision de l’agent ou du propriétaire.</p></div>'}
+function resetAcc(id){var x=find(id),auto=S.accMode==='Automatique';
+if(/rembours|litige/i.test(x.cat)){S.msg='Action impossible : remboursements et litiges restent manuels.';render();return}
+if(!x.lb){S.msg='Vérifiez d’abord l’achat dans LearnyBox.';render();return}
+if(x.sens){S.msg='Ticket sensible : pas de traitement automatique.';render();return}
+x.msgs.push({f:'t',t:'Bonjour '+x.p+', votre accès a été réinitialisé. Vous allez recevoir un e-mail pour choisir un nouveau mot de passe, puis vous pourrez reprendre vos formations. Pensez à regarder dans vos spams.',w:'À l’instant'});
+x.lb.c='Ouvert';x.st='Envoyé';x.s=true;x.unch=true;x.delay=Math.max(0.1,Math.round(x.ago/6)/10);x.ago=0;
+evAdd(x,[auto?'Réinitialisation automatique et e-mail envoyé au client':'Lien de réinitialisation lancé et e-mail envoyé au client','À l’instant']);
+if(auto)x.ev[0][2]='Automatisation';
+S.msg='Réinitialisation lancée et client prévenu (simulé).';render()}
+function lbCard(x){var l=x.lb,md=S.lbMode||'Lien direct';if(md==='Lien direct')return '<div class="card"><p class="sec">LearnyBox</p><p class="m">Mode actuel : vérification manuelle dans le CRM LearnyBox, puis cochez les vérifications. Un niveau supérieur se règle dans Connexions.</p><div class="acts"><a class="btn g" href="https://formation-elearning.learnybox.com/app/crm/" target="_blank" rel="noopener">Ouvrir le CRM LearnyBox</a></div></div>';return '<div class="card"><p class="sec">LearnyBox (simulé)</p>'+(l?'<div class="kv"><span>Achat</span><span>'+esc(l.a)+'</span></div><div class="kv"><span>Accès</span><span>'+esc(l.c)+'</span></div>':'<p class="m">Pas encore vérifié.</p>')+'<div class="acts"><button class="btn g" onclick="lbCheck(\''+x.id+'\')">Vérifier l’achat</button>'+(md==='Lecture et actions'&&S.accMode!=='Désactivée'?'<button class="btn" onclick="resetAcc(\''+x.id+'\')">'+(S.accMode==='Automatique'?'Simuler le traitement automatique':'Envoyer le lien de réinitialisation')+'</button>':'')+(l&&l.c!=='Ouvert'&&md==='Lecture et actions'?'<button class="btn" onclick="lbOpen(\''+x.id+'\')">Ouvrir l’accès</button>':'')+'</div></div>'}
+function lbCheck(id){var x=find(id);x.lb={a:'Achat trouvé · 97 € · payé',c:'Fermé'};x.chk.forEach(function(c,i){if(c.indexOf('Achat')===0)x.cd[i]=true});evAdd(x,['Achat vérifié dans LearnyBox','Maintenant']);S.msg='Achat trouvé : la vérification correspondante est cochée.';render()}
+function lbOpen(id){var x=find(id);x.lb.c='Ouvert';x.chk.forEach(function(c,i){if(c.indexOf('Accès')===0)x.cd[i]=true});evAdd(x,['Accès ouvert dans LearnyBox','Maintenant']);S.msg='Accès ouvert (simulé).';render()}
+function extra(x){var h='';
+if(x.spam&&!x.cl)h+='<div class="notice">Détecté comme démarchage ou spam : aucun brouillon généré. <button class="btn g" style="background:var(--cr)" onclick="notSpam(\''+x.id+'\')">Ce n’est pas du spam</button></div>';
+if(x.lang!=='Français')h+='<div class="open">Langue détectée : '+esc(x.lang)+'. Le brouillon serait généré dans la langue du client.</div>';
+if(x.sens)h+='<div class="card"><p class="sec">Traitement renforcé · ticket sensible</p><div class="kv"><span>1. Génération avec consigne renforcée (ton, aucune promesse, aucun lien commercial)</span><span>Fait</span></div><div class="kv"><span>2. Second contrôle automatique du brouillon</span><span>Aucune alerte</span></div><div class="kv"><span>3. Relecture humaine obligatoire avant envoi</span><span>'+(x.shown?'Message affiché':'À faire')+'</span></div><p class="hint" style="margin-top:8px">Seul le texte nécessaire est transmis à l’IA. Chaque affichage du message complet est journalisé. Les corrections de ces tickets ne servent qu’aux statistiques, jamais aux macros.</p></div>';
+if(/rembours|litige/i.test(x.cat))h+='<div class="open">Traitement manuel : aucune action automatique pour les remboursements et les litiges de paiement. La décision revient à l’agent ou au propriétaire.</div>';
+if(x.tabs.indexOf('acces')>-1)h+=lbCard(x);
+var d=T.filter(function(t){return t!==x&&t.n===x.n&&!t.cl&&!x.cl});
+if(d.length)h+='<div class="card"><p class="sec">Doublons possibles</p>'+d.map(function(t){return '<div class="row" style="cursor:default"><div><p class="t">#'+t.id+' · '+esc(t.cat)+'</p><p class="m">Même client, ticket ouvert</p></div><button class="btn g" onclick="merge(\''+x.id+'\',\''+t.id+'\')">Fusionner ici</button></div>'}).join('')+'</div>';
+return h+'<div class="acts"><button class="btn g" onclick="simReply(\''+x.id+'\')">Test : le client répond par e-mail</button></div>'}
+function teamCard(){if(!isAdmin())return '';var r=Object.keys(ACC).filter(function(k){return !ACC[k].gone&&ACC[k].r==='agent'}).map(function(k){var a=ACC[k],nm=a.n+' '+a.pr,n=T.filter(function(x){return x.owner===nm&&!x.cl}).length;return '<div class="kv"><span>'+esc(nm)+'</span><span>'+(a.abs?'Absent · ':'Disponible · ')+n+' ticket(s) en charge</span></div>'}).join('');return '<div class="card"><p class="sec">Équipe · vue du chef</p>'+(r||'<p class="m">Aucun agent.</p>')+'<p class="m" style="margin-top:8px">Non assignés : '+T.filter(function(x){return !x.owner&&!x.cl}).length+' · Le chef voit tous les tickets de l’équipe.</p></div>'}
+function dispo(){var u=S.user,adm=isAdmin();
+var mine='<div class="card"><p class="sec">Votre statut</p><p class="m">'+(u.abs?'Vous êtes absent'+(u.absMsg?' : '+esc(u.absMsg):'')+'.':'Vous êtes disponible.')+'</p><div class="acts"><input id="ab" placeholder="Message (ex. absent jusqu’au 5 décembre)" value="'+esc(u.absMsg||'')+'"><button class="btn" onclick="toggleAbs()">'+(u.abs?'Me déclarer disponible':'Me déclarer absent')+'</button></div></div>';
+var team='';
+if(adm)team='<div class="card"><p class="sec">Statut de l’équipe</p>'+Object.keys(ACC).filter(function(k){return !ACC[k].gone&&ACC[k].r==='agent'}).map(function(k){var a=ACC[k],nm=a.n+' '+a.pr,n=T.filter(function(x){return x.owner===nm&&!x.cl}).length;return '<div class="row" style="cursor:default"><div><p class="t">'+esc(nm)+'</p><p class="m">'+(a.abs?'Absent'+(a.absMsg?' · '+esc(a.absMsg):''):'Disponible')+' · '+n+' ticket(s) en charge</p></div>'+(a.abs&&n?'<button class="btn" onclick="askReassign(\''+k+'\')">Reprendre ses tickets</button>':'')+'</div>'}).join('')+'<p class="m" style="margin-top:8px">Réaffectation automatique au chef après : <select onchange="S.autoH=this.value;S.msg=\'Réaffectation automatique : \'+this.value+\' (maquette).\';render()">'+['Jamais','4 h','8 h','24 h'].map(function(o){return '<option'+((S.autoH||'8 h')===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></p></div>';
+var al='<div class="card"><p class="sec">Alerte de retard</p><p class="m">Un ticket sans réponse au-delà de ce délai passe « En retard » et déclenche un e-mail au chef : <select onchange="S.alertH=+this.value;render()">'+[2,4,8].map(function(h){return '<option value="'+h+'"'+((S.alertH||4)===h?' selected':'')+'>'+h+' h</option>'}).join('')+'</select></p></div>';
+var list=T.filter(function(x){return x.urg&&!x.cl}).map(function(x){return '<div class="kv"><span>#'+x.id+' · '+esc(x.n)+'</span><span>'+x.st+'</span></div>'}).join('');
+return '<h1>Disponibilité</h1>'+mine+team+al+'<div class="card"><p class="sec">Demandes urgentes</p><p class="m">Elles restent visibles pour toute l’équipe, même pendant une absence.</p>'+(list||'<p class="m">Aucune demande urgente.</p>')+'</div>'}
+function toggleAbs(){var u=S.user;u.abs=!u.abs;u.absMsg=document.getElementById('ab').value.trim();S.msg=u.abs?'Statut : absent.':'Statut : disponible.';render()}
+function askReassign(k){S.modal={t:'cf',txt:'Reprendre les tickets ouverts de '+esc(ACC[k].n+' '+ACC[k].pr)+' ?',yes:"reassign('"+k+"')"};render()}
+function reassign(k){var nm=ACC[k].n+' '+ACC[k].pr,c=0;T.forEach(function(x){if(x.owner===nm&&!x.cl){x.owner=me();c++;evAdd(x,['Réaffecté depuis '+nm,'Maintenant'])}});S.modal=null;S.msg=c+' ticket(s) repris.';render()}
+function ameliore(){var rows=T.filter(function(x){return x.corr}).map(function(x){var k=x.corr;return '<div class="card"><p class="t">#'+x.id+' · '+esc(x.cat)+(k.sens?' · sensible':'')+'</p>'+(k.sens?'<p class="m">Correction comptée dans les statistiques seulement. Le texte n’est jamais repris dans les macros.</p>':'<p class="m" style="margin-top:8px">Brouillon généré</p><div class="note">'+esc(k.o)+'</div><p class="m">Version envoyée par l’agent</p><div class="note">'+esc(k.f)+'</div>'+(k.mac>=0&&M[k.mac]?(k.ap?'<span class="tag">Macro mise à jour</span>':'<div class="acts"><button class="btn" onclick="applyCorr(\''+x.id+'\')">Appliquer à la macro « '+esc(M[k.mac].n)+' »</button><button class="btn g" onclick="ignoreCorr(\''+x.id+'\')">Ignorer</button></div>'):''))+'</div>'}).join('');
+return '<h1>Améliorations</h1><div class="card"><p class="m">Chaque correction d’un agent sur un brouillon est conservée ici. Vous décidez de la reprendre ou non dans la macro. Le nom du client est remplacé par {p}.</p></div>'+(rows||'<div class="card"><p class="m">Aucune correction pour le moment.</p></div>')}
+function applyCorr(id){var x=find(id),k=x.corr;M[k.mac].t=k.f.split(x.p).join('{p}');k.ap=true;evAdd(x,['Correction appliquée à la macro','Maintenant']);S.msg='Macro mise à jour.';render()}
+function ignoreCorr(id){delete find(id).corr;S.msg='Correction ignorée.';render()}
+function stats(){var d=[['Lun',6],['Mar',9],['Mer',5],['Jeu',8],['Ven',11],['Sam',3],['Dim',2]];
+var bars=d.map(function(p){return '<div style="margin:7px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+p[0]+'</span><span>'+p[1]+'</span></div><div class="bar"><i style="width:'+(p[1]/11*100)+'%"></i></div></div>'}).join('');
+var c={};T.forEach(function(x){c[x.cat]=(c[x.cat]||0)+1});
+var fr=Object.keys(c).filter(function(k){return c[k]>1}).map(function(k){return '<div class="kv"><span>'+esc(k)+'</span><span>'+c[k]+' demandes · à clarifier dans la FAQ</span></div>'}).join('');
+return '<h1>Statistiques</h1><div class="card"><p class="sec">Tickets reçus sur 7 jours (démonstration)</p>'+bars+'</div><div class="card"><p class="sec">Motifs fréquents</p>'+(fr||'<p class="m">Aucun motif ne se répète encore.</p>')+'<p class="m" style="margin-top:8px">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div><div class="card"><p class="sec">Satisfaction client</p><p class="m">Note moyenne : 4,4 / 5 sur 12 réponses (démonstration).</p><label class="chk"><input type="checkbox"'+(S.csat?' checked':'')+' onchange="S.csat=this.checked;S.msg=this.checked?\'Enquête activée à la clôture.\':\'Enquête désactivée.\';render()"> Envoyer une enquête à la clôture de chaque ticket</label></div>'}
+function curTheme(){return document.documentElement.getAttribute('data-theme')||'light'}
+function toggleTheme(){var n=curTheme()==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('sav-theme',n)}catch(e){}}
+(function(){var t=null;try{t=localStorage.getItem('sav-theme')}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))})();
+function antiCard(){return '<div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Pour éviter les boucles et les faux tickets, l’outil ignore : les réponses automatiques et messages d’absence, les rapports d’échec de livraison, les adresses « ne-pas-répondre », les listes de diffusion, les messages venant de votre propre adresse de support, et tout expéditeur qui écrit plus de 5 fois en 10 minutes. Un courrier ignoré est gardé 30 jours avec son motif, pour pouvoir le vérifier.</p><label class="chk"><input type="checkbox" checked> Garder une trace des courriers ignorés</label></div>'}
+var SM={from:'support@voyageensoi.com',spf:0,dkim:0,dmarc:0};
+function subj(x){return 'Re: [#'+x.id+'] '+x.cat}
+function smtpOk(){return !!S.conns.smtp&&S.conns.smtp.indexOf('Connecté')===0}
+function chkDom(k){SM[k]=1;S.msg='Enregistrement '+k.toUpperCase()+' vérifié (simulé).';render()}
+function sendCards(){var c=S.conns;
+return '<div class="card"><p class="sec">1 bis. Envoi : répondre au nom du support (SMTP)</p><p class="m">Les réponses partent depuis l’adresse du support, jamais depuis celle de l’agent. Utilisez un mot de passe d’application ou un service d’envoi. Le secret est enregistré chiffré côté serveur et ne s’affiche plus.</p><div class="acts"><input id="sf" value="'+SM.from+'" onchange="SM.from=this.value.trim()||SM.from;render()" placeholder="Adresse d’expédition de votre service"><input placeholder="Serveur SMTP"><input placeholder="Port (587)" style="width:100px"><input placeholder="Identifiant"><input type="password" placeholder="Mot de passe d’application"></div><div class="acts"><button class="btn" onclick="conn(\'smtp\')">Envoyer un message de test</button><span class="tag">'+esc(c.smtp||'Non connecté')+'</span></div></div>'+
+'<div class="card"><p class="sec">Domaine : SPF, DKIM, DMARC</p><p class="m">À créer chez l’hébergeur de votre domaine (la partie après @ de l’adresse d’envoi), en autorisant l’outil d’envoi choisi. Sans eux, les réponses risquent le spam ou le refus.</p>'+['spf','dkim','dmarc'].map(function(k){var n={spf:'SPF · autorise le serveur d’envoi',dkim:'DKIM · signe les messages',dmarc:'DMARC · politique en cas d’échec'}[k];return '<div class="row" style="cursor:default"><span>'+n+'</span><div class="tags"><span class="tag'+(SM[k]?' o':'')+'">'+(SM[k]?'Valide (simulé)':'À vérifier')+'</span><button class="btn g" onclick="chkDom(\''+k+'\')">Vérifier</button></div></div>'}).join('')+'</div>'+
+'<div class="card"><p class="sec">Fil de conversation</p><p class="m">Chaque réponse reprend Message-ID, In-Reply-To et References du message du client pour rester dans le même fil. Le numéro du ticket est aussi ajouté à l’objet : il permet de rattacher une réponse si ces en-têtes sont perdus.</p><div class="code">Objet : Re: [#17094] Accès aux formations</div></div>'+
+'<div class="card"><p class="sec">Ce que fait le petit serveur</p><p class="m">Une page HTML ne peut ouvrir ni IMAP ni SMTP. Le serveur lit la boîte du support ou reçoit le webhook, enregistre tickets et messages en base, appelle l’IA, envoie les réponses en SMTP, et garde tous les mots de passe et clés de son côté, jamais dans la page.</p></div>'}
+function readyCard(){if(!isAdmin())return '';var c=S.conns,it=[['Réception : boîte du support',!!c.mail&&c.mail.indexOf('Non')!==0],['Envoi SMTP',smtpOk()],['SPF',SM.spf],['DKIM',SM.dkim],['DMARC',SM.dmarc],['Clé API IA',!!c.ai&&c.ai.indexOf('Connecté')===0]];return '<div class="card"><p class="sec">Mise en service</p>'+it.map(function(p){return '<div class="kv"><span>'+p[0]+'</span><span>'+(p[1]?'Prêt':'À configurer')+'</span></div>'}).join('')+'<p class="m" style="margin-top:8px"><a href="#" onclick="go(\'connexions\');return false">Ouvrir Connexions</a></p></div>'}
+document.addEventListener('keydown',function(e){if(e.ctrlKey&&e.key==='Enter'&&S.v==='ticket'&&S.cur){sendMsg(S.cur)}if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();var g=document.getElementById('gs');if(g)g.focus()}});
+
+function composerHtml(x){
+  if(x.cl) return '<p class="m">Ticket résolu et fermé définitivement.</p>';
+  if(x.d===null) return '<p class="m">Pas de brouillon pour cette demande.'+(x.spam?' Aucun envoi pour un démarchage.':' La décision revient à l’administrateur.')+'</p>';
+  x.dfiles = x.dfiles || [];
+  const now = new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  const macro = x.mac>=0 ? M[x.mac] : null;
+  const owner = x.owner
+    ? '<p class="m"><b>'+esc(x.owner)+'</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>'
+    : '<button class="btn g" onclick="claimT(\''+x.id+'\')">Prendre en charge</button>';
+  const macroLine = macro ? '<p class="hint">Macro identifiée pour cette demande : <button class="btn g" onclick="resetMacro(\''+x.id+'\')">'+esc(macro.n)+'</button></p>' : '';
+  const id = x.id;
+  const fmtBar = x.fmtOpen ? '<div class="fmtbar">'+
+    '<button onclick="insertAt(\''+id+'\',\'## \')">H</button>'+
+    '<button onclick="fmt(\''+id+'\',\'**\')"><b>B</b></button>'+
+    '<button onclick="fmt(\''+id+'\',\'_\')"><i>I</i></button>'+
+    '<button onclick="fmt(\''+id+'\',\'__\')"><u>U</u></button>'+
+    '<button onclick="setMsg(\'Couleur du texte : disponible dans la version finale.\')"><span style="color:#E8702A">A</span></button>'+
+    '<button onclick="insertAt(\''+id+'\',\'- \')">• Liste</button>'+
+    '<button onclick="insertAt(\''+id+'\',\'1. \')">1. Liste</button>'+
+    '<button onclick="setMsg(\'Retrait de texte : disponible dans la version finale.\')">⇤</button>'+
+    '<button onclick="setMsg(\'Retrait de texte : disponible dans la version finale.\')">⇥</button>'+
+    '<button onclick="insertAt(\''+id+'\',\'> \')">“ ”</button>'+
+    '<button onclick="fmt(\''+id+'\',\'`\')">&lt;/&gt;</button>'+
+    '<button onclick="insertAt(\''+id+'\',\'---\')">—</button>'+
+    '<button onclick="insertAt(\''+id+'\',\'| Colonne | Colonne |\')">▦</button>'+
+    '</div>' : '';
+  const attMenu = x.attOpen ? '<div class="attmenu">'+
+    '<button onclick="pickFile(\'doc\')">Document</button>'+
+    '<button onclick="pickFile(\'img\')">Photo</button>'+
+    '<input type="file" id="f-doc" style="display:none" onchange="addDraftFile(\''+id+'\',this)">'+
+    '<input type="file" id="f-img" accept="image/*" style="display:none" onchange="addDraftFile(\''+id+'\',this)">'+
+    '</div>' : '';
+  const files = x.dfiles.map(f=>'<div class="m">📎 '+esc(f)+' <span class="hint">(en attente d’envoi)</span></div>').join('');
+  return owner + macroLine +
+    '<div class="icons"><button class="ico" title="Mise en forme" onclick="toggleBar(\''+id+'\',\'fmtOpen\')">T</button><button class="ico" title="Joindre un fichier" onclick="toggleBar(\''+id+'\',\'attOpen\')">📎</button></div>' +
+    fmtBar + attMenu +
+    '<p class="sec">Votre réponse, à partir du brouillon généré</p>' +
+    '<textarea id="dr" oninput="setD(\''+id+'\',this.value)">'+esc(x.d)+'</textarea>' +
+    files +
+    '<p class="hint" id="dstate">Brouillon enregistré à '+now+' · visible par vous seul</p>' +
+    '<p class="hint">De : '+SM.from+' · Objet : '+subj(x)+' · Même fil (Message-ID et References conservés)</p><p class="hint">Signature : '+esc(S.user.n+' '+S.user.pr)+' · Service SAV</p>' +
+    '<div class="acts"><button class="btn g" onclick="togglePrev(\''+id+'\')">Aperçu</button></div>' +
+    '<div id="prev" style="display:none"></div>' +
+    (x.sens?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':'') +
+    '<label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>' +
+    '<div class="foot"><span class="hint">Ctrl+Entrée pour envoyer</span><button class="btn" onclick="sendMsg(\''+id+'\')">Envoyer</button></div>';
+}
+function toggleBar(id, key){ const x=find(id); x[key]=!x[key]; render(); }
+function pickFile(kind){ document.getElementById('f-'+kind).click(); }
+function setMsg(t){ S.msg=t; render(); }
+function insertAt(id, text){
+  const t=document.getElementById('dr'); const a=t.selectionStart, b=t.selectionEnd;
+  t.value=t.value.slice(0,a)+text+t.value.slice(b); setD(id,t.value); t.focus();
+}
+function fmt(id, mark){
+  const t=document.getElementById('dr'); const a=t.selectionStart, b=t.selectionEnd;
+  t.value=t.value.slice(0,a)+mark+t.value.slice(a,b)+mark+t.value.slice(b);
+  setD(id,t.value); t.focus();
+}
+function resetMacro(id){ const x=find(id); x.d=fill(x.mac,x.p);x.o=x.d; evAdd(x,['Macro insérée dans le brouillon','Maintenant']); render(); }
+function prevHtml(x){
+  return '<div class="msgbox">'+esc(x.d||'').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>').replace(/\n/g,'<br>')+
+    '<br><br><span style="color:#7A6252">'+esc(S.user.n+' '+S.user.pr)+' · Service SAV</span></div>';
+}
+function togglePrev(id){ const p=document.getElementById('prev'); const x=find(id); p.style.display = p.style.display==='none' ? 'block' : 'none'; p.innerHTML = prevHtml(x); }
+function addDraftFile(id, input){
+  const f=input.files[0]; if(!f) return; const x=find(id);
+  x.dfiles = x.dfiles || []; x.dfiles.push(f.name+' ('+Math.round(f.size/1024)+' Ko)');
+  evAdd(x,['Pièce jointe préparée : '+f.name,'Maintenant']);
+  S.msg='Pièce jointe ajoutée. Elle sera envoyée avec votre réponse.'; render();
+}
+function claimT(id){ const x=find(id); x.owner=S.user.n+' '+S.user.pr; evAdd(x,['Pris en charge par '+x.owner,'Maintenant']); S.msg='Vous avez pris ce ticket en charge.'; render(); }
+
+function transferTo(id){
+  const x=find(id); const dest=document.getElementById('tr').value;
+  x.owner=dest; evAdd(x,['Transféré à '+dest+' par '+S.user.n,'Maintenant']);
+  S.modal=null; S.msg='Ticket transféré à '+dest+'.'; render();
+}
+function exportCsv(){
+  const rows=['date;ticket;evenement;auteur'];
+  T.forEach(function(x){ x.ev.forEach(function(e){ rows.push('"'+e[1]+'";"'+x.id+'";"'+String(e[0]).replace(/"/g,'""')+'";"'+(e[2]||'Système')+'"'); }); });
+  const blob=new Blob([rows.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='journal-audit.csv'; a.click();
+}
+render();
+</script>
+</body>
+</html>
