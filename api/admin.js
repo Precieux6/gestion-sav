@@ -1,5 +1,6 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
+import {deleteBytes} from '../lib/storage.js';
 
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
@@ -102,15 +103,21 @@ async function exportClient(sv,me,email,res){
  return res.json({customer_email:email,exported_at:new Date(),tickets:out});
 }
 
+// Suppression RGPD : l’adresse doit être recopiée. Les fichiers R2 du client sont retirés après la suppression en base.
 async function purge(sv,me,b,res){
  const email=clip(b.email,200).toLowerCase();
  if(!email||clip(b.confirm,200).toLowerCase()!==email)return fail(res,400,'Recopiez l’adresse du client pour confirmer la suppression.');
+ // Clés R2 lues avant la suppression des lignes.
+ const keys=(await q(
+  "select a.storage_key from attachments a join tickets t on t.id=a.ticket_id where t.service_id=$1 and lower(t.customer_email)=$2 and a.stored_in='r2'",
+  [sv.id,email])).rows.map(r=>r.storage_key);
  const n=await tx(async c=>{
   const r=await c.query('delete from tickets where service_id=$1 and lower(customer_email)=$2 returning id',[sv.id,email]);
   await c.query('delete from ignored_mail where service_id=$1 and lower(from_email)=$2',[sv.id,email]);
   await c.query('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Données d’un client supprimées (demande RGPD)']);
   return r.rowCount;
  });
+ await Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
  return res.json({ok:true,tickets:n});
 }
 
