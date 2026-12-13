@@ -19,7 +19,7 @@ async function overview(sv,me){
  };
 }
 
-// Performance par agent. Le taux « sans modification » est calculé par ticket : un ticket sans correction enregistrée compte comme envoyé tel quel.
+// Performance par agent. Le taux « sans modification » compte comme envoyé tel quel un ticket sans correction enregistrée.
 async function perf(sv){
  const rows=(await q(`select u.id,u.name,u.surname,
    (select count(*)::int from tickets t where t.service_id=$1 and t.owner_id=u.id and t.first_reply_at is not null) replied,
@@ -61,7 +61,8 @@ export default async function h(req,res){
 
   case 'absence':{
    const absent=!!b.absent;
-   await q('update users set absent=$2,absent_msg=$3 where id=$1',[me.id,absent,absent?clip(b.msg,200):'']);
+   await q('update users set absent=$2,absent_msg=$3,absent_since=$4,absent_alerted=false where id=$1',
+    [me.id,absent,absent?clip(b.msg,200):'',absent?new Date():null]);
    return res.json({ok:true});
   }
 
@@ -90,6 +91,22 @@ export default async function h(req,res){
    if(!from.absent)return fail(res,400,'Ce membre n’est pas absent.');
    const n=await tx(c=>moveOpen(c,sv.id,from.id,{id:me.id,name:fullName(me)},`Réaffecté depuis ${fullName(from)}`));
    return res.json({ok:true,count:n});
+  }
+
+  case 'transfer-ownership':{
+   // Le propriétaire passe le rôle à un membre ; il redevient agent. Préalable à la suppression de son compte.
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(!UUID.test(String(b.member||'')))return fail(res,400,'Membre introuvable.');
+   const target=await member(sv.id,b.member);
+   if(!target)return fail(res,400,'Membre introuvable.');
+   if(target.id===me.id)return fail(res,400,'Choisissez un autre membre.');
+   await tx(async c=>{
+    await c.query("update users set role='owner' where id=$1",[target.id]);
+    await c.query("update users set role='agent' where id=$1",[me.id]);
+    await c.query('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',
+     [sv.id,fullName(me),`Rôle de propriétaire transféré à ${fullName(target)}`]);
+   });
+   return res.json({ok:true});
   }
 
   case 'remove':{
