@@ -3,6 +3,7 @@ import {session} from '../lib/actor.js';
 import {enc,dec} from '../lib/crypto.js';
 import {sendPlain,teamAddress} from '../lib/mail.js';
 import {testKey} from '../lib/ai.js';
+import {storageEnabled} from '../lib/storage.js';
 
 const LABEL_MAX=20;
 const NOTIFY_KEYS=['urgent','sensitive','late','absent','created'];
@@ -11,6 +12,24 @@ const LB=['Lien direct','Lecture seule','Lecture et actions'];
 const ANTHROPIC_KEY=/^sk-ant-[A-Za-z0-9_\-]{10,}$/;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
+
+// Usage du stockage pour cette équipe, et état de la capacité de la base de la plateforme.
+// Le détail de la base n’est pas renvoyé : seul un niveau (ok, warn, full) est indiqué.
+async function storageInfo(sv){
+ const st=(await q(`select coalesce(sum(size) filter (where stored_in='db'),0)::bigint db_bytes,
+   coalesce(sum(size) filter (where stored_in='r2'),0)::bigint r2_bytes,
+   count(*)::int files
+  from attachments where service_id=$1`,[sv.id])).rows[0];
+ const total=Number((await q('select pg_database_size(current_database())::bigint n')).rows[0].n);
+ const ratio=total/((+process.env.NEON_LIMIT_MB||512)*1048576);
+ return {
+  files:st.files,
+  db_bytes:Number(st.db_bytes),
+  r2_bytes:Number(st.r2_bytes),
+  r2_enabled:storageEnabled(),
+  platform_status:ratio>=0.95?'full':ratio>=0.8?'warn':'ok'
+ };
+}
 
 export default async function h(req,res){
  // Session vérifiée en base : un ancien propriétaire ne garde pas ces droits après un transfert.
@@ -33,6 +52,7 @@ export default async function h(req,res){
     ai_configured:!!sv.ai_key_enc,ai_model:process.env.ANTHROPIC_MODEL||'claude-haiku-5-5',
     lb_configured:!!sv.lb_enc,
     csat_enabled:sv.csat_enabled,retention_months:sv.retention_months,
+    storage:await storageInfo(sv),
     options:{access:ACCESS,lb:LB,alert:[2,4,8],reassign:[0,4,8,24]}
    });
   }
