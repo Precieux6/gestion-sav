@@ -1,0 +1,56 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console SAV</title>
+<style>body{font:15px system-ui;max-width:760px;margin:0 auto;padding:16px;background:#F5EBDD;color:#3B2A20}input,textarea{display:block;width:100%;margin:6px 0;padding:8px;box-sizing:border-box;font:inherit}button{padding:8px 12px;border:0;border-radius:8px;background:#E8702A;color:#fff;font:inherit;margin:2px}button.g{background:transparent;color:inherit;border:1px solid #C9B79C}.r{padding:10px;border-top:1px solid #DCC9AE;cursor:pointer}.b{margin:8px 0;padding:8px 12px;border-radius:12px;background:#E9D9C0;white-space:pre-wrap;overflow-wrap:anywhere}.out{background:#6B4A36;color:#FFF8EE}.note{background:#FFF1D6;border:1px dashed #E8702A;color:#3B2A20}small{display:block;opacity:.75}details{margin:8px 0;padding:8px 12px;border:1px solid #C9B79C;border-radius:10px}.ok{color:#2E7D32}.ko{color:#B3261E}#m{font-weight:600}@media(prefers-color-scheme:dark){body{background:#1F1713;color:#F1E6D8}input,textarea{background:#35291F;color:inherit;border:1px solid #4A3A2E}.b{background:#35291F}.out{background:#E6C9A8;color:#2A201A}button.g{border-color:#4A3A2E}details{border-color:#4A3A2E}}</style>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),v=i=>document.getElementById(i).value,E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let CFG={};
+async function api(p,m,b){const r=await fetch('/api/'+p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Erreur '+r.status);return j}
+const msg=(t,ok)=>{const e=$('#m');if(e){e.textContent=t;e.className=ok?'ok':'ko'}},shell=h=>{$('#app').innerHTML='<h2>'+E(CFG.platform||'Console SAV')+'</h2><p id="m"></p>'+h};
+const nav=()=>'<p><button onclick="tickets()">Tickets</button><button onclick="settings()">Réglages</button><button class="g" onclick="out()">Quitter</button></p>';
+const cp=t=>navigator.clipboard.writeText(t).then(()=>msg('Copié.',1),()=>msg('Copiez à la main : '+t));
+async function start(){
+ try{CFG=await api('auth?action=config')}catch{}
+ const [k,t]=location.hash.slice(1).split('=');
+ if(k==='confirm')return conf(t);if(k==='reset')return rst(t);if(k==='invite')return inv();
+ try{await api('auth?action=me');tickets()}catch{auth()}
+}
+function auth(){shell(`<h3>Connexion</h3><input id="e" placeholder="E-mail"><input id="p" type="password" placeholder="Mot de passe"><button onclick="login()">Se connecter</button><button class="g" onclick="signup()">Créer l’espace de mon équipe</button><button class="g" onclick="forgot()">Mot de passe oublié</button>`)}
+async function login(){try{await api('auth?action=login','POST',{email:v('e'),password:v('p')});tickets()}catch(e){msg(e.message)}}
+function signup(){shell(`<h3>Créer l’espace de mon équipe</h3>${CFG.open?'':'<input id="co" placeholder="Code d’accès (donné par l’éditeur)">'}<input id="tn" placeholder="Nom de l’équipe (ex. Voyage en Soi)"><input id="sl" placeholder="Nom court pour votre adresse (ex. voyageensoi)" oninput="chk()"><small>Votre adresse de réception : <b id="pv">votre-nom@${E(CFG.domain)}</b> · <span id="sc"></span></small><input id="n" placeholder="Votre nom"><input id="e2" placeholder="Votre e-mail"><input id="se" placeholder="Adresse de support actuelle de l’équipe (facultatif)"><input id="p2" type="password" placeholder="Mot de passe (10 caractères min.)"><button onclick="reg()">Créer mon espace</button><button class="g" onclick="auth()">Retour</button>`)}
+let T0;function chk(){clearTimeout(T0);const s=v('sl').toLowerCase().trim();$('#pv').textContent=(s||'votre-nom')+'@'+CFG.domain;T0=setTimeout(async()=>{if(!s){$('#sc').textContent='';return}try{const r=await api('auth?action=slugcheck&slug='+encodeURIComponent(s));$('#sc').textContent=r.ok?'disponible':r.error;$('#sc').className=r.ok?'ok':'ko'}catch{}},350)}
+async function reg(){try{const e=v('e2');await api('auth?action=register','POST',{code:CFG.open?'':v('co'),teamName:v('tn'),slug:v('sl'),name:v('n'),email:e,supportEmail:v('se'),password:v('p2')});shell(`<h3>Vérifiez votre boîte mail</h3><p>Un e-mail de confirmation a été envoyé à <b>${E(e)}</b>. Cliquez sur le lien qu’il contient pour activer votre espace (pensez à regarder les courriers indésirables).</p><button class="g" onclick="rsd('${E(e)}')">Renvoyer l’e-mail</button>`)}catch(e){msg(e.message)}}
+async function rsd(e){await api('auth?action=resend','POST',{email:e});msg('E-mail renvoyé si le compte existe.',1)}
+async function conf(t){shell('<p>Confirmation en cours…</p>');try{await api('auth?action=confirm','POST',{token:t});location.hash='';await settings();msg('Adresse confirmée. Suivez les 3 étapes ci-dessous pour recevoir vos premiers messages.',1)}catch(e){msg(e.message)}}
+function forgot(){shell(`<h3>Mot de passe oublié</h3><input id="e" placeholder="Votre e-mail"><button onclick="fg()">Envoyer le lien</button><button class="g" onclick="auth()">Retour</button>`)}
+async function fg(){await api('auth?action=forgot','POST',{email:v('e')});msg('Si ce compte existe, un lien vous a été envoyé.',1)}
+function rst(t){shell(`<h3>Nouveau mot de passe</h3><input id="p" type="password" placeholder="10 caractères minimum"><button onclick="rs('${E(t)}')">Valider</button>`)}
+async function rs(t){try{await api('auth?action=reset','POST',{token:t,password:v('p')});location.hash='';auth();msg('Mot de passe modifié. Connectez-vous.',1)}catch(e){msg(e.message)}}
+function inv(){shell(`<h3>Rejoindre l’équipe</h3><input id="p" type="password" placeholder="Choisissez un mot de passe (10 caractères min.)"><button onclick="acc()">Valider</button>`)}
+async function acc(){try{await api('auth?action=accept','POST',{token:location.hash.split('=')[1],password:v('p')});location.hash='';tickets()}catch(e){msg(e.message)}}
+async function out(){await api('auth?action=logout','POST');auth()}
+async function tickets(){try{const l=await api('tickets');shell(nav()+(l.map(t=>`<div class="r" onclick="ticket(${t.id})"><b>#${t.number}</b> ${E(t.customer_name)} · ${E(t.subject)} <i>(${E(t.status)})</i></div>`).join('')||'<p>Aucun ticket pour le moment.</p>'))}catch(e){auth();msg(e.message)}}
+async function ticket(id){const d=await api('tickets?id='+id);shell(nav()+`<h3>#${d.ticket.number} ${E(d.ticket.subject)}</h3>`+d.messages.map(m=>`<div class="b ${m.direction}"><small>${{in:'Client',out:'Support',note:'Note interne'}[m.direction]} · ${E(m.author_name)}</small>${E(m.body_text)}</div>`).join('')+`<textarea id="t" rows="5" placeholder="Votre réponse"></textarea><button onclick="rep(${id})">Envoyer au client</button><button class="g" onclick="rep(${id},1)">Note interne</button>`)}
+async function rep(id,n){try{await api('tickets?id='+id,'POST',{text:v('t'),note:!!n});ticket(id)}catch(e){msg(e.message)}}
+async function settings(){const s=await api('settings');shell(nav()+`
+<h3>Étape 1 · Votre adresse de réception</h3><div class="b"><b>${E(s.address)}</b> <button class="g" data-t="${E(s.address)}" onclick="cp(this.dataset.t)">Copier</button></div>
+<h3>Étape 2 · Redirigez votre adresse de support vers celle-ci</h3>
+<input id="se" value="${E(s.support_email)}" placeholder="Votre adresse de support actuelle (ex. support@votredomaine.fr)"><button onclick="save()">Enregistrer</button>
+<details><summary>Si votre adresse est une boîte Gmail</summary><p>Gmail > roue dentée > « Voir tous les paramètres » > onglet « Transfert et POP/IMAP » > « Ajouter une adresse de transfert » > collez l’adresse de l’étape 1. Gmail envoie un code de confirmation : il apparaît ici, dans « Messages de configuration reçus » (étape 3). Saisissez-le dans Gmail, puis choisissez « Transférer une copie des messages entrants à… ».</p></details>
+<details><summary>Si votre adresse est chez OVH, o2switch, Gandi ou un autre hébergeur</summary><p>Dans l’espace client de votre messagerie, cherchez « Redirections », « Transferts » ou « Alias ». Créez une redirection de votre adresse de support vers l’adresse de l’étape 1 (en conservant une copie dans la boîte d’origine si vous le souhaitez). Aucun mot de passe n’est demandé.</p></details>
+<h3>Étape 3 · Vérification</h3>
+<p>Adresse de réception joignable : <b class="${s.reachable?'ok':'ko'}">${s.reachable?'oui':'en attente'}</b></p>
+<p>Premier message client reçu : <b class="${s.tickets?'ok':'ko'}">${s.tickets?'oui ('+s.tickets+' ticket(s))':'en attente'}</b></p>
+<p><small>Pour tester : depuis une autre adresse, écrivez à votre adresse de support, puis actualisez.</small></p><button class="g" onclick="settings()">Actualiser</button>
+${s.setup_messages.length?'<h4>Messages de configuration reçus</h4>'+s.setup_messages.map(m=>`<div class="b"><small>${E(m.from_email)} · ${E(m.subject)}</small>${E(m.body_text)}</div>`).join(''):''}
+<h3>Envoi des réponses</h3>
+<p>${s.custom_smtp?'Vos réponses partent depuis votre propre adresse (SMTP personnel).':`Vos réponses partent au nom de « ${E(s.name)} » depuis <b>${E(s.address)}</b>. Les réponses des clients reviennent dans la plateforme.`} Aujourd’hui : ${s.sent_24h} / ${s.daily_limit} réponses sur 24 h.</p>
+<button class="g" onclick="tst()">Envoyer un e-mail de test</button>
+<details><summary>Option avancée : envoyer depuis ma propre adresse (SMTP)</summary><input id="sh" placeholder="Serveur SMTP"><input id="sp" placeholder="Port (587)"><input id="su" placeholder="Identifiant"><input id="sw" type="password" placeholder="Mot de passe ou clé SMTP"><button onclick="saveSmtp()">Enregistrer</button>${s.custom_smtp?'<button class="g" onclick="clr()">Revenir à l’envoi par la plateforme</button>':''}</details>
+<h3>Inviter un agent</h3><input id="ie" placeholder="E-mail de l’agent"><button onclick="invite()">Envoyer l’invitation</button>`)}
+async function save(){try{await api('settings','POST',{support_email:v('se')});await settings();msg('Enregistré.',1)}catch(e){msg(e.message)}}
+async function saveSmtp(){try{await api('settings','POST',{smtp:{host:v('sh'),port:v('sp'),user:v('su'),pass:v('sw')}});await settings();msg('SMTP personnel enregistré.',1)}catch(e){msg(e.message)}}
+async function clr(){await api('settings','POST',{clearSmtp:true});await settings();msg('Envoi par la plateforme rétabli.',1)}
+async function tst(){try{msg((await api('settings?action=test-send','POST')).ok,1)}catch(e){msg(e.message)}}
+async function invite(){try{const r=await api('auth?action=invite','POST',{email:v('ie')});msg(r.mailed?'Invitation envoyée par e-mail.':'Copiez ce lien et envoyez-le : '+r.link,1)}catch(e){msg(e.message)}}
+start();
+</script></html>
