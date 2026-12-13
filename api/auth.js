@@ -13,11 +13,18 @@ const link=(k,t)=>`${APP()}/#${k}=${t}`;
 const okPw=p=>String(p||'').length>=10;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 
+// Compte vérifié en base (et non dans le jeton, qui reste valable 7 jours même après un retrait de l’équipe).
+async function activeUser(req,res){
+ const j=need(req,res);if(!j)return null;
+ const u=(await q('select id,service_id,role,pass_hash from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
+ if(!u){bad(res,401,'Compte retiré ou introuvable.');return null}
+ return u;
+}
+
 // Vérifie le rôle propriétaire en base (et non dans le jeton, qui reste valable 7 jours après un transfert).
 async function ownerFromDb(req,res){
- const j=need(req,res);if(!j)return null;
- const u=(await q('select id,service_id,role from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
- if(!u||u.role!=='owner'){bad(res,403,'Réservé au propriétaire.');return null}
+ const u=await activeUser(req,res);if(!u)return null;
+ if(u.role!=='owner'){bad(res,403,'Réservé au propriétaire.');return null}
  return u;
 }
 
@@ -174,31 +181,30 @@ export default async function h(req,res){
 
   // Profil : nom, prénom, photo (image en data URL, 300 Ko maximum).
   if(post&&a==='profile'){
-   const j=need(req,res);if(!j)return;
+   const me=await activeUser(req,res);if(!me)return;
    const name=clip(b.name,80),surname=clip(b.surname,80);
    if(!name)return bad(res,400,'Le nom est obligatoire.');
    const hasPhoto=typeof b.photo==='string'&&b.photo.length<=300000;
-   if(hasPhoto)await q('update users set name=$2,surname=$3,photo=$4 where id=$1',[j.id,name,surname,b.photo]);
-   else await q('update users set name=$2,surname=$3 where id=$1',[j.id,name,surname]);
+   if(hasPhoto)await q('update users set name=$2,surname=$3,photo=$4 where id=$1',[me.id,name,surname,b.photo]);
+   else await q('update users set name=$2,surname=$3 where id=$1',[me.id,name,surname]);
    return res.json({ok:true});
   }
 
   if(post&&a==='password'){
-   const j=need(req,res);if(!j)return;
-   const u=(await q('select pass_hash from users where id=$1',[j.id])).rows[0];
-   if(!(await bcrypt.compare(String(b.current||''),u.pass_hash)))return bad(res,400,'Le mot de passe actuel est incorrect.');
+   const me=await activeUser(req,res);if(!me)return;
+   if(!(await bcrypt.compare(String(b.current||''),me.pass_hash)))return bad(res,400,'Le mot de passe actuel est incorrect.');
    if(!okPw(b.password))return bad(res,400,'Le nouveau mot de passe doit comporter au moins 10 caractères.');
    if(b.password!==b.confirm)return bad(res,400,'Les confirmations ne correspondent pas au nouveau mot de passe.');
-   await q('update users set pass_hash=$2 where id=$1',[j.id,await bcrypt.hash(b.password,12)]);
+   await q('update users set pass_hash=$2 where id=$1',[me.id,await bcrypt.hash(b.password,12)]);
    return res.json({ok:true});
   }
 
-  // Suppression du compte, différée de 15 jours. Le dernier propriétaire doit transférer son rôle,
-  // ou confirmer la dissolution de l’équipe (dissolve: true).
+  // Suppression du compte, différée de 15 jours. Le mot de passe est exigé (le code recopié ne protège que d’un clic accidentel).
+  // Le dernier propriétaire doit transférer son rôle, ou confirmer la dissolution de l’équipe (dissolve: true).
   if(post&&a==='delete-account'){
-   const j=need(req,res);if(!j)return;
+   const me=await activeUser(req,res);if(!me)return;
    if(clip(b.code,20).toUpperCase()!==clip(b.expected,20).toUpperCase())return bad(res,400,'Le code ne correspond pas.');
-   const me=(await q('select id,service_id,role from users where id=$1',[j.id])).rows[0];
+   if(!(await bcrypt.compare(String(b.password||''),me.pass_hash)))return bad(res,400,'Mot de passe incorrect.');
    if(me.role==='owner'){
     const others=(await q("select 1 from users where service_id=$1 and role='owner' and id<>$2 and removed_at is null and verified=true",[me.service_id,me.id])).rowCount;
     if(!others&&b.dissolve!==true)
@@ -210,8 +216,8 @@ export default async function h(req,res){
   }
 
   if(post&&a==='cancel-delete'){
-   const j=need(req,res);if(!j)return;
-   await q('update users set delete_at=null where id=$1',[j.id]);
+   const me=await activeUser(req,res);if(!me)return;
+   await q('update users set delete_at=null where id=$1',[me.id]);
    return res.json({ok:true});
   }
 
