@@ -9,7 +9,7 @@ const FMT=[['h','H','Titre'],['bold','<b>B</b>','Gras'],['italic','<i>I</i>','It
  ['code','&lt;/&gt;','Code'],['hr','—','Ligne de séparation'],['table','▦','Tableau']]
  .map(([k,l,t])=>`<button class="fb" data-a="fx" data-cmd="${k}" title="${t}">${l}</button>`).join('');
 const ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp';
-// Même limite que le serveur : 2,5 Mo par fichier, 8 Mo au total par message.
+// Même limite que le serveur : 2,5 Mo par fichier, 8 Mo au total par message, 8 fichiers.
 const MAX_FILE=2.5*1024*1024;
 const MAX_TOTAL=8*1024*1024;
 const MAX_PENDING=8;
@@ -100,7 +100,6 @@ reg.views.ticket=async()=>{
  ]);
  const tk=d.ticket,mine=tk.owner_id===me.id,closed=tk.closed,adm=isOwner();
  S.ticket=tk;
- const rv=S.reveal?'&reveal=1':'';
  const macroOpts='<option value="">Aucune</option>'+mac.macros.filter(m=>m.active||m.id===tk.macro_id)
   .map(m=>`<option value="${m.id}" ${m.id===tk.macro_id?'selected':''}>${esc(m.name)}${m.active?'':' (désactivée)'}</option>`).join('');
  const canTake=!tk.owner_id&&!closed;
@@ -115,7 +114,7 @@ reg.views.ticket=async()=>{
 
  // Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
  const files=m=>{
-  const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${rv}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
+  const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
   return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
  };
  const thread=d.messages.map(m=>{
@@ -294,24 +293,29 @@ reg.act.emo=el=>{
  ed.focus();ex('insertText',el.dataset.e);touched();
 };
 
-// Téléversement : chaque fichier est envoyé à part, puis la liste d’attente est rechargée.
+// Téléversement : chaque fichier est envoyé à part. Un refus du stockage arrête la série avec un message clair.
 reg.chg.attFile=async el=>{
  const list=[...el.files];el.value='';
  if(!list.length)return;
  const tid=S.tid;
  dirty=true;await flush();
- let ok=0,err='',total=(S.ticket?.pendingBytes)||0;
- const current=document.querySelectorAll('#atl span[data-id]').length;
- let count=current;
+ let ok=0,err='';
+ let count=document.querySelectorAll('#atl span[data-id]').length;
+ let total=(S.ticket?.pending||[]).reduce((n,a)=>n+(a.size||0),0);
  for(const f of list){
-  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo.`;continue}
+  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo : il n’a pas été joint.`;continue}
   if(count>=MAX_PENDING){err=`Maximum ${MAX_PENDING} pièces jointes par message.`;break}
-  if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message.';break}
+  if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message. Les fichiers suivants n’ont pas été joints.';break}
   try{
    const data=await readB64(f);
    await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime:f.type||'application/octet-stream',data}});
    ok++;count++;total+=f.size;
-  }catch(e){err=e.message}
+  }catch(e){
+   err=e.code==='storage'
+    ? e.message
+    : `« ${f.name} » n’a pas pu être joint : ${e.message}`;
+   if(e.code==='storage')break;
+  }
  }
  if(err)say(err,false);else say(ok>1?`${ok} fichiers joints.`:'Fichier joint.');
  return load();
