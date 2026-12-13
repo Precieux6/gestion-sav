@@ -1,5 +1,5 @@
 import {q,tx} from '../lib/db.js';
-import {need} from '../lib/auth.js';
+import {session} from '../lib/actor.js';
 import {enc,dec} from '../lib/crypto.js';
 import {sendPlain,teamAddress} from '../lib/mail.js';
 import {testKey} from '../lib/ai.js';
@@ -10,13 +10,16 @@ const ACCESS=['Désactivée','Proposer à l’agent','Automatique'];
 const LB=['Lien direct','Lecture seule','Lecture et actions'];
 const ANTHROPIC_KEY=/^sk-ant-[A-Za-z0-9_\-]{10,}$/;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
+const fail=(res,c,error)=>res.status(c).json({error});
 
 export default async function h(req,res){
- const u=need(req,res,'owner');if(!u)return;
- try{
-  const sv=(await q('select * from services where id=$1',[u.sid])).rows[0],b=req.body||{};
-  if(!sv||sv.status!=='active')return res.status(403).json({error:'Espace suspendu.'});
+ // Session vérifiée en base : un ancien propriétaire ne garde pas ces droits après un transfert.
+ const s=await session(req,res);if(!s)return;
+ const {me,sv}=s;
+ if(me.role!=='owner')return fail(res,403,'Réservé au propriétaire.');
+ const b=req.body||{};
 
+ try{
   if(req.method==='GET'){
    const n=(await q('select count(*)::int n from tickets where service_id=$1',[sv.id])).rows[0].n;
    const s24=(await q("select count(*)::int n from messages mm join tickets t on t.id=mm.ticket_id where t.service_id=$1 and mm.direction='out' and mm.created_at>now()-interval '24 hours'",[sv.id])).rows[0].n;
@@ -38,41 +41,52 @@ export default async function h(req,res){
   const act=String(req.query.action||'');
 
   if(act==='test-send'){
-   await sendPlain(sv,u.email,'Test d’envoi SAV','Si vous lisez ce message, l’envoi des réponses fonctionne.');
-   return res.json({ok:'Message de test envoyé à '+u.email+'.'});
+   const email=(await q('select email from users where id=$1',[me.id])).rows[0].email;
+   await sendPlain(sv,email,'Test d’envoi SAV','Si vous lisez ce message, l’envoi des réponses fonctionne.');
+   return res.json({ok:'Message de test envoyé à '+email+'.'});
   }
 
   // Clé Anthropic de l’espace : chiffrée, jamais renvoyée. Vide = suppression.
   if(act==='ai-key'){
    const k=clip(b.key,200);
-   if(!k){await q('update services set ai_key_enc=null where id=$1',[sv.id]);return res.json({ok:true,configured:false})}
-   if(!ANTHROPIC_KEY.test(k))return res.status(400).json({error:'Clé invalide : elle doit commencer par sk-ant-.'});
+   if(!k){
+    await q('update services set ai_key_enc=null where id=$1',[sv.id]);
+    return res.json({ok:true,configured:false});
+   }
+   if(!ANTHROPIC_KEY.test(k))return fail(res,400,'Clé invalide : elle doit commencer par sk-ant-.');
    await q('update services set ai_key_enc=$2 where id=$1',[sv.id,enc({key:k})]);
    return res.json({ok:true,configured:true});
   }
   if(act==='ai-test'){
    const k=dec(sv.ai_key_enc)?.key;
-   if(!k)return res.status(400).json({error:'Aucune clé enregistrée.'});
-   try{await testKey(k);return res.json({ok:'Clé valide : la connexion à Claude fonctionne.'})}
-   catch{return res.status(400).json({error:'La clé n’a pas été acceptée par Anthropic.'})}
+   if(!k)return fail(res,400,'Aucune clé enregistrée.');
+   try{
+    await testKey(k);
+    return res.json({ok:'Clé valide : la connexion à Claude fonctionne.'});
+   }catch{
+    return fail(res,400,'La clé n’a pas été acceptée par Anthropic.');
+   }
   }
 
-  // Clé LearnyBox de l’espace (clé API + clé secrète des webhooks). Le connecteur est livré ultérieurement.
+  // Clé LearnyBox de l’espace (clé API + clé secrète des webhooks). Le connecteur sera livré ultérieurement.
   if(act==='lb-key'){
    const key=clip(b.key,200),secret=clip(b.secret,200);
-   if(!key){await q('update services set lb_enc=null where id=$1',[sv.id]);return res.json({ok:true,configured:false})}
+   if(!key){
+    await q('update services set lb_enc=null where id=$1',[sv.id]);
+    return res.json({ok:true,configured:false});
+   }
    await q('update services set lb_enc=$2 where id=$1',[sv.id,enc({key,secret})]);
    return res.json({ok:true,configured:true});
   }
   if(act==='lb-mode'){
-   if(!LB.includes(b.mode))return res.status(400).json({error:'Niveau non autorisé.'});
+   if(!LB.includes(b.mode))return fail(res,400,'Niveau non autorisé.');
    await q('update services set lb_mode=$2 where id=$1',[sv.id,b.mode]);
    return res.json({ok:true});
   }
 
   if(act==='labels-add'){
    const l=clip(b.label,LABEL_MAX);
-   if(!l)return res.status(400).json({error:'Étiquette vide.'});
+   if(!l)return fail(res,400,'Étiquette vide.');
    await q('update services set labels=array_append(labels,$2) where id=$1 and not ($2 = any(labels))',[sv.id,l]);
    return res.json({ok:true});
   }
@@ -87,7 +101,7 @@ export default async function h(req,res){
 
   if(act==='alerts'){
    const alert=Number(b.alert_hours),reassign=Number(b.reassign_hours);
-   if(![2,4,8].includes(alert)||![0,4,8,24].includes(reassign))return res.status(400).json({error:'Valeur non autorisée.'});
+   if(![2,4,8].includes(alert)||![0,4,8,24].includes(reassign))return fail(res,400,'Valeur non autorisée.');
    await q('update services set alert_hours=$2,reassign_hours=$3 where id=$1',[sv.id,alert,reassign]);
    return res.json({ok:true});
   }
@@ -99,7 +113,7 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
   if(act==='access'){
-   if(!ACCESS.includes(b.mode))return res.status(400).json({error:'Mode non autorisé.'});
+   if(!ACCESS.includes(b.mode))return fail(res,400,'Mode non autorisé.');
    await q('update services set access_mode=$2 where id=$1',[sv.id,b.mode]);
    return res.json({ok:true});
   }
@@ -114,6 +128,9 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
-  return res.status(400).json({error:'Action inconnue.'});
- }catch(e){console.error(e);res.status(400).json({error:e.message||'Erreur'})}
+  return fail(res,400,'Action inconnue.');
+ }catch(e){
+  console.error(e);
+  res.status(400).json({error:e.message||'Erreur'});
+ }
 }
