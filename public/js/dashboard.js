@@ -1,5 +1,5 @@
 // Tableau de bord (tous), performance et statistiques (propriétaire).
-import {esc,S,api,reg,say,load,go,kc,isOwner} from './core.js';
+import {esc,S,api,reg,go,kc,isOwner} from './core.js';
 
 reg.views.dash=async()=>{
  const d=await api('admin?view=dash');
@@ -38,15 +38,11 @@ reg.views.stats=async()=>{
  const max=Math.max(1,...d.days.map(x=>x.n));
  const bars=d.days.map(x=>`<div class="barrow"><span>${new Date(x.day).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit'})}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n/max*100)}%"></i></div>`).join('');
  const motifs=d.motifs.map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
+ // L’enquête de satisfaction n’est pas encore branchée (ni envoi, ni collecte) : le réglage est désactivé pour ne pas tromper.
  return `<h1>Statistiques</h1>
  <div class="card"><p class="sec">Tickets reçus sur 7 jours</p>${bars}</div>
  <div class="card"><p class="sec">Motifs fréquents</p>${motifs}<p class="m">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div>
- <div class="card"><p class="sec">Satisfaction client</p><p class="m">${d.csat.average==null?'Pas encore de réponses à l’enquête.':'Note moyenne : '+d.csat.average}</p>
- <label class="chk"><input type="checkbox" data-c="csat" ${d.csat.enabled?'checked':''}> Envoyer une enquête à la clôture de chaque ticket</label></div>`;
-};
-
-reg.chg.csat=async el=>{
- try{await api('admin?action=csat',{body:{enabled:el.checked}});say(el.checked?'Enquête activée.':'Enquête désactivée.')}
- catch(e){say(e.message,false)}
- return load();
+ <div class="card"><p class="sec">Satisfaction client</p><p class="m">Pas encore de réponses à l’enquête.</p>
+ <label class="chk"><input type="checkbox" disabled> Envoyer une enquête à la clôture de chaque ticket</label>
+ <p class="hint">Bientôt disponible : l’envoi et la collecte des réponses ne sont pas encore en place.</p></div>`;
 };
