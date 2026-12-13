@@ -5,7 +5,7 @@ import {sendPlain,teamAddress} from '../lib/mail.js';
 import {testKey} from '../lib/ai.js';
 
 const LABEL_MAX=20;
-const NOTIFY_KEYS=['urgent','sensitive','late','absent'];
+const NOTIFY_KEYS=['urgent','sensitive','late','absent','created'];
 const ACCESS=['Désactivée','Proposer à l’agent','Automatique'];
 const LB=['Lien direct','Lecture seule','Lecture et actions'];
 const ANTHROPIC_KEY=/^sk-ant-[A-Za-z0-9_\-]{10,}$/;
