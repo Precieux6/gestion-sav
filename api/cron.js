@@ -58,20 +58,34 @@ async function absentAlerts(sv){
  return rows.length;
 }
 
-// Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie.
+// Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie par le propriétaire.
 async function purgeClosed(sv){
  const r=await q("delete from tickets where service_id=$1 and status='Résolu' and updated_at<now()-make_interval(months=>$2::int) returning id",[sv.id,sv.retention_months]);
  return r.rowCount;
 }
 
-// Nettoyage global : courriers ignorés (30 jours), tentatives de connexion, jetons expirés, comptes à supprimer.
+// Nettoyage global, puis suppressions différées de comptes.
+// Un propriétaire seul entraîne la dissolution de l’équipe ; sinon seul le compte est supprimé.
 async function housekeeping(){
  await q("delete from ignored_mail where created_at<now()-interval '30 days'");
  await q("delete from login_fail where at<now()-interval '1 day'");
  await q("delete from signup_log where at<now()-interval '2 days'");
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
- const r=await q('delete from users where delete_at is not null and delete_at<now() returning id');
- return r.rowCount;
+ const due=(await q('select id,service_id,role from users where delete_at is not null and delete_at<now()')).rows;
+ let n=0;
+ for(const u of due){
+  if(u.role==='owner'){
+   const others=(await q("select 1 from users where service_id=$1 and role='owner' and id<>$2 and removed_at is null and verified=true",[u.service_id,u.id])).rowCount;
+   if(!others){
+    await q('delete from services where id=$1',[u.service_id]);
+    n++;
+    continue;
+   }
+  }
+  await q('delete from users where id=$1',[u.id]);
+  n++;
+ }
+ return n;
 }
 
 export default async function h(req,res){
@@ -88,5 +102,8 @@ export default async function h(req,res){
   }
   report.accounts_deleted=await housekeeping();
   res.json({ok:true,...report});
- }catch(e){console.error(e);res.status(500).json({ok:false})}
+ }catch(e){
+  console.error(e);
+  res.status(500).json({ok:false});
+ }
 }
