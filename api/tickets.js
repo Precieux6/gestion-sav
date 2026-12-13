@@ -2,12 +2,14 @@ import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {sendReply} from '../lib/mail.js';
 import {notify} from '../lib/notify.js';
+import {cleanHtml,htmlToText,textToHtml,emailHtml,norm} from '../lib/rich.js';
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
 const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 
 const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
@@ -26,9 +28,9 @@ async function quota(sv){
  return null;
 }
 async function applyMacro(sv,t,m,force,who,text){
- if(!force&&t.draft!=null&&t.draft!==t.draft_base)return 'conflict';
+ if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
  const d=fill(m.body,greet(t));
- await q('update tickets set macro_id=$2,draft=$3,draft_base=$3,status=case when status=$4 then $5 else status end where id=$1',[t.id,m.id,d,NEW,DRAFT]);
+ await q('update tickets set macro_id=$2,draft=$3,draft_base=$3,draft_html=null,status=case when status=$4 then $5 else status end where id=$1',[t.id,m.id,d,NEW,DRAFT]);
  await ev(sv.id,t.id,who,text||`Macro changée : ${m.name}`);
  return 'ok';
 }
@@ -40,7 +42,10 @@ export default async function h(req,res){
   const who=fullName(actor),b=req.body||{},act=String(req.query.action||'');
   const id=req.query.id?Number(req.query.id):null;
 
-  if(req.method==='GET'&&!id)return res.json(await listTickets(sv,actor,req.query));
+  if(req.method==='GET'&&!id){
+   if(req.query.months)return res.json(await archiveMonths(sv));
+   return res.json(await listTickets(sv,actor,req.query));
+  }
   if(!Number.isInteger(id)||id<=0)return fail(res,400,'Identifiant de ticket invalide.');
   const t=await getTicket(sv.id,id);
   if(!t)return fail(res,404,'Ticket introuvable.');
@@ -48,7 +53,15 @@ export default async function h(req,res){
   if(req.method==='GET')return res.json(await detail(sv,t,req.query.reveal==='1',who));
   if(req.method==='PATCH'){
    const sets=[],vals=[t.id];
-   if(typeof b.draft==='string'){vals.push(b.draft.slice(0,50000));sets.push(`draft=$${vals.length}`)}
+   if(typeof b.draft_html==='string'){
+    // Brouillon mis en forme : HTML nettoyé côté serveur, version texte dérivée.
+    const clean=cleanHtml(b.draft_html.slice(0,100000));
+    vals.push(clean);sets.push(`draft_html=$${vals.length}`);
+    vals.push(htmlToText(clean).slice(0,50000));sets.push(`draft=$${vals.length}`);
+   }else if(typeof b.draft==='string'){
+    vals.push(b.draft.slice(0,50000));sets.push(`draft=$${vals.length}`);
+    sets.push('draft_html=null');
+   }
    if(typeof b.greeting==='string'){vals.push(b.greeting.trim().slice(0,80));sets.push(`greeting=$${vals.length}`)}
    if(sets.length)await q(`update tickets set ${sets.join(',')} where id=$1`,vals);
    return res.json({ok:true});
@@ -58,10 +71,20 @@ export default async function h(req,res){
  }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
 }
 
+// Mois d’archives : tickets résolus, regroupés par mois de résolution (UTC).
+async function archiveMonths(sv){
+ const rows=(await q(`select to_char(resolved_at at time zone 'UTC','YYYY-MM') ym,count(*)::int n from tickets
+  where service_id=$1 and status='Résolu' and resolved_at is not null group by 1 order by 1 desc`,[sv.id])).rows;
+ return {months:rows};
+}
+
 async function listTickets(sv,actor,qs){
  const p=[sv.id],w=['t.service_id=$1'];
  const add=(sql,v)=>{p.push(v);w.push(sql.replace('?','$'+p.length))};
- if(qs.status&&qs.status!=='Tous'&&STATUSES.includes(qs.status))add('t.status=?',qs.status);
+ const archive=YM.test(qs.archive||'')?qs.archive:null;
+ if(archive)add("t.status='Résolu' and to_char(t.resolved_at at time zone 'UTC','YYYY-MM')=?",archive);
+ else if(qs.status&&qs.status!=='Tous'&&STATUSES.includes(qs.status))add('t.status=?',qs.status);
+ else if(!qs.q)w.push("t.status<>'Résolu'"); // les tickets résolus sont dans les archives (la recherche les retrouve)
  if(qs.owner==='me')add('t.owner_id=?',actor.id);
  else if(qs.owner==='none')w.push('t.owner_id is null');
  else if(UUID.test(qs.owner||''))add('t.owner_id=?',qs.owner);
@@ -70,21 +93,22 @@ async function listTickets(sv,actor,qs){
   p.push('%'+String(qs.q).trim().slice(0,100)+'%');const i=p.length;
   w.push(`(t.number::text ilike $${i} or t.customer_name ilike $${i} or t.subject ilike $${i} or t.category ilike $${i} or (not t.sensitive and exists(select 1 from messages m where m.ticket_id=t.id and m.body_text ilike $${i})))`);
  }
+ const ord=archive?'t.resolved_at desc nulls last':'t.updated_at desc';
  const rows=(await q(`select t.id,t.number,t.subject,t.customer_name,t.customer_email,t.category,t.status,t.sensitive,t.urgent,t.spam,
-   t.tabs,t.labels,t.lang,t.owner_id,t.updated_at,o.name oname,o.surname osurname,
+   t.tabs,t.labels,t.lang,t.owner_id,t.updated_at,t.resolved_at,o.name oname,o.surname osurname,
    (select m.body_text from messages m where m.ticket_id=t.id and m.direction in ('in','out') order by m.created_at desc limit 1) last_text,
    (select max(m.created_at) from messages m where m.ticket_id=t.id and m.direction='in') last_in
   from tickets t left join users o on o.id=t.owner_id
-  where ${w.join(' and ')} order by t.updated_at desc limit 300`,p)).rows;
+  where ${w.join(' and ')} order by ${ord} limit 300`,p)).rows;
  const items=rows.map(r=>({
   id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
   owner:r.owner_id?fullName({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
   preview:r.sensitive?null:(r.last_text||'').slice(0,160),
   late:[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
-  updated_at:r.updated_at
+  updated_at:r.updated_at,resolved_at:r.resolved_at
  }));
- const cr=(await q('select x tab,count(*)::int n from tickets t, unnest(t.tabs) x where t.service_id=$1 group by x',[sv.id])).rows;
+ const cr=(await q("select x tab,count(*)::int n from tickets t, unnest(t.tabs) x where t.service_id=$1 and t.status<>'Résolu' group by x",[sv.id])).rows;
  const counts=Object.fromEntries(TABS.map(k=>[k,0]));cr.forEach(r=>{counts[r.tab]=r.n});
  return {items,counts};
 }
@@ -92,23 +116,39 @@ async function listTickets(sv,actor,qs){
 async function detail(sv,t,reveal,who){
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
- const messages=(await q('select id,direction,body_text,author_name,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows
-  .map(m=>({id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
-   text:masked&&m.direction==='in'?null:m.body_text}));
+ const att=(await q('select id,message_id,filename,size from attachments where ticket_id=$1 order by id',[t.id])).rows;
+ const messages=(await q('select id,direction,body_text,body_html,author_name,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows
+  .map(m=>{
+   const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
+   const hide=masked&&m.direction==='in';
+   return {id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
+    text:hide?null:m.body_text,html:m.direction==='in'?null:(m.body_html||null),
+    attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size})),
+    hidden_att:hide?mine.length:0};
+  });
+ const pending=att.filter(a=>a.message_id==null).map(a=>({id:a.id,filename:a.filename,size:a.size}));
  const events=(await q('select actor,label,created_at from events where ticket_id=$1 order by created_at desc',[t.id])).rows;
  const requests=(await q(`select r.id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,u.name,u.surname
   from admin_requests r left join users u on u.id=r.requested_by where r.ticket_id=$1 order by r.created_at`,[t.id])).rows
   .map(r=>({id:r.id,situation:r.situation,answer:r.answer,created_at:r.created_at,answered_at:r.answered_at,
    reminded_at:r.reminded_at,requested_by:fullName(r)}));
- const history=(await q('select id,number,subject,category,status from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc',[sv.id,t.customer_email,t.id])).rows;
+
+ // Historique du client : ses autres tickets, avec leurs messages (sauf tickets sensibles, masqués ici).
+ const past=(await q('select id,number,subject,category,status,sensitive,created_at from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc limit 20',[sv.id,t.customer_email,t.id])).rows;
+ const ids=past.filter(h=>!h.sensitive).slice(0,10).map(h=>h.id);
+ const hm=ids.length?(await q("select ticket_id,direction,left(body_text,800) as txt,author_name,created_at from messages where ticket_id=any($1::bigint[]) and direction in ('in','out') order by created_at",[ids])).rows:[];
+ const history=past.map(h=>({id:h.id,number:h.number,subject:h.subject,category:h.category,status:h.status,sensitive:!!h.sensitive,created_at:h.created_at,
+  messages:h.sensitive?null:hm.filter(m=>String(m.ticket_id)===String(h.id)).map(m=>({direction:m.direction,author:m.author_name,at:m.created_at,text:m.txt}))}));
+
  const duplicates=t.status===DONE?[]:(await q('select id,number,category from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4',[sv.id,t.customer_email,t.id,DONE])).rows;
  return {
   ticket:{id:t.id,number:t.number,subject:t.subject,customer_name:t.customer_name,customer_email:t.customer_email,
    greeting:t.greeting,category:t.category,procedure:t.procedure,confidence:t.confidence,status:t.status,
    sensitive:t.sensitive,urgent:t.urgent,spam:t.spam,lang:t.lang,tabs:t.tabs,labels:t.labels,checks:t.checks,
    owner_id:t.owner_id,owner:t.owner_id?await ownerName(t.owner_id):null,macro_id:t.macro_id,
-   draft:t.draft,draft_base:t.draft_base,lb:t.lb,created_at:t.created_at,closed:t.status===DONE},
-  masked,messages,events,requests,history,duplicates
+   draft:t.draft,draft_html:t.draft_html,draft_base:t.draft_base,lb:t.lb,created_at:t.created_at,
+   resolved_at:t.resolved_at,closed:t.status===DONE},
+  masked,messages,pending,events,requests,history,duplicates
  };
 }
 
@@ -117,11 +157,15 @@ async function action(act,req,res,sv,actor,who,t,b){
  switch(act){
 
  case 'reply':{
-  const text=String(b.text||'').trim();
+  const clean=typeof b.html==='string'?cleanHtml(b.html.slice(0,100000)):cleanHtml(textToHtml(String(b.text||'')));
+  const text=htmlToText(clean);
   if(!text)return fail(res,400,'Écrivez un message.');
-  if(t.status===DONE)return fail(res,409,'Ticket résolu et fermé définitivement.');
+  if(t.status===DONE)return fail(res,409,'Ticket résolu : rouvrez-le pour répondre.');
+  const ids=[...new Set((Array.isArray(b.attachments)?b.attachments:[]).map(Number).filter(Number.isInteger))].slice(0,8);
+  const atts=ids.length?(await q("select id,filename,mime,data from attachments where id=any($1::bigint[]) and ticket_id=$2 and message_id is null and kind='out'",[ids,t.id])).rows:[];
   if(b.note){
-   await q("insert into messages(ticket_id,direction,body_text,author_name) values($1,'note',$2,$3)",[t.id,text,who]);
+   const n=(await q("insert into messages(ticket_id,direction,body_text,body_html,author_name) values($1,'note',$2,$3,$4) returning id",[t.id,text,clean,who])).rows[0];
+   if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[n.id,atts.map(a=>a.id)]);
    await ev(sid,t.id,who,'Note interne ajoutée');
    return res.json({ok:true});
   }
@@ -135,13 +179,17 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(limit)return fail(res,429,limit);
   if(t.owner_id&&t.owner_id!==actor.id)await ev(sid,t.id,who,`Prise en charge reprise (précédemment : ${await ownerName(t.owner_id)})`);
   const last=(await q("select message_id,refs from messages where ticket_id=$1 and direction='in' order by created_at desc limit 1",[t.id])).rows[0];
-  const r=await sendReply(sv,t,last,text,who);
-  await q("insert into messages(ticket_id,direction,message_id,body_text,author_name) values($1,'out',$2,$3,$4)",[t.id,r.messageId,text,who]);
-  const unchanged=t.draft_base!=null&&text===String(t.draft_base).trim();
+  const r=await sendReply(sv,t,last,text,who,{
+   html:emailHtml(clean),
+   attachments:atts.map(a=>({filename:a.filename,content:a.data,contentType:a.mime}))
+  });
+  const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",[t.id,r.messageId,text,clean,who])).rows[0];
+  if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[m.id,atts.map(a=>a.id)]);
+  const unchanged=t.draft_base!=null&&norm(text)===norm(t.draft_base);
   if(t.draft_base!=null&&!unchanged)
    await q('insert into corrections(service_id,ticket_id,macro_id,draft_original,final_text,sensitive) values($1,$2,$3,$4,$5,$6)',[sid,t.id,t.macro_id,t.draft_base,text,t.sensitive]);
-  await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()),draft=null where id=$1",[t.id,SENT]);
-  await ev(sid,t.id,who,`Envoyé · Objet « ${r.subject} »`);
+  await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()),draft=null,draft_html=null where id=$1",[t.id,SENT]);
+  await ev(sid,t.id,who,`Envoyé · Objet « ${r.subject} »${atts.length?` · ${atts.length} pièce(s) jointe(s)`:''}`);
   return res.json({ok:true,subject:r.subject,unchanged});
  }
 
@@ -218,7 +266,7 @@ async function action(act,req,res,sv,actor,who,t,b){
  case 'use-answer':{
   const r=(await q('select answer from admin_requests where id=$1 and ticket_id=$2 and service_id=$3',[Number(b.request_id),t.id,sid])).rows[0];
   if(!r||!r.answer)return fail(res,400,'Aucune réponse de l’administrateur pour cette demande.');
-  await q('update tickets set draft=$2,draft_base=$2,status=$3,updated_at=now() where id=$1',[t.id,r.answer,DRAFT]);
+  await q('update tickets set draft=$2,draft_base=$2,draft_html=null,status=$3,updated_at=now() where id=$1',[t.id,r.answer,DRAFT]);
   await ev(sid,t.id,who,'Réponse de l’administrateur utilisée comme base');
   return res.json({ok:true});
  }
@@ -240,7 +288,7 @@ async function action(act,req,res,sv,actor,who,t,b){
   const r=(await q('select id from admin_requests where id=$1 and ticket_id=$2 and service_id=$3',[Number(b.request_id),t.id,sid])).rows[0];
   if(!r)return fail(res,404,'Demande introuvable.');
   await q('update admin_requests set answer=$2,answered_by=$3,answered_at=now() where id=$1',[r.id,answer,actor.id]);
-  await q('update tickets set draft=$2,draft_base=$2,status=$3,updated_at=now() where id=$1',[t.id,answer,DRAFT]);
+  await q('update tickets set draft=$2,draft_base=$2,draft_html=null,status=$3,updated_at=now() where id=$1',[t.id,answer,DRAFT]);
   await ev(sid,t.id,who,'Réponse de l’administrateur reçue');
   return res.json({ok:true});
  }
@@ -255,13 +303,14 @@ async function action(act,req,res,sv,actor,who,t,b){
  }
 
  case 'resolve':{
-  await q('update tickets set status=$2,updated_at=now() where id=$1',[t.id,DONE]);
-  await ev(sid,t.id,who,'Résolu et fermé définitivement');
+  // Le ticket est clos et classé dans les archives du mois en cours (resolved_at).
+  await q('update tickets set status=$2,resolved_at=now(),updated_at=now() where id=$1',[t.id,DONE]);
+  await ev(sid,t.id,who,'Résolu et classé dans les archives');
   return res.json({ok:true});
  }
 
  case 'reopen':{
-  await q('update tickets set status=$2,updated_at=now() where id=$1',[t.id,SENT]);
+  await q('update tickets set status=$2,resolved_at=null,updated_at=now() where id=$1',[t.id,SENT]);
   await ev(sid,t.id,who,'Ticket rouvert');
   return res.json({ok:true});
  }
@@ -269,7 +318,7 @@ async function action(act,req,res,sv,actor,who,t,b){
  case 'not-spam':{
   if(!t.spam)return fail(res,400,'Ce ticket n’est pas classé comme démarchage.');
   const d=`Bonjour ${greet(t)},\n\n`;
-  await q("update tickets set spam=false,tabs=array['ordinaire'],category='Non classée',draft=$2,draft_base=$2,status=$3,updated_at=now() where id=$1",[t.id,d,DRAFT]);
+  await q("update tickets set spam=false,tabs=array['ordinaire'],category='Non classée',draft=$2,draft_base=$2,draft_html=null,status=$3,updated_at=now() where id=$1",[t.id,d,DRAFT]);
   await ev(sid,t.id,who,'Reclassé : pas du spam');
   return res.json({ok:true});
  }
@@ -283,7 +332,7 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(String(o.customer_email).toLowerCase()!==String(t.customer_email).toLowerCase())
    return fail(res,400,'Ces deux tickets n’appartiennent pas au même client : fusion impossible.');
   await tx(async c=>{
-   for(const tb of ['messages','events','admin_requests','corrections'])
+   for(const tb of ['messages','events','admin_requests','corrections','attachments'])
     await c.query(`update ${tb} set ticket_id=$1 where ticket_id=$2`,[t.id,o.id]);
    // Le ticket conservé garde son brouillon et son propriétaire ; à défaut, il reprend ceux du ticket absorbé.
    // Les étiquettes sont réunies.
@@ -291,12 +340,13 @@ async function action(act,req,res,sv,actor,who,t,b){
     `update tickets set
       labels=(select coalesce(array_agg(distinct x),'{}') from unnest(labels||$2::text[]) x),
       owner_id=coalesce(owner_id,$3),
-      draft=case when draft is null then $4 else draft end,
+      draft_html=case when draft is null then $7 else draft_html end,
       draft_base=case when draft is null then $5 else draft_base end,
+      draft=case when draft is null then $4 else draft end,
       urgent=(urgent or $6),
       updated_at=now()
      where id=$1`,
-    [t.id,o.labels||[],o.owner_id,o.draft,o.draft_base,!!o.urgent]);
+    [t.id,o.labels||[],o.owner_id,o.draft,o.draft_base,!!o.urgent,o.draft_html]);
    await c.query('delete from tickets where id=$1',[o.id]);
    await ev(sid,t.id,who,'Fusion du ticket #'+o.number,(s,p)=>c.query(s,p));
   });
