@@ -18,7 +18,7 @@ async function relances(sv,me){
   (await q(`select id,number,customer_name,sensitive,updated_at from tickets where service_id=$1 and status=$2
     and (sensitive or updated_at<now()-interval '2 hours') order by updated_at`,[sv.id,DRAFT])).rows
    .forEach(t=>out.push({kind:'draft',title:t.sensitive?'Ticket sensible à relire':'Brouillon non validé depuis plus de 2 h',ref:`${t.customer_name||''} · #${t.number}`,ticket_id:t.id,since_min:mins(t.updated_at),action:'Ouvrir'}));
-  (await q('select email,name,expires_at,created_at from invites where service_id=$1 and expires_at>now() order by created_at',[sv.id])).rows
+  (await q('select email,created_at from invites where service_id=$1 and expires_at>now() order by created_at',[sv.id])).rows
    .forEach(i=>out.push({kind:'invite',title:'Invitation non acceptée',ref:i.email,ticket_id:null,since_min:mins(i.created_at),action:'Ouvrir l’équipe'}));
  }else{
   (await q(`select r.id,r.created_at,t.id tid,t.number,t.customer_name from admin_requests r join tickets t on t.id=r.ticket_id
@@ -54,13 +54,24 @@ async function dashboard(sv,me){
  };
 }
 
+async function demandes(sv,me){
+ const own=me.role!=='owner';
+ const rows=(await q(`select r.id,r.ticket_id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,
+   t.number,t.customer_name,t.category,t.status,u.name uname,u.surname usurname
+  from admin_requests r join tickets t on t.id=r.ticket_id left join users u on u.id=r.requested_by
+  where r.service_id=$1 ${own?'and r.requested_by=$2':''} order by r.created_at desc limit 200`,own?[sv.id,me.id]:[sv.id])).rows;
+ return rows.map(r=>({id:r.id,ticket_id:r.ticket_id,number:r.number,customer_name:r.customer_name,category:r.category,
+  status:r.status,situation:r.situation,answer:r.answer,requested_by:fullName({name:r.uname,surname:r.usurname}),
+  created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
+}
+
 async function stats(sv){
  const days=await q(`select d::date day,count(t.id)::int n
   from generate_series((current_date-6)::timestamp,current_date::timestamp,interval '1 day') d
   left join tickets t on t.service_id=$1 and t.created_at::date=d::date
   group by d order by d`,[sv.id]);
  const motifs=await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id]);
- // Pas encore de collecte des réponses de satisfaction : la moyenne reste vide tant qu’elle n’existe pas.
+ // Les réponses à l’enquête ne sont pas encore collectées : la moyenne reste vide.
  return {days:days.rows,motifs:motifs.rows,csat:{enabled:sv.csat_enabled,average:null,responses:0}};
 }
 
@@ -75,18 +86,6 @@ async function journal(sv,res,csv){
  return res.send('\uFEFF'+lines.join('\n'));
 }
 
-async function demandes(sv,me){
- const own=me.role!=='owner';
- const rows=(await q(`select r.id,r.ticket_id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,
-   t.number,t.customer_name,t.category,t.status,u.name uname,u.surname usurname
-  from admin_requests r join tickets t on t.id=r.ticket_id left join users u on u.id=r.requested_by
-  where r.service_id=$1 ${own?'and r.requested_by=$2':''} order by r.created_at desc limit 200`,own?[sv.id,me.id]:[sv.id])).rows;
- return rows.map(r=>({id:r.id,ticket_id:r.ticket_id,number:r.number,customer_name:r.customer_name,category:r.category,
-  status:r.status,situation:r.situation,answer:r.answer,requested_by:fullName({name:r.uname,surname:r.usurname}),
-  created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
-}
-
-// Export RGPD : tous les tickets et messages d’un client. L’export est journalisé.
 async function exportClient(sv,me,email,res){
  const tickets=(await q('select * from tickets where service_id=$1 and lower(customer_email)=$2 order by created_at',[sv.id,email])).rows;
  if(!tickets.length)return fail(res,404,'Aucun ticket pour cette adresse.');
@@ -101,7 +100,6 @@ async function exportClient(sv,me,email,res){
  return res.json({customer_email:email,exported_at:new Date(),tickets:out});
 }
 
-// Suppression RGPD : l’adresse doit être recopiée pour confirmer.
 async function purge(sv,me,b,res){
  const email=clip(b.email,200).toLowerCase();
  if(!email||clip(b.confirm,200).toLowerCase()!==email)return fail(res,400,'Recopiez l’adresse du client pour confirmer la suppression.');
@@ -123,10 +121,10 @@ export default async function h(req,res){
   if(req.method==='GET'){
    if(view==='relances')return res.json({items:await relances(sv,me)});
    if(view==='demandes')return res.json({items:await demandes(sv,me)});
-   if(!owner)return fail(res,403,'Réservé au propriétaire.');
    if(view==='dash')return res.json(await dashboard(sv,me));
-   if(view==='stats')return res.json(await stats(sv));
    if(view==='journal')return journal(sv,res,req.query.format==='csv');
+   if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(view==='stats')return res.json(await stats(sv));
    if(view==='retention')return res.json({months:sv.retention_months,options:RETENTION});
    if(view==='export')return exportClient(sv,me,clip(req.query.email,200).toLowerCase(),res);
    return fail(res,400,'Vue inconnue.');
