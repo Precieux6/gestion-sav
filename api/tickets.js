@@ -207,7 +207,8 @@ async function action(act,req,res,sv,actor,who,t,b){
  }
 
  case 'relance':{
-  const m=(await q('select * from macros where service_id=$1 and name=$2 and active=true limit 1',[sid,RELANCE])).rows[0];
+  // La macro de relance est retrouvée par son identifiant stable (kind), même si elle a été renommée.
+  const m=(await q('select * from macros where service_id=$1 and (kind=$2 or name=$2) and active=true order by (kind=$2) desc, id limit 1',[sid,RELANCE])).rows[0];
   if(!m)return fail(res,400,`Macro « ${RELANCE} » introuvable ou désactivée.`);
   const r=await applyMacro(sv,t,m,!!b.force,who,'Relance préparée, à valider');
   if(r==='conflict')return fail(res,409,'Votre brouillon modifié sera remplacé par la relance. Continuer ?',{code:'draft_modified'});
@@ -279,9 +280,23 @@ async function action(act,req,res,sv,actor,who,t,b){
   const o=await getTicket(sid,oid);
   if(!o)return fail(res,404,'Ticket introuvable.');
   if(o.status===DONE)return fail(res,400,'Le ticket à fusionner est déjà fermé.');
+  if(String(o.customer_email).toLowerCase()!==String(t.customer_email).toLowerCase())
+   return fail(res,400,'Ces deux tickets n’appartiennent pas au même client : fusion impossible.');
   await tx(async c=>{
    for(const tb of ['messages','events','admin_requests','corrections'])
     await c.query(`update ${tb} set ticket_id=$1 where ticket_id=$2`,[t.id,o.id]);
+   // Le ticket conservé garde son brouillon et son propriétaire ; à défaut, il reprend ceux du ticket absorbé.
+   // Les étiquettes sont réunies.
+   await c.query(
+    `update tickets set
+      labels=(select coalesce(array_agg(distinct x),'{}') from unnest(labels||$2::text[]) x),
+      owner_id=coalesce(owner_id,$3),
+      draft=case when draft is null then $4 else draft end,
+      draft_base=case when draft is null then $5 else draft_base end,
+      urgent=(urgent or $6),
+      updated_at=now()
+     where id=$1`,
+    [t.id,o.labels||[],o.owner_id,o.draft,o.draft_base,!!o.urgent]);
    await c.query('delete from tickets where id=$1',[o.id]);
    await ev(sid,t.id,who,'Fusion du ticket #'+o.number,(s,p)=>c.query(s,p));
   });
