@@ -1,5 +1,5 @@
 // Équipe (propriétaire) et disponibilité (tous).
-import {esc,S,api,reg,say,load,refreshMe,resetHistory,isOwner} from './core.js';
+import {$,esc,S,api,reg,say,load,refreshMe,resetHistory,isOwner} from './core.js';
 
 reg.views.equipe=async()=>{
  const t=await api('team');
