@@ -11,8 +11,9 @@ const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 
-// Pièces jointes envoyées par l’agent : 2,5 Mo par fichier (limite du corps JSON), 8 par message.
+// Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total (délai de la fonction : 60 s sur le plan Hobby).
 const MAX_OUT=2.5*1024*1024;
+const MAX_TOTAL=8*1024*1024;
 const MAX_PENDING=8;
 const BLOCKED=/\.(exe|bat|cmd|scr|js|vbs|msi|com|ps1|sh|jar|dll|reg|lnk)$/i;
 const B64=/^[A-Za-z0-9+/=\s]+$/;
@@ -188,8 +189,9 @@ async function action(act,req,res,sv,actor,who,t,b){
   const buf=Buffer.from(data.replace(/\s/g,''),'base64');
   if(!buf.length)return fail(res,400,'Fichier vide.');
   if(buf.length>MAX_OUT)return fail(res,413,'Fichier trop volumineux : 2,5 Mo maximum.');
-  const count=(await q("select count(*)::int n from attachments where ticket_id=$1 and kind='out' and message_id is null",[t.id])).rows[0].n;
-  if(count>=MAX_PENDING)return fail(res,400,`Maximum ${MAX_PENDING} pièces jointes par message.`);
+  const cur=(await q("select count(*)::int c,coalesce(sum(size),0)::int s from attachments where ticket_id=$1 and kind='out' and message_id is null",[t.id])).rows[0];
+  if(cur.c>=MAX_PENDING)return fail(res,400,`Maximum ${MAX_PENDING} pièces jointes par message.`);
+  if(cur.s+buf.length>MAX_TOTAL)return fail(res,413,'Total des pièces jointes : 8 Mo maximum par message. Retirez un fichier ou envoyez-le dans un autre message.');
   const mime=clip(b.mime,100)||'application/octet-stream';
   const r=(await q("insert into attachments(service_id,ticket_id,kind,filename,mime,size,data) values($1,$2,'out',$3,$4,$5,$6) returning id",
    [sid,t.id,filename,mime,buf.length,buf])).rows[0];
