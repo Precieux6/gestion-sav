@@ -7,16 +7,18 @@ import {sendSystem} from '../lib/mail.js';
 import {cleanSlug,slugError} from '../lib/slug.js';
 import {seedMacros} from './macros.js';
 
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad=(res,c,m)=>res.status(c).json({error:m});
 const APP=()=>process.env.APP_URL;
 const link=(k,t)=>`${APP()}/#${k}=${t}`;
 const okPw=p=>String(p||'').length>=10;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
+const emailOf=s=>String(s||'').trim().toLowerCase();
 
 // Compte vérifié en base (et non dans le jeton, qui reste valable 7 jours même après un retrait de l’équipe).
 async function activeUser(req,res){
  const j=need(req,res);if(!j)return null;
- const u=(await q('select id,service_id,role,pass_hash from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
+ const u=(await q('select id,email,service_id,role,pass_hash from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
  if(!u){bad(res,401,'Compte retiré ou introuvable.');return null}
  return u;
 }
@@ -26,6 +28,19 @@ async function ownerFromDb(req,res){
  const u=await activeUser(req,res);if(!u)return null;
  if(u.role!=='owner'){bad(res,403,'Réservé au propriétaire.');return null}
  return u;
+}
+
+// Identifiants communs à toutes les équipes d’une même adresse.
+// Si l’adresse a déjà un compte, son mot de passe est exigé et réutilisé ; sinon un nouveau mot de passe est créé.
+async function credentials(email,given){
+ const ref=(await q('select pass_hash from users where email=$1 order by created_at limit 1',[email])).rows[0];
+ if(ref){
+  if(!(await bcrypt.compare(String(given||''),ref.pass_hash)))
+   return {error:'Cette adresse a déjà un espace : saisissez le mot de passe de votre compte existant.'};
+  return {hash:ref.pass_hash};
+ }
+ if(!okPw(given))return {error:'Mot de passe trop court (10 caractères minimum).'};
+ return {hash:await bcrypt.hash(String(given),12)};
 }
 
 async function newToken(uid,kind,hours){
@@ -58,21 +73,21 @@ export default async function h(req,res){
     if(!codes.some(c=>same(c,String(b.code||'').trim())))return bad(res,403,'Code d’accès invalide.');
    }
    const slug=cleanSlug(b.slug),se=slugError(slug);if(se)return bad(res,400,se);
-   const email=String(b.email||'').trim().toLowerCase();
-   if(!b.teamName||!b.name||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||!okPw(b.password))
-    return bad(res,400,'Champs manquants, e-mail invalide ou mot de passe trop court (10 caractères minimum).');
-   const hash=await bcrypt.hash(b.password,12);
+   const email=emailOf(b.email);
+   if(!b.teamName||!b.name||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+    return bad(res,400,'Champs manquants ou e-mail invalide.');
+   const cred=await credentials(email,b.password);if(cred.error)return bad(res,400,cred.error);
    let u,sid;
    try{
     await tx(async c=>{
      sid=(await c.query('insert into services(name,slug,support_email) values($1,$2,$3) returning id',
-      [clip(b.teamName,120),slug,String(b.supportEmail||'').trim().toLowerCase()])).rows[0].id;
+      [clip(b.teamName,120),slug,emailOf(b.supportEmail)])).rows[0].id;
      u=(await c.query("insert into users(service_id,email,name,surname,role,pass_hash) values($1,$2,$3,$4,'owner',$5) returning *",
-      [sid,email,clip(b.name,80),clip(b.surname,80),hash])).rows[0];
+      [sid,email,clip(b.name,80),clip(b.surname,80),cred.hash])).rows[0];
      await seedMacros(sid,(s,p)=>c.query(s,p));
     });
    }catch(e){
-    if(e.code==='23505')return bad(res,409,'Cette adresse d’équipe ou cet e-mail est déjà utilisé.');
+    if(e.code==='23505')return bad(res,409,'Cette adresse d’équipe ou cet e-mail est déjà utilisé dans cet espace.');
     throw e;
    }
    try{await sendConfirm(email,b.name,await newToken(u.id,'verify',48))}
@@ -91,13 +106,13 @@ export default async function h(req,res){
   }
 
   if(post&&a==='resend'){
-   const u=(await q('select * from users where email=$1 and verified=false',[String(b.email||'').trim().toLowerCase()])).rows[0];
+   const u=(await q('select * from users where email=$1 and verified=false order by created_at limit 1',[emailOf(b.email)])).rows[0];
    if(u)try{await sendConfirm(u.email,u.name,await newToken(u.id,'verify',48))}catch(e){console.error(e)}
    return res.json({ok:true});
   }
 
   if(post&&a==='forgot'){
-   const u=(await q('select * from users where email=$1 and verified=true and removed_at is null',[String(b.email||'').trim().toLowerCase()])).rows[0];
+   const u=(await q('select * from users where email=$1 and verified=true and removed_at is null order by created_at limit 1',[emailOf(b.email)])).rows[0];
    if(u)try{
     await sendSystem(u.email,'Réinitialisation du mot de passe',
      `Bonjour ${u.name},\n\nChoisissez un nouveau mot de passe (lien valable 1 h) :\n${link('reset',await newToken(u.id,'reset',1))}\n`);
@@ -109,35 +124,71 @@ export default async function h(req,res){
    if(!okPw(b.password))return bad(res,400,'Mot de passe trop court (10 caractères minimum).');
    const t=(await q("select * from email_tokens where token_hash=$1 and kind='reset' and expires_at>now()",[sha(b.token||'')])).rows[0];
    if(!t)return bad(res,400,'Lien invalide ou expiré.');
-   await q('update users set pass_hash=$2 where id=$1',[t.user_id,await bcrypt.hash(b.password,12)]);
+   const u=(await q('select email from users where id=$1',[t.user_id])).rows[0];
+   const hash=await bcrypt.hash(String(b.password),12);
+   // Le mot de passe est commun à tous les espaces de l’adresse.
+   if(u)await q('update users set pass_hash=$2 where email=$1',[u.email,hash]);
    await q('delete from email_tokens where user_id=$1',[t.user_id]);
    return res.json({ok:true});
   }
 
   if(post&&a==='login'){
-   const email=String(b.email||'').trim().toLowerCase();
+   const email=emailOf(b.email);
    if((await q("select count(*)::int n from login_fail where email=$1 and at>now()-interval '15 minutes'",[email])).rows[0].n>=8)
     return bad(res,429,'Trop de tentatives. Réessayez dans 15 minutes.');
-   const u=(await q('select * from users where email=$1',[email])).rows[0];
-   if(!u||!(await bcrypt.compare(String(b.password||''),u.pass_hash))){
+   const rows=(await q('select * from users where email=$1 order by created_at',[email])).rows;
+   const ref=rows[0];
+   if(!ref||!(await bcrypt.compare(String(b.password||''),ref.pass_hash))){
     await q('insert into login_fail(email) values($1)',[email]);
     return bad(res,401,'Identifiants incorrects.');
    }
-   if(u.removed_at)return bad(res,403,'Ce compte n’appartient plus à l’équipe.');
-   if(!u.verified)return bad(res,403,'Confirmez d’abord votre adresse e-mail (lien reçu par e-mail).');
-   const s=(await q('select status from services where id=$1',[u.service_id])).rows[0];
-   if(!s||s.status!=='active')return bad(res,403,'Cet espace est suspendu. Contactez l’administrateur de la plateforme.');
-   setCookie(res,sign(u));
+   const active=rows.filter(u=>u.verified&&!u.removed_at);
+   if(!active.length){
+    if(rows.some(u=>!u.verified))return bad(res,403,'Confirmez d’abord votre adresse e-mail (lien reçu par e-mail).');
+    return bad(res,403,'Ce compte n’appartient plus à l’équipe.');
+   }
+   // Ouvre le premier espace actif de l’adresse ; le sélecteur permet ensuite de changer.
+   let pick=null;
+   for(const u of active){
+    const s=(await q('select status from services where id=$1',[u.service_id])).rows[0];
+    if(s&&s.status==='active'){pick=u;break}
+   }
+   if(!pick)return bad(res,403,'Cet espace est suspendu. Contactez l’administrateur de la plateforme.');
+   setCookie(res,sign(pick));
    return res.json({ok:true});
   }
 
-  // Session courante : rôle, nom, absence et date de suppression lus en base.
+  // Session courante : rôle, nom, absence, photo et date de suppression lus en base.
   if(a==='me'){
    const j=user(req);if(!j)return bad(res,401,'Non connecté');
-   const u=(await q('select id,name,surname,role,absent,absent_msg,delete_at from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
+   const u=(await q('select id,name,surname,role,absent,absent_msg,delete_at,photo from users where id=$1 and verified=true and removed_at is null',[j.id])).rows[0];
    if(!u)return bad(res,401,'Non connecté');
-   return res.json({id:u.id,sid:j.sid,role:u.role,name:u.name,surname:u.surname,email:j.email,
+   return res.json({id:u.id,sid:j.sid,role:u.role,name:u.name,surname:u.surname,email:j.email,photo:u.photo||null,
     absent:u.absent,absent_msg:u.absent_msg,delete_at:u.delete_at});
+  }
+
+  // Espaces de travail de l’adresse connectée : un élément par rattachement actif.
+  if(a==='workspaces'){
+   const j=need(req,res);if(!j)return;
+   const rows=(await q(`select u.id,u.service_id sid,u.role,s.name,
+     (select trim(concat_ws(' ',o.name,o.surname)) from users o
+      where o.service_id=s.id and o.role='owner' and o.verified and o.removed_at is null limit 1) owner
+    from users u join services s on s.id=u.service_id
+    where u.email=$1 and u.verified and u.removed_at is null and s.status='active'
+    order by u.created_at`,[j.email])).rows;
+   return res.json({current:j.sid,items:rows.map(r=>({id:r.id,sid:r.sid,name:r.name,role:r.role,owner:r.owner||''}))});
+  }
+
+  // Changement d’espace de travail : même adresse, autre rattachement.
+  if(post&&a==='switch'){
+   const j=need(req,res);if(!j)return;
+   const sid=String(b.sid||'');
+   if(!UUID.test(sid))return bad(res,400,'Espace introuvable.');
+   const u=(await q(`select u.* from users u join services s on s.id=u.service_id
+     where u.email=$1 and u.service_id=$2 and u.verified and u.removed_at is null and s.status='active' limit 1`,[j.email,sid])).rows[0];
+   if(!u)return bad(res,404,'Espace introuvable.');
+   setCookie(res,sign(u));
+   return res.json({ok:true});
   }
 
   if(a==='logout'){
@@ -147,7 +198,7 @@ export default async function h(req,res){
 
   if(post&&a==='invite'){
    const me=await ownerFromDb(req,res);if(!me)return;
-   const email=String(b.email||'').trim().toLowerCase();
+   const email=emailOf(b.email);
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return bad(res,400,'Adresse e-mail invalide.');
    const t=crypto.randomBytes(24).toString('hex');
    const sv=(await q('select name from services where id=$1',[me.service_id])).rows[0];
@@ -156,22 +207,22 @@ export default async function h(req,res){
    let mailed=false;
    try{
     await sendSystem(email,`Invitation à rejoindre ${sv.name}`,
-     `Bonjour,\n\nVous êtes invité(e) à rejoindre l’équipe SAV « ${sv.name} ».\nCréez votre mot de passe ici (lien valable 7 jours) :\n${l}\n`);
+     `Bonjour,\n\nVous êtes invité(e) à rejoindre l’équipe SAV « ${sv.name} ».\nCréez votre accès ici (lien valable 7 jours). Si vous avez déjà un compte sur la plateforme, saisissez simplement votre mot de passe habituel :\n${l}\n`);
     mailed=true;
    }catch(e){console.error(e)}
    return res.json({ok:true,mailed,link:mailed?undefined:l});
   }
 
   if(post&&a==='accept'){
-   if(!okPw(b.password))return bad(res,400,'Mot de passe trop court (10 caractères minimum).');
    const i=(await q('select * from invites where token_hash=$1 and expires_at>now()',[sha(b.token||'')])).rows[0];
    if(!i)return bad(res,400,'Invitation invalide ou expirée.');
+   const cred=await credentials(i.email,b.password);if(cred.error)return bad(res,400,cred.error);
    let u;
    try{
     u=(await q("insert into users(service_id,email,name,role,pass_hash,verified) values($1,$2,$3,'agent',$4,true) returning *",
-     [i.service_id,i.email,i.name||i.email.split('@')[0],await bcrypt.hash(b.password,12)])).rows[0];
+     [i.service_id,i.email,i.name||i.email.split('@')[0],cred.hash])).rows[0];
    }catch(e){
-    if(e.code==='23505')return bad(res,409,'Cet e-mail a déjà un compte.');
+    if(e.code==='23505')return bad(res,409,'Vous êtes déjà membre de cet espace.');
     throw e;
    }
    await q('delete from invites where token_hash=$1',[i.token_hash]);
@@ -179,27 +230,28 @@ export default async function h(req,res){
    return res.json({ok:true});
   }
 
-  // Profil : nom, prénom, photo (image en data URL, 300 Ko maximum).
+  // Profil : nom, prénom, photo (image en data URL, 300 Ko maximum). Appliqué à tous les espaces de l’adresse.
   if(post&&a==='profile'){
    const me=await activeUser(req,res);if(!me)return;
    const name=clip(b.name,80),surname=clip(b.surname,80);
    if(!name)return bad(res,400,'Le nom est obligatoire.');
    const hasPhoto=typeof b.photo==='string'&&b.photo.length<=300000;
-   if(hasPhoto)await q('update users set name=$2,surname=$3,photo=$4 where id=$1',[me.id,name,surname,b.photo]);
-   else await q('update users set name=$2,surname=$3 where id=$1',[me.id,name,surname]);
+   if(hasPhoto)await q('update users set name=$2,surname=$3,photo=$4 where email=$1',[me.email,name,surname,b.photo]);
+   else await q('update users set name=$2,surname=$3 where email=$1',[me.email,name,surname]);
    return res.json({ok:true});
   }
 
+  // Mot de passe commun à tous les espaces de l’adresse.
   if(post&&a==='password'){
    const me=await activeUser(req,res);if(!me)return;
    if(!(await bcrypt.compare(String(b.current||''),me.pass_hash)))return bad(res,400,'Le mot de passe actuel est incorrect.');
    if(!okPw(b.password))return bad(res,400,'Le nouveau mot de passe doit comporter au moins 10 caractères.');
    if(b.password!==b.confirm)return bad(res,400,'Les confirmations ne correspondent pas au nouveau mot de passe.');
-   await q('update users set pass_hash=$2 where id=$1',[me.id,await bcrypt.hash(b.password,12)]);
+   await q('update users set pass_hash=$2 where email=$1',[me.email,await bcrypt.hash(String(b.password),12)]);
    return res.json({ok:true});
   }
 
-  // Suppression du compte, différée de 15 jours. Le mot de passe est exigé (le code recopié ne protège que d’un clic accidentel).
+  // Suppression différée de 15 jours, portée sur l’espace en cours. Le mot de passe est exigé.
   // Le dernier propriétaire doit transférer son rôle, ou confirmer la dissolution de l’équipe (dissolve: true).
   if(post&&a==='delete-account'){
    const me=await activeUser(req,res);if(!me)return;
