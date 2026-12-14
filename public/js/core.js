@@ -47,14 +47,31 @@ function idCard(){
  </div>`;
 }
 
+// Cadre de l’application : menu fixe sur ordinateur, tiroir sur tablette et téléphone.
 function shell(body){
  const adm=isOwner();
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
- return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div>${idCard()}<button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="logout">Se déconnecter</button></aside>
-<div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
-<div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div></div></div>`;
+ return `<div class="app">
+ <aside id="side" aria-label="Menu">
+  <div class="brand">SAV · Votre espace</div>
+  ${idCard()}
+  <nav class="nav">${nav}</nav>
+  <div class="grow"></div>
+  <p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p>
+  <button class="g" data-a="logout">Se déconnecter</button>
+ </aside>
+ <div class="scrim" data-a="menuClose"></div>
+ <div class="main">
+  <header class="mobbar">
+   <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu">☰</button>
+   <span class="brand">SAV · Votre espace</span>
+  </header>
+  <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
+  <div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div>
+ </div>
+</div>`;
 }
 
 export function go(v,o={}){
@@ -112,9 +129,13 @@ setInterval(()=>{
 // Quitter la page pendant un envoi en attente demande une confirmation : l’envoi serait sinon annulé.
 window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.returnValue=''}});
 
+// Tiroir du menu (tablette et téléphone) : ouverture, fermeture.
+const setMenu=open=>document.querySelector('.app')?.classList.toggle('menu-open',open);
+
 reg.act.go=el=>go(el.dataset.v);
 reg.act.back=()=>back();
-reg.act.menu=()=>$('#side').classList.toggle('open');
+reg.act.menu=()=>{const app=document.querySelector('.app');if(app)app.classList.toggle('menu-open')};
+reg.act.menuClose=()=>setMenu(false);
 reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
@@ -154,5 +175,6 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Enter'&&$('#dr')){e.preventDefault();reg.act.send({});return}
  if(e.key==='Enter'&&e.target?.id==='lp'){reg.act.login({});return}
+ if(e.key==='Escape'&&document.querySelector('.app.menu-open')){setMenu(false);return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const g=$('#gs');if(g){e.preventDefault();g.focus()}}
 });
