@@ -3,11 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#E8702A">
 <title>SAV · Votre espace</title>
+<meta name="description" content="Plateforme de service après-vente multi-équipes : recevez, classez et répondez aux messages de vos clients depuis une seule adresse.">
+
+<link rel="icon" type="image/png" sizes="64x64" href="/img/favicon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+
+<!-- Partage sur les réseaux : remplacer VOTRE-DOMAINE par le domaine réel -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="GESTION SAV · Votre espace">
+<meta property="og:description" content="Une plateforme unifiée. Toutes vos conversations.">
+<meta property="og:image" content="https://VOTRE-DOMAINE/img/og-image.png">
+
 <link rel="stylesheet" href="/css/app.css">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('sav-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 </head>
 <body>
+<noscript><p style="text-align:center;padding:40px;font-family:system-ui">Cette application nécessite JavaScript pour fonctionner.</p></noscript>
 <div id="app"></div>
 <div id="modal"></div>
 <script type="module">
