@@ -69,14 +69,22 @@ async function demandes(sv,me){
   created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
 }
 
+// Statistiques : tickets reçus sur les 7 derniers jours (UTC). Les jours sont calculés dans le code,
+// la base ne fait qu’un comptage simple par jour, sans série de dates.
 async function stats(sv){
- const days=await q(`select d::date day,count(t.id)::int n
-  from generate_series((current_date-6)::timestamp,current_date::timestamp,interval '1 day') d
-  left join tickets t on t.service_id=$1 and t.created_at::date=d::date
-  group by d order by d`,[sv.id]);
- const motifs=await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id]);
+ const since=new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+ const rows=(await q(
+  `select to_char(created_at at time zone 'UTC','YYYY-MM-DD') day,count(*)::int n
+   from tickets where service_id=$1 and created_at>=$2::date group by 1`,[sv.id,since])).rows;
+ const byDay=new Map(rows.map(r=>[r.day,r.n]));
+ const days=[];
+ for(let i=6;i>=0;i--){
+  const day=new Date(Date.now()-i*864e5).toISOString().slice(0,10);
+  days.push({day,n:byDay.get(day)||0});
+ }
+ const motifs=(await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id])).rows;
  // Les réponses à l’enquête ne sont pas encore collectées : la moyenne reste vide.
- return {days:days.rows,motifs:motifs.rows,csat:{enabled:sv.csat_enabled,average:null,responses:0}};
+ return {days,motifs,csat:{enabled:!!sv.csat_enabled,average:null,responses:0}};
 }
 
 async function journal(sv,res,csv){
@@ -192,5 +200,5 @@ export default async function h(req,res){
   }
   if(act==='purge')return purge(sv,me,b,res);
   return fail(res,400,'Action inconnue.');
- }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
+ }catch(e){console.error('admin',req.query.view||req.query.action,e);res.status(500).json({error:'Erreur serveur'})}
 }
