@@ -44,12 +44,15 @@ const dayLabel=iso=>{
 
 reg.views.stats=async()=>{
  const d=await api('admin?view=stats');
- const total=d.days.reduce((n,x)=>n+x.n,0);
- const max=Math.max(1,...d.days.map(x=>x.n));
- const bars=d.days.map(x=>`<div class="barrow"><span>${dayLabel(x.day)}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n/max*100)}%"></i></div>`).join('');
- const motifs=d.motifs.map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
+ const days=Array.isArray(d.days)?d.days:[];
+ const total=days.reduce((n,x)=>n+(x.n||0),0);
+ const max=Math.max(1,...days.map(x=>x.n||0));
+ const warn=d.warning?`<div class="notice ko">${esc(d.warning)}</div>`:'';
+ const bars=days.map(x=>`<div class="barrow"><span>${dayLabel(x.day)}</span><b>${x.n||0}</b></div><div class="bar"><i style="width:${Math.round((x.n||0)/max*100)}%"></i></div>`).join('');
+ const motifs=(d.motifs||[]).map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
  // L’enquête de satisfaction n’est pas encore branchée (ni envoi, ni collecte) : le réglage est désactivé pour ne pas tromper.
  return `<h1>Statistiques</h1>
+ ${warn}
  <div class="card"><p class="sec">Tickets reçus sur 7 jours · ${total} au total</p>${bars}</div>
  <div class="card"><p class="sec">Motifs fréquents</p>${motifs}<p class="m">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div>
  <div class="card"><p class="sec">Satisfaction client</p><p class="m">Pas encore de réponses à l’enquête.</p>
