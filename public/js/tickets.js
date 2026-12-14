@@ -1,4 +1,4 @@
-// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi différé, macros, relances, transfert.
+// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi différé, macros, raccourcis, relances, transfert.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT,SEND_DELAY,LB_LINK} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
@@ -41,6 +41,20 @@ const boxed=(id,inner,len)=>{
  return `<div class="clip${open?' open':''}">${inner}</div><button class="g more" data-a="more" data-id="${id}">${open?'Réduire':'Voir la suite'}</button>`;
 };
 
+// Échéance de réponse : « Répondre avant HH:MM », puis « Délai dépassé ».
+const dueTag=iso=>{
+ if(!iso)return '';
+ const d=new Date(iso);
+ return d<Date.now()
+  ?'<span class="tag late">Délai dépassé</span>'
+  :`<span class="tag due">Répondre avant ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span>`;
+};
+
+// Raccourcis et bibliothèque, chargés avec la fiche : mêmes règles que le serveur.
+let LIB=new Map(),SHORT=new Map();
+const nrm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const fillClient=(body,who)=>String(body).split('{p}').join(who).replace(/\[([^\]]+)\]/g,(m0,k)=>LIB.has(nrm(k))?LIB.get(nrm(k)):m0);
+
 // Volet de l’historique du client : ouvert au clic, fermé par Fermer, un clic à côté ou Échap.
 let HIST_OPEN=false,LAST_TID=null;
 
@@ -69,6 +83,24 @@ document.addEventListener('paste',e=>{
  const t=(e.clipboardData||window.clipboardData).getData('text/plain');
  document.execCommand('insertText',false,t);
 });
+// Raccourci de réponse : « /remb » suivi d’espace ou d’Entrée insère la macro correspondante.
+document.addEventListener('keydown',e=>{
+ if(!inEd(e.target)||(e.key!==' '&&e.key!=='Enter'))return;
+ const sel=getSelection();if(!sel||!sel.rangeCount)return;
+ const r=sel.getRangeAt(0),n=r.startContainer;
+ if(!r.collapsed||n.nodeType!==3)return;
+ const m=n.textContent.slice(0,r.startOffset).match(/(^|\s)\/([a-z0-9-]{2,20})$/i);
+ if(!m)return;
+ const body=SHORT.get(m[2].toLowerCase());
+ if(body==null)return;
+ e.preventDefault();
+ const rr=document.createRange();
+ rr.setStart(n,r.startOffset-(m[2].length+1));rr.setEnd(n,r.startOffset);
+ sel.removeAllRanges();sel.addRange(rr);
+ const tk=S.ticket||{};
+ ex('insertHTML',toHtml(fillClient(body,tk.greeting||tk.customer_name||'')));
+ touched();
+});
 // Mémorise les tickets d’historique dépliés pour qu’ils le restent après un rechargement de la fiche.
 document.addEventListener('toggle',e=>{
  const d=e.target;
@@ -80,7 +112,7 @@ document.addEventListener('keydown',e=>{
 });
 
 // ---------- Liste et archives ----------
-const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.late?'<span class="tag late">En retard</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
+const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}${dueTag(x.due_at)}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
 
 reg.views.tickets=async()=>{
  const p=new URLSearchParams();
@@ -94,7 +126,7 @@ reg.views.tickets=async()=>{
   t.members.filter(m=>m.id!==S.me.id).map(m=>`<option value="${m.id}" ${S.owner===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
  const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
  const rows=l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket pour ces critères.</p>';
- return `<h1>Tickets</h1><div class="tabs">${tabs}</div>
+ return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
  <div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
  <p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
  <div class="card">${rows}</div>`;
@@ -104,12 +136,12 @@ reg.views.archives=async()=>{
  if(!S.archive){
   const d=await api('tickets?months=1');
   const rows=d.months.map(m=>`<button class="row" data-a="arcMonth" data-m="${esc(m.ym)}"><span>${esc(ymLabel(m.ym))}</span><span class="tag">${m.n} ticket(s)</span></button>`).join('');
-  return `<h1>Archives</h1><div class="card"><p class="m">Les tickets résolus sont classés ici par mois de résolution. Si le client écrit de nouveau, le ticket sort des archives et revient dans Tickets.</p></div>
+  return `<h1>Archives</h1><div class="card"><p class="m">Les tickets résolus sont classés ici par mois de résolution. Si le client écrit de nouveau, le ticket sort des archives et revient dans Tickets.</p>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=archives">Exporter toutes les archives (CSV)</a></p>':''}</div>
   <div class="card">${rows||'<p class="m">Aucun ticket archivé pour le moment.</p>'}</div>`;
  }
  const l=await api('tickets?archive='+encodeURIComponent(S.archive));
  return `<h1>Archives · ${esc(ymLabel(S.archive))}</h1>
- <div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button></div>
+ <div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button>${isOwner()?`<a class="btn g" href="/api/admin?view=csv&scope=archives&month=${esc(S.archive)}">Exporter ce mois (CSV)</a>`:''}</div>
  <div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>`;
 };
 reg.act.arcMonth=el=>{S.archive=el.dataset.m;return load()};
@@ -129,6 +161,8 @@ reg.views.ticket=async()=>{
  ]);
  const tk=d.ticket,mine=tk.owner_id===me.id,closed=tk.closed,adm=isOwner();
  S.ticket=tk;
+ LIB=new Map((mac.library||[]).map(i=>[i.key,i.value]));
+ SHORT=new Map(mac.macros.filter(m=>m.active&&m.shortcut).map(m=>[m.shortcut,m.body]));
  const macroOpts='<option value="">Aucune</option>'+mac.macros.filter(m=>m.active||m.id===tk.macro_id)
   .map(m=>`<option value="${m.id}" ${m.id===tk.macro_id?'selected':''}>${esc(m.name)}${m.active?'':' (désactivée)'}</option>`).join('');
  const canTake=!tk.owner_id&&!closed;
@@ -229,7 +263,7 @@ reg.views.ticket=async()=>{
   <div><span>Pris en charge par</span>${tk.owner_id?`<b>${esc(tk.owner)}</b>`:'Non assigné'}</div>
   <div><span>Macro source</span><select data-c="macro" ${closed?'disabled':''}>${macroOpts}</select></div>
  </div>
- <div class="acts"><span class="tag">${esc(tk.status)}</span>${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
+ <div class="acts"><span class="tag">${esc(tk.status)}</span>${closed?'':dueTag(tk.due_at)}${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
  <div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
  <div class="card"><p class="sec">Vérifications avant envoi</p>${checks||'<p class="m">Aucune vérification pour ce ticket.</p>'}</div>
  ${acts}
