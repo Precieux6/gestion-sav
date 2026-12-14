@@ -1,10 +1,13 @@
 import {q,tx} from '../lib/db.js';
 import {notify} from '../lib/notify.js';
+import {sendSystem} from '../lib/mail.js';
 import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
 
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
 const dropKeys=keys=>Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
+// Fuseau du rapport hebdomadaire (réglable par REPORT_TZ). Le rapport part le lundi à partir de 8 h.
+const REPORT_TZ=()=>process.env.REPORT_TZ||'Africa/Porto-Novo';
 
 // Ticket en retard : dernier message client plus ancien que le délai. Une seule alerte par message client.
 async function lateAlerts(sv){
@@ -58,6 +61,41 @@ async function absentAlerts(sv){
   await q('update users set absent_alerted=true where id=$1',[a.id]);
  }
  return rows.length;
+}
+
+// Rapport hebdomadaire au propriétaire : le lundi, une fois par semaine et par espace. Aucun contenu de message.
+function reportDue(){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:REPORT_TZ(),weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date());
+ const wd=parts.find(p=>p.type==='weekday')?.value;
+ const hr=Number(parts.find(p=>p.type==='hour')?.value);
+ return wd==='Mon'&&hr>=8;
+}
+async function weeklyReport(sv){
+ if(!reportDue())return 0;
+ const sent=(await q("select 1 from events where service_id=$1 and label=$2 and created_at>now()-interval '6 days' limit 1",[sv.id,'Rapport hebdomadaire envoyé'])).rowCount;
+ if(sent)return 0;
+ const [recv,done,open,delay,cats]=await Promise.all([
+  q("select count(*)::int n from tickets where service_id=$1 and created_at>now()-interval '7 days'",[sv.id]),
+  q("select count(*)::int n from tickets where service_id=$1 and status='Résolu' and resolved_at>now()-interval '7 days'",[sv.id]),
+  q("select count(*)::int n from tickets where service_id=$1 and status in ('Nouveau','Brouillon prêt','Transmis à l’administrateur')",[sv.id]),
+  q("select round(avg(extract(epoch from (first_reply_at-created_at))/3600)::numeric,1) h from tickets where service_id=$1 and first_reply_at>now()-interval '7 days'",[sv.id]),
+  q("select category,count(*)::int n from tickets where service_id=$1 and created_at>now()-interval '7 days' group by category order by n desc limit 3",[sv.id])
+ ]);
+ const lines=[
+  `Tickets reçus cette semaine : ${recv.rows[0].n}.`,
+  `Tickets résolus cette semaine : ${done.rows[0].n}.`,
+  `Tickets en attente de traitement : ${open.rows[0].n}.`,
+  `Délai moyen de première réponse : ${delay.rows[0].h==null?'–':delay.rows[0].h+' h'}.`,
+  cats.rows.length?`Motifs les plus fréquents : ${cats.rows.map(c=>`${c.category} (${c.n})`).join(', ')}.`:'Aucun motif particulier cette semaine.',
+  'Le détail est disponible dans le tableau de bord. Le contenu des messages n’est pas inclus dans ce courriel.'
+ ];
+ const owners=(await q("select email,name from users where service_id=$1 and role='owner' and verified=true and removed_at is null",[sv.id])).rows;
+ for(const o of owners){
+  try{await sendSystem(o.email,`[${sv.name}] Rapport hebdomadaire`,`Bonjour ${o.name},\n\n${lines.join('\n')}\n\n— ${sv.name}\nMessage automatique.`)}
+  catch(e){console.error('rapport',e.message)}
+ }
+ await q("insert into events(service_id,ticket_id,actor,label) values($1,null,'Système',$2)",[sv.id,'Rapport hebdomadaire envoyé']);
+ return owners.length;
 }
 
 // Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie, à partir de leur date de résolution.
@@ -125,7 +163,7 @@ async function housekeeping(){
 export default async function h(req,res){
  const secret=process.env.CRON_SECRET;
  if(!secret||req.headers.authorization!==`Bearer ${secret}`)return res.status(401).end();
- const report={late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0};
+ const report={late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0};
  try{
   const services=(await q("select * from services where status='active'")).rows;
   for(const sv of services){
@@ -133,6 +171,7 @@ export default async function h(req,res){
    report.reassigned+=await reassignAbsent(sv);
    report.absent_alerts+=await absentAlerts(sv);
    report.purged+=await purgeClosed(sv);
+   report.weekly_reports+=await weeklyReport(sv);
   }
   report.migrated=await migrateAttachments();
   report.accounts_deleted=await housekeeping();
