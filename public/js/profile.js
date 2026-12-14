@@ -1,29 +1,35 @@
-// Profil : nom, prénom, photo, mot de passe, suppression du compte (mot de passe exigé).
+// Profil : nom, prénom, photo, mot de passe, sortie de l’espace ou suppression du compte (mot de passe exigé).
 import {$,esc,fmtDate,S,api,reg,say,load,refreshMe,openModal,closeModal,isOwner} from './core.js';
 
 // La date de suppression vient de S.me, renseignée par auth?action=me : elle survit au rechargement.
 function profileHtml(){
  if(!S.delCode)S.delCode=Math.random().toString(36).slice(2,8).toUpperCase();
  const delAt=S.me.delete_at;
+ // Avec plusieurs espaces, la suppression ne concerne que l’espace en cours.
+ const multi=(S.ws?.items?.length||0)>1;
  return `<div class="mbox"><div class="mbody">
   <p class="sec">Informations</p>
   <input id="pn" value="${esc(S.me.name)}" placeholder="Nom">
   <input id="pp" value="${esc(S.me.surname||'')}" placeholder="Prénom">
   <input id="pf" type="file" accept="image/*" data-c="photo">
   <div class="acts"><button data-a="saveProfile">Enregistrer le profil</button></div>
+  <p class="hint">Nom, prénom et photo sont communs à tous vos espaces.</p>
   <p class="sec">Changer le mot de passe</p>
-  <input id="pc" type="password" placeholder="Mot de passe actuel">
-  <input id="pw" type="password" placeholder="Nouveau mot de passe (10 caractères min.)">
-  <input id="pw2" type="password" placeholder="Confirmer le nouveau mot de passe">
+  <input id="pc" type="password" placeholder="Mot de passe actuel" autocomplete="current-password">
+  <input id="pw" type="password" placeholder="Nouveau mot de passe (10 caractères min.)" autocomplete="new-password">
+  <input id="pw2" type="password" placeholder="Confirmer le nouveau mot de passe" autocomplete="new-password">
   <div class="acts"><button data-a="savePw">Changer le mot de passe</button></div>
-  <p class="sec">Supprimer le compte</p>
+  <p class="hint">Le mot de passe est commun à tous vos espaces.</p>
+  <p class="sec">${multi?'Quitter cet espace':'Supprimer le compte'}</p>
   ${delAt
     ?`<p class="m">Suppression programmée le ${fmtDate(delAt)}.</p><button class="g" data-a="cancelDel">Annuler la suppression</button>`
-    :`<p class="m">Le compte est supprimé au bout de 15 jours. Pour confirmer, recopiez le code, saisissez votre mot de passe actuel.</p>
+    :`<p class="m">${multi
+        ?'Vous quittez cet espace seulement : votre accès aux autres espaces reste actif. La suppression intervient au bout de 15 jours.'
+        :'Le compte est supprimé au bout de 15 jours.'} Pour confirmer, recopiez le code, saisissez votre mot de passe actuel.</p>
       <div class="acts"><span class="tag">${S.delCode}</span><input id="dc" placeholder="Recopiez le code"></div>
-      <input id="dpw" type="password" placeholder="Votre mot de passe actuel">
+      <input id="dpw" type="password" placeholder="Votre mot de passe actuel" autocomplete="current-password">
       ${isOwner()?'<label class="chk"><input type="checkbox" id="dis"> Si je suis le seul propriétaire, je confirme la dissolution de l’équipe.</label><p class="hint">Sans dissolution, transférez d’abord votre rôle depuis Équipe.</p>':''}
-      <button class="danger" data-a="deleteAcc">Supprimer mon compte</button>`}
+      <button class="danger" data-a="deleteAcc">${multi?'Quitter cet espace':'Supprimer mon compte'}</button>`}
  </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
@@ -55,7 +61,7 @@ reg.act.deleteAcc=async()=>{
    dissolve:!!$('#dis')?.checked
   }});
   S.me.delete_at=r.delete_at;
-  closeModal();say('Compte programmé pour suppression le '+fmtDate(r.delete_at)+'.');
+  closeModal();say('Suppression programmée le '+fmtDate(r.delete_at)+'.');
  }catch(e){say(e.message,false)}
  return load();
 };
