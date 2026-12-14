@@ -1,3 +1,7 @@
 import fs from 'node:fs';import pg from 'pg';
+// Exécute le schéma de base, puis les migrations versionnées (dans l’ordre des noms). Tout est relançable.
+const FILES=['../db/schema.sql','../db/migrations/0.8.0-memberships.sql'];
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
-await c.connect();await c.query(fs.readFileSync(new URL('../db/schema.sql',import.meta.url),'utf8'));await c.end();console.log('Base prête.');
+await c.connect();
+for(const f of FILES)await c.query(fs.readFileSync(new URL(f,import.meta.url),'utf8'));
+await c.end();console.log('Base prête.');
