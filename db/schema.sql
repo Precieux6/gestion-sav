@@ -9,7 +9,7 @@ create table if not exists services(
  status text not null default 'pending' check (status in ('pending','active','suspended')),
  smtp_enc text,
  first_inbound_at timestamptz,
- daily_limit int not null default 40,
+ daily_limit int not null default 80,
  created_at timestamptz default now());
 
 create table if not exists users(
@@ -179,6 +179,15 @@ create table if not exists attachments(
  filename text not null,
  mime text not null default 'application/octet-stream',
  size int not null,
- data bytea not null,
+ data bytea,
+ stored_in text not null default 'db',
+ storage_key text,
  created_at timestamptz default now());
 create index if not exists attachments_ticket on attachments(ticket_id);
+
+-- v0.7.1 : limite d’envoi à 80 par 24 h ; pièces jointes stockables sur R2 (data devient facultatif).
+-- Pour une base déjà créée avant cette version, ces lignes ajustent la table existante.
+alter table services alter column daily_limit set default 80;
+alter table attachments add column if not exists stored_in text not null default 'db';
+alter table attachments add column if not exists storage_key text;
+alter table attachments alter column data drop not null;
