@@ -36,14 +36,21 @@ reg.views.perf=async()=>{
  ${d.agents.map(a=>`<div class="kv"><span>${esc(a.name)}</span><span>${a.handled} ticket(s) traités · délai ${a.delay_h??'–'} h · sans modification ${a.unchanged_pct??'–'} %</span></div>`).join('')||'<p class="m">Aucun agent dans l’équipe.</p>'}</div>`;
 };
 
+// Libellé de jour à partir de la date ISO (AAAA-MM-JJ), sans décalage de fuseau.
+const dayLabel=iso=>{
+ const [y,m,dd]=String(iso).split('-').map(Number);
+ return new Date(Date.UTC(y,m-1,dd)).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',timeZone:'UTC'});
+};
+
 reg.views.stats=async()=>{
  const d=await api('admin?view=stats');
+ const total=d.days.reduce((n,x)=>n+x.n,0);
  const max=Math.max(1,...d.days.map(x=>x.n));
- const bars=d.days.map(x=>`<div class="barrow"><span>${new Date(x.day).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit'})}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n/max*100)}%"></i></div>`).join('');
+ const bars=d.days.map(x=>`<div class="barrow"><span>${dayLabel(x.day)}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n/max*100)}%"></i></div>`).join('');
  const motifs=d.motifs.map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
  // L’enquête de satisfaction n’est pas encore branchée (ni envoi, ni collecte) : le réglage est désactivé pour ne pas tromper.
  return `<h1>Statistiques</h1>
- <div class="card"><p class="sec">Tickets reçus sur 7 jours</p>${bars}</div>
+ <div class="card"><p class="sec">Tickets reçus sur 7 jours · ${total} au total</p>${bars}</div>
  <div class="card"><p class="sec">Motifs fréquents</p>${motifs}<p class="m">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div>
  <div class="card"><p class="sec">Satisfaction client</p><p class="m">Pas encore de réponses à l’enquête.</p>
  <label class="chk"><input type="checkbox" disabled> Envoyer une enquête à la clôture de chaque ticket</label>
