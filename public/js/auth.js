@@ -1,14 +1,19 @@
 // Connexion, inscription, confirmation, mot de passe oublié, invitation, déconnexion.
-import {$,esc,S,api,reg,say,draw,resetHistory} from './core.js';
-import {load} from './core.js';
+import {$,esc,S,api,reg,say,draw,resetHistory,load} from './core.js';
 
-const authCard=inner=>`<div class="auth"><div class="card"><div class="brand c">SAV · Votre espace</div>${S.msg?`<div class="notice ${S.ok?'':'ko'}">${esc(S.msg)}</div>`:''}${inner}</div><p class="fine" style="display:block;text-align:center">${esc(S.cfg.platform||'')}</p></div>`;
+// Carte d’accueil : logo, nom de la plateforme et liens légaux. Les messages passent par les notifications.
+const authCard=inner=>`<div class="auth">
+ <div class="auth-brand"><img src="/img/logo.svg" alt="" width="56" height="56">
+  <h1>${esc(S.cfg.platform||'Espace SAV')}</h1><p>Votre service client, en un seul endroit</p></div>
+ <div class="card auth-card">${inner}</div>
+ <p class="auth-foot"><a href="/politique-confidentialite.html">Confidentialité</a> · <a href="/cgu.html">CGU</a></p>
+</div>`;
 
-const loginHtml=()=>authCard(`<input id="le" type="email" placeholder="Adresse e-mail"><input id="lp" type="password" placeholder="Mot de passe"><button data-a="login">Se connecter</button><button class="g" data-a="authTo" data-v="signup">Créer l’espace de mon équipe</button><button class="g" data-a="authTo" data-v="forgot">Mot de passe oublié</button>`);
-const signupHtml=()=>authCard(`<h3>Créer l’espace de mon équipe</h3>${S.cfg.open?'':'<input id="co" placeholder="Code d’accès (donné par l’éditeur)">'}<input id="tn" placeholder="Nom de l’équipe (ex. Voyage en Soi)"><input id="sl" placeholder="Nom court pour votre adresse (ex. voyageensoi)"><p class="hint">Votre adresse de réception : <b id="pv">votre-nom@${esc(S.cfg.domain||'')}</b> · <span id="sc"></span></p><input id="n" placeholder="Votre nom"><input id="sn2" placeholder="Votre prénom (facultatif)"><input id="e2" type="email" placeholder="Votre e-mail"><input id="se" type="email" placeholder="Adresse de support actuelle de l’équipe (facultatif)"><input id="p2" type="password" placeholder="Mot de passe (10 caractères min.)"><button data-a="register">Créer mon espace</button><button class="g" data-a="authTo" data-v="login">Retour</button>`);
-const forgotHtml=()=>authCard(`<h3>Mot de passe oublié</h3><input id="fe" type="email" placeholder="Votre e-mail"><button data-a="forgotSend">Envoyer le lien</button><button class="g" data-a="authTo" data-v="login">Retour</button>`);
-const resetHtml=t=>authCard(`<h3>Nouveau mot de passe</h3><input id="rp" type="password" placeholder="10 caractères minimum"><button data-a="resetGo" data-t="${esc(t)}">Valider</button>`);
-const inviteHtml=t=>authCard(`<h3>Rejoindre l’équipe</h3><input id="ip" type="password" placeholder="Choisissez un mot de passe (10 caractères min.)"><button data-a="acceptGo" data-t="${esc(t)}">Valider</button>`);
+const loginHtml=()=>authCard(`<input id="le" type="email" placeholder="Adresse e-mail" autocomplete="username"><input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password"><button data-a="login">Se connecter</button><button class="g" data-a="authTo" data-v="signup">Créer l’espace de mon équipe</button><button class="g" data-a="authTo" data-v="forgot">Mot de passe oublié</button>`);
+const signupHtml=()=>authCard(`<h3>Créer l’espace de mon équipe</h3>${S.cfg.open?'':'<input id="co" placeholder="Code d’accès (donné par l’éditeur)">'}<input id="tn" placeholder="Nom de l’équipe (ex. Voyage en Soi)"><input id="sl" placeholder="Nom court pour votre adresse (ex. voyageensoi)"><p class="hint">Votre adresse de réception : <b id="pv">votre-nom@${esc(S.cfg.domain||'')}</b> · <span id="sc"></span></p><input id="n" placeholder="Votre nom"><input id="sn2" placeholder="Votre prénom (facultatif)"><input id="e2" type="email" placeholder="Votre e-mail" autocomplete="email"><input id="se" type="email" placeholder="Adresse de support actuelle de l’équipe (facultatif)"><input id="p2" type="password" placeholder="Mot de passe (10 caractères min.)" autocomplete="new-password"><button data-a="register">Créer mon espace</button><button class="g" data-a="authTo" data-v="login">Retour</button>`);
+const forgotHtml=()=>authCard(`<h3>Mot de passe oublié</h3><input id="fe" type="email" placeholder="Votre e-mail" autocomplete="username"><button data-a="forgotSend">Envoyer le lien</button><button class="g" data-a="authTo" data-v="login">Retour</button>`);
+const resetHtml=t=>authCard(`<h3>Nouveau mot de passe</h3><input id="rp" type="password" placeholder="10 caractères minimum" autocomplete="new-password"><button data-a="resetGo" data-t="${esc(t)}">Valider</button>`);
+const inviteHtml=t=>authCard(`<h3>Rejoindre l’équipe</h3><input id="ip" type="password" placeholder="Choisissez un mot de passe (10 caractères min.)" autocomplete="new-password"><button data-a="acceptGo" data-t="${esc(t)}">Valider</button>`);
 const VIEWS={login:loginHtml,signup:signupHtml,forgot:forgotHtml};
 
 export function toLogin(){S.me=null;draw(loginHtml())}
