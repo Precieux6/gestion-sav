@@ -34,12 +34,11 @@ export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 function shell(body){
  const adm=isOwner();
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
- const note=S.msg?`<div class="notice ${S.ok?'':'ko'}">${esc(S.msg)}</div>`:'';
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div><button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="profile">${esc(S.me.name)} ${esc(S.me.surname||'')}</button><button class="g" data-a="logout">Se déconnecter</button><p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p></aside>
 <div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
-<div class="wrap${S.view==='ticket'?' wide':''}">${note}${undo}${body}</div></div></div>`;
+<div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div></div></div>`;
 }
 
 export function go(v,o={}){
@@ -77,6 +76,16 @@ export function download(name,text,type='application/json'){
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
 }
 
+// Notification éphémère : confirme une action réussie ou signale une erreur.
+export function toast(text,ok=true){
+ let w=document.getElementById('toasts');
+ if(!w){w=document.createElement('div');w.id='toasts';w.className='toast-wrap';document.body.appendChild(w)}
+ const t=document.createElement('div');
+ t.className='toast'+(ok?'':' ko');t.setAttribute('role','status');t.textContent=text;
+ w.appendChild(t);
+ setTimeout(()=>t.remove(),ok?3500:6000);
+}
+
 // Compte à rebours de l’envoi différé : seul le chiffre est mis à jour, le texte saisi reste intact.
 setInterval(()=>{
  const el=$('#undo-s');
@@ -91,18 +100,25 @@ reg.act.menu=()=>$('#side').classList.toggle('open');
 reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
+// Chaque clic sur une action donne un retour immédiat : le bouton est occupé pendant la requête,
+// puis une notification confirme le résultat ou signale l’erreur.
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a]');
- if(!el||el.disabled)return;
+ if(!el||el.disabled||el.dataset.busy)return;
  const f=reg.act[el.dataset.a];
  if(!f)return;
  e.preventDefault();
- Promise.resolve().then(()=>f(el)).catch(err=>{say(err.message,false);S.me?load():reg.toLogin()});
+ el.dataset.busy='1';el.disabled=true;el.classList.add('is-busy');
+ Promise.resolve().then(()=>f(el))
+  .then(()=>{if(S.msg)toast(S.msg,S.ok);S.msg=''})
+  .catch(err=>{toast(err.message,false);S.msg='';S.me?load():reg.toLogin()})
+  .finally(()=>{delete el.dataset.busy;el.disabled=false;el.classList.remove('is-busy')});
 });
 document.addEventListener('change',e=>{
  const el=e.target,name=el.dataset?.c,f=name&&reg.chg[name];
  if(!f)return;
- Promise.resolve().then(()=>f(el)).catch(err=>{say(err.message,false);if(S.me)load()});
+ Promise.resolve().then(()=>f(el)).catch(err=>{say(err.message,false);if(S.me)load()})
+  .then(()=>{if(S.msg)toast(S.msg,S.ok);S.msg=''});
 });
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Enter'&&$('#dr')){e.preventDefault();reg.act.send({});return}
