@@ -1,8 +1,8 @@
 /* ============================================================
    Feuille de style unique de l’espace SAV.
    Couleurs : variables du thème, clair et sombre.
-   Ordinateur (1100 px et plus) : menu fixe à gauche.
-   Tablette et téléphone (moins de 1100 px) : menu en tiroir, ouvert par ☰.
+   Ordinateur (1100 px et plus) : menu fixe à gauche, contenu à droite.
+   Tablette et téléphone (moins de 1100 px) : menu en tiroir, ouvert par ☰, contenu pleine largeur.
    ============================================================ */
 
 :root{
@@ -33,15 +33,16 @@ p{margin:6px 0;overflow-wrap:anywhere}
 b.ok,b.ko{font-weight:600}
 
 /* ---------- Cadre : menu, barre, contenu ---------- */
-.app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
-aside#side{background:var(--card2);padding:18px 14px;display:flex;flex-direction:column;gap:10px;border-right:.5px solid var(--line);min-width:0;position:sticky;top:0;height:100vh;overflow-y:auto}
+/* Chaque zone a une colonne et une ligne explicites : rien ne peut glisser sous le menu. */
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);grid-template-rows:auto;align-items:start;min-height:100vh}
+aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;display:flex;flex-direction:column;gap:10px;border-right:.5px solid var(--line);min-width:0;position:sticky;top:0;height:100vh;overflow-y:auto}
+.main{grid-column:2;grid-row:1;min-width:0;width:100%}
 .brand{font-weight:500;color:var(--br);padding:0 8px 6px;font-size:15px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav button{text-align:left;background:none;color:var(--tx);border:0;padding:9px 12px;border-radius:10px;font:inherit;cursor:pointer;white-space:normal}
 .nav button:hover:not(:disabled){background:var(--card);transform:none;filter:none}
 .nav button.on{background:var(--or);color:#fff}
 .grow{flex:1}
-.main{min-width:0}
 .mobbar{display:none}
 .scrim{display:none}
 .top{display:flex;gap:8px;align-items:center;padding:12px 22px;border-bottom:.5px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:4;flex-wrap:wrap}
@@ -101,7 +102,7 @@ aside#side{background:var(--card2);padding:18px 14px;display:flex;flex-direction
 .col{min-width:0}
 
 /* ---------- Boutons et champs ---------- */
-button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap;max-width:100%;transition:transform .12s,filter .12s,opacity .12s}
+button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:normal;text-align:center;line-height:1.3;max-width:100%;transition:transform .12s,filter .12s,opacity .12s}
 button.g,.btn.g{background:transparent;color:var(--br);border:.5px solid var(--br)}
 button.btn-ok{background:var(--ok);color:#fff}
 button.danger{background:var(--ko)}
@@ -275,19 +276,18 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
    Adaptation aux écrans
    ============================================================ */
 
-/* Tablette et petit ordinateur : menu en tiroir, barre en haut */
+/* Tablette et petit ordinateur : menu en tiroir, barre en haut, contenu pleine largeur */
 @media (max-width:1099px){
  .app{grid-template-columns:minmax(0,1fr)}
- .mobbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:12;padding:10px 18px;background:var(--card2);border-bottom:.5px solid var(--line)}
- .mobbar .brand{padding:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .menu-btn{height:38px;min-width:42px;padding:0 12px;font-size:18px;display:inline-flex;align-items:center;justify-content:center}
  aside#side{position:fixed;top:0;left:0;bottom:0;width:min(308px,86vw);height:100vh;height:100dvh;z-index:30;transform:translateX(-104%);visibility:hidden;transition:transform .26s ease,visibility .26s;box-shadow:18px 0 40px -18px rgba(59,42,32,.45);border-right:0}
  .app.menu-open aside#side{transform:none;visibility:visible}
  .app.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(59,42,32,.35);z-index:25;animation:fade .2s ease both}
- .brand-desk{display:none}
+ .main{grid-column:1;grid-row:1}
+ .mobbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:12;padding:10px 18px;background:var(--card2);border-bottom:.5px solid var(--line)}
+ .mobbar .brand{padding:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .menu-btn{height:38px;min-width:42px;padding:0 12px;font-size:18px;display:inline-flex;align-items:center;justify-content:center}
  .top{position:static;padding:12px 18px}
  .wrap{padding:20px 18px}
- .brand{display:block}
  .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
  .mac-layout{grid-template-columns:1fr}
  .mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
@@ -310,7 +310,7 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
  .bub{max-width:94%}
  .acts{gap:8px}
  .acts input,.acts select{flex:1 1 100%;min-width:0}
- .acts button,.acts .btn{flex:1 1 auto}
+ .acts button,.acts .btn{flex:1 1 auto;height:auto;min-height:38px;padding:8px 12px}
  .bar2{flex-direction:column;align-items:stretch}
  .bar2 input,.bar2 select{width:100%;flex:none}
  .row{align-items:flex-start}
