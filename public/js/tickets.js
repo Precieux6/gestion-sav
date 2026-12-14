@@ -1,5 +1,5 @@
 // Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi différé, macros, relances, transfert.
-import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT,SEND_DELAY} from './core.js';
+import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT,SEND_DELAY,LB_LINK} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -20,6 +20,26 @@ const monthName=d=>new Date(d).toLocaleDateString('fr-FR',{month:'long',year:'nu
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const ymLabel=ym=>{const [y,m]=ym.split('-');return cap(monthName(Date.UTC(+y,+m-1,1)))};
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture du fichier impossible.'));r.readAsDataURL(f)});
+
+// Liens cliquables : les adresses et les liens au format [texte](adresse) deviennent des ancres.
+// Le texte est échappé avant transformation, et seuls http et https sont acceptés.
+const TRAIL=/[.,;:!?)\]]+$/;
+const anchor=(u,label)=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+export const linkify=text=>esc(text)
+ .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(_,l,u)=>anchor(u,l))
+ .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g,(_,pre,u)=>{
+  const t=u.match(TRAIL),core=t?u.slice(0,-t[0].length):u;
+  return pre+anchor(core,core)+(t?t[0]:'');
+ });
+
+// Messages longs : repliés au-delà de LONG caractères, avec un bouton pour les dérouler.
+const LONG=600;
+const OPEN=new Set();
+const boxed=(id,inner,len)=>{
+ if(len<=LONG)return inner;
+ const open=OPEN.has(String(id));
+ return `<div class="clip${open?' open':''}">${inner}</div><button class="g more" data-a="more" data-id="${id}">${open?'Réduire':'Voir la suite'}</button>`;
+};
 
 // ---------- Brouillon : enregistrement automatique de l’éditeur ----------
 let dirty=false,timer=null,pending=Promise.resolve();
@@ -118,9 +138,10 @@ reg.views.ticket=async()=>{
   return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
  };
  const thread=d.messages.map(m=>{
-  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${m.html||esc(m.text||'')}${files(m)}</div>`;
-  if(m.direction==='in')return `<div class="rw r"><div class="bub bc"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${m.text==null?'Message masqué dans cette vue.':esc(m.text)}${files(m)}</div></div>`;
-  return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${m.html||esc(m.text||'')}${files(m)}</div></div>`;
+  const len=(m.text||'').length;
+  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div>`;
+  if(m.direction==='in')return `<div class="rw r"><div class="bub bc"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${m.text==null?'Message masqué dans cette vue.':boxed(m.id,linkify(m.text),len)}${files(m)}</div></div>`;
+  return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div></div>`;
  }).join('');
  const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
 
@@ -133,9 +154,17 @@ reg.views.ticket=async()=>{
  const askForm=!adm&&!closed?`<label class="fld">Situation et décision demandée<textarea id="sit">Situation : ${esc(tk.category)} (#${tk.number}).\nDécision demandée : </textarea></label><div class="acts"><button class="g" data-a="adReq">Transmettre à l’administrateur</button></div>`:'';
  const reqCard=(reqs||askForm)?`<div class="card"><p class="sec">Demandes à l’administrateur</p>${reqs}${askForm}</div>`:'';
  const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
+ // Actions de fin de traitement : toutes à la même hauteur. « Marquer résolu » clôt le ticket après la réponse.
  const acts=closed
   ?'<div class="acts"><button class="g" data-a="reopen">Rouvrir le ticket</button></div>'
-  :`<div class="acts"><button class="g" data-a="relance">Relancer</button><button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button><a class="btn g" href="https://formation-elearning.learnybox.com/app/crm/" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}<button class="ok" data-a="resolve">Marquer résolu et archiver</button></div>`;
+  :`<div class="acts">
+     <button class="g" data-a="relance">Relancer</button>
+     <button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button>
+     <a class="btn g" href="${LB_LINK}" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>
+     ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}
+     <button class="btn-ok" data-a="resolve">Marquer résolu et archiver</button>
+    </div>
+    <p class="hint">Une fois la réponse envoyée, « Marquer résolu et archiver » clôt le ticket et le range dans les archives du mois. Si le client écrit de nouveau, le ticket revient automatiquement dans Tickets.</p>`;
 
  // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro / de l’IA converti en HTML.
  const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
@@ -164,12 +193,12 @@ reg.views.ticket=async()=>{
  <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
  <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
- // Historique du client : ses échanges passés, à droite de la saisie.
+ // Historique du client : ses échanges passés, dans le panneau de droite de la fiche.
  const hist=d.history.map((x,i)=>{
   const open=(S.hopen&&S.hopen[x.id]!==undefined)?S.hopen[x.id]:i===0;
   const body=x.sensitive
    ?'<p class="m">Ticket sensible : contenu masqué ici. Ouvrez-le pour le consulter.</p>'
-   :(x.messages||[]).map(m=>`<div class="hmsg ${m.direction==='in'?'cl':'sp'}"><small>${m.direction==='in'?'Client':'Support'} · ${fmtDate(m.at)}</small>${esc(m.text||'')}</div>`).join('')||'<p class="m">Aucun message.</p>';
+   :(x.messages||[]).map(m=>`<div class="hmsg ${m.direction==='in'?'cl':'sp'}"><small>${m.direction==='in'?'Client':'Support'} · ${fmtDate(m.at)}</small>${linkify(m.text||'')}</div>`).join('')||'<p class="m">Aucun message.</p>';
   return `<details class="hx" data-hid="${x.id}" ${open?'open':''}><summary><b>#${x.number}</b> · ${esc(x.category)} <span class="tag">${esc(x.status)}</span> <span class="sz">${fmtDate(x.created_at)}</span></summary>${body}<div class="acts"><button class="g" data-a="open" data-id="${x.id}">Ouvrir ce ticket</button></div></details>`;
  }).join('');
  const histCard=`<p class="sec">Historique du client</p><p class="m">${esc(tk.customer_email)} · ${d.history.length?d.history.length+' échange(s) précédent(s)':'Premier échange avec ce client.'}</p>${hist}`;
@@ -231,6 +260,15 @@ async function draftAct(name,body,ok){
 
 reg.act.open=el=>go('ticket',{tid:+el.dataset.id});
 reg.act.tab=el=>{S.tab=el.dataset.k;S.view='tickets';S.tid=null;return load()};
+
+// Message long : déplie ou replie le texte sans recharger la fiche.
+reg.act.more=el=>{
+ const id=el.dataset.id,box=el.previousElementSibling;
+ const open=!OPEN.has(id);
+ open?OPEN.add(id):OPEN.delete(id);
+ box?.classList.toggle('open',open);
+ el.textContent=open?'Réduire':'Voir la suite';
+};
 
 // ---------- Éditeur : mise en forme, emojis, pièces jointes ----------
 const ex=(c,v=null)=>document.execCommand(c,false,v);
