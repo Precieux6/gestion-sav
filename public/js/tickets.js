@@ -41,6 +41,9 @@ const boxed=(id,inner,len)=>{
  return `<div class="clip${open?' open':''}">${inner}</div><button class="g more" data-a="more" data-id="${id}">${open?'Réduire':'Voir la suite'}</button>`;
 };
 
+// Volet de l’historique du client : ouvert au clic, fermé par Fermer, un clic à côté ou Échap.
+let HIST_OPEN=false,LAST_TID=null;
+
 // ---------- Brouillon : enregistrement automatique de l’éditeur ----------
 let dirty=false,timer=null,pending=Promise.resolve();
 const stamp=()=>{const s=$('#saved');if(s)s.textContent='Brouillon enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+' · visible par vous seul'};
@@ -71,6 +74,10 @@ document.addEventListener('toggle',e=>{
  const d=e.target;
  if(d&&d.classList&&d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
 },true);
+// Échap ferme le volet de l’historique.
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&HIST_OPEN){HIST_OPEN=false;load()}
+});
 
 // ---------- Liste et archives ----------
 const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.late?'<span class="tag late">En retard</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
@@ -111,6 +118,8 @@ reg.act.arcBack=()=>{S.archive='';return load()};
 // ---------- Fiche ticket ----------
 reg.views.ticket=async()=>{
  await flush(); // enregistre le brouillon en cours avant tout rechargement de la fiche
+ // Changer de ticket referme le volet de l’historique.
+ if(LAST_TID!==S.tid){HIST_OPEN=false;LAST_TID=S.tid}
  const me=S.me;
  const [d,mac,t,lab]=await Promise.all([
   api(`tickets?id=${S.tid}${S.reveal?'&reveal=1':''}`),
@@ -193,7 +202,7 @@ reg.views.ticket=async()=>{
  <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
  <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
- // Historique du client : ses échanges passés, dans le panneau de droite de la fiche.
+ // Historique du client : contenu du volet, affiché seulement quand il est ouvert.
  const hist=d.history.map((x,i)=>{
   const open=(S.hopen&&S.hopen[x.id]!==undefined)?S.hopen[x.id]:i===0;
   const body=x.sensitive
@@ -201,12 +210,18 @@ reg.views.ticket=async()=>{
    :(x.messages||[]).map(m=>`<div class="hmsg ${m.direction==='in'?'cl':'sp'}"><small>${m.direction==='in'?'Client':'Support'} · ${fmtDate(m.at)}</small>${linkify(m.text||'')}</div>`).join('')||'<p class="m">Aucun message.</p>';
   return `<details class="hx" data-hid="${x.id}" ${open?'open':''}><summary><b>#${x.number}</b> · ${esc(x.category)} <span class="tag">${esc(x.status)}</span> <span class="sz">${fmtDate(x.created_at)}</span></summary>${body}<div class="acts"><button class="g" data-a="open" data-id="${x.id}">Ouvrir ce ticket</button></div></details>`;
  }).join('');
- const histCard=`<p class="sec">Historique du client</p><p class="m">${esc(tk.customer_email)} · ${d.history.length?d.history.length+' échange(s) précédent(s)':'Premier échange avec ce client.'}</p>${hist}`;
+ const drawer=HIST_OPEN
+  ?`<div class="hist-back" data-a="histClose"></div>
+   <aside class="hist-drawer" role="dialog" aria-label="Historique du client">
+    <div class="hist-head"><b>Historique du client</b><button class="g" data-a="histClose">Fermer</button></div>
+    <div class="hist-body"><p class="m">${esc(tk.customer_email)} · ${d.history.length?d.history.length+' échange(s) précédent(s)':'Premier échange avec ce client.'}</p>${hist}</div>
+   </aside>`
+  :'';
 
  const events=d.events.map(e=>`<div class="kv"><span>${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')||'<p class="m">Aucun événement.</p>';
  return `<h1>${esc(tk.customer_name||'Client')} · #${tk.number}</h1>
  <p class="m">${esc(tk.subject)} · ${esc(tk.customer_email)}</p>
- <div class="split"><div class="col">
+ <div class="col">
  <div class="card"><div class="facts">
   <div><span>Catégorie</span>${esc(tk.category)}</div>
   <div><span>Procédure du livret</span>${esc(tk.procedure)}</div>
@@ -215,14 +230,14 @@ reg.views.ticket=async()=>{
   <div><span>Macro source</span><select data-c="macro" ${closed?'disabled':''}>${macroOpts}</select></div>
  </div>
  <div class="acts"><span class="tag">${esc(tk.status)}</span>${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
- <div class="acts">${ownerBtns}</div></div>
+ <div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
  <div class="card"><p class="sec">Vérifications avant envoi</p>${checks||'<p class="m">Aucune vérification pour ce ticket.</p>'}</div>
  ${acts}
  ${dups?`<div class="card"><p class="sec">Doublons possibles</p>${dups}</div>`:''}
  ${reqCard}
  <div class="card"><p class="sec">Conversation</p>${thread}${reveal}<div class="sep"></div>${composer}</div>
  <div class="card"><p class="sec">Journal du ticket</p>${events}</div>
- </div><aside class="card hside">${histCard}</aside></div>`;
+ </div>${drawer}`;
 };
 
 async function tact(name,body,ok,id=S.tid){
@@ -260,6 +275,10 @@ async function draftAct(name,body,ok){
 
 reg.act.open=el=>go('ticket',{tid:+el.dataset.id});
 reg.act.tab=el=>{S.tab=el.dataset.k;S.view='tickets';S.tid=null;return load()};
+
+// Volet de l’historique : ouverture et fermeture.
+reg.act.histOpen=()=>{HIST_OPEN=true;return load()};
+reg.act.histClose=()=>{HIST_OPEN=false;return load()};
 
 // Message long : déplie ou replie le texte sans recharger la fiche.
 reg.act.more=el=>{
