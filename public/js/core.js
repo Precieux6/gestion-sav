@@ -31,7 +31,7 @@ export const kc=(a,attrs,label,v)=>`<button class="kc" data-a="${a}" ${attrs}><s
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
-// Carte d’identité du menu : nom, rôle, espace actif, propriétaire, et sélecteur des espaces de travail.
+// Carte d’identité : nom, rôle, espace actif, propriétaire, et sélecteur des espaces de travail.
 function idCard(){
  const ws=S.ws||{current:S.me.sid,items:[]};
  const cur=ws.items.find(i=>i.sid===ws.current)||{name:S.sv?.name||'',owner:''};
@@ -52,7 +52,7 @@ function shell(body){
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
- return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div><button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div>${idCard()}<button class="g" data-a="logout">Se déconnecter</button></aside>
+ return `<div class="app"><aside id="side"><div class="brand">SAV · Votre espace</div>${idCard()}<button class="g mob" data-a="menu">☰ Menu</button><nav>${nav}</nav><div class="grow"></div><button class="g" data-a="logout">Se déconnecter</button></aside>
 <div class="main"><div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
 <div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div></div></div>`;
 }
