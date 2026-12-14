@@ -1,4 +1,4 @@
-/* Espace de travail : largeur du menu latéral, carte d’identité, sélecteur d’espace, échéances.
+/* Espace de travail : menu latéral, carte d’identité, sélecteur d’espace, échéances, formulaires de macros.
    Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css). */
 
 /* Menu latéral élargi pour que la carte et le sélecteur tiennent sans être coupés */
@@ -22,8 +22,22 @@ aside{padding:18px 14px}
 /* Échéance de réponse : tag discret en orange, le retard reste en rouge (classe late de app.css) */
 .tag.due{background:var(--card2);color:var(--or);border:.5px solid var(--or)}
 
+/* Formulaires de macros : chaque champ a son libellé et son aide, espacés et alignés */
+.form-stack{display:flex;flex-direction:column;gap:16px;margin-top:6px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field-label{font-size:13px;font-weight:500;color:var(--br)}
+.field-help{margin:0;font-size:12px;color:var(--m);overflow-wrap:anywhere}
+.field textarea{min-height:170px}
+.macro-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
+.sc-input{background:var(--card2);color:var(--or);font-weight:600;cursor:default}
+.doc-title{margin-top:20px}
+.doc-up{align-items:center}
+
 /* Sur tablette et téléphone, le menu redevient une barre pleine largeur */
 @media (max-width:900px){
  .app{grid-template-columns:1fr}
  .idcard{width:100%}
+}
+@media (max-width:640px){
+ .macro-row{grid-template-columns:1fr}
 }
