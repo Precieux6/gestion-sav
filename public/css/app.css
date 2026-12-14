@@ -80,7 +80,7 @@ aside nav button.on{background:var(--or);color:#fff}
 /* Boutons et champs */
 button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap;max-width:100%}
 button.g,.btn.g{background:transparent;color:var(--br);border:.5px solid var(--br)}
-button.ok{background:var(--ok)}
+button.btn-ok{background:var(--ok);color:#fff}
 button.danger{background:var(--ko)}
 button:disabled{opacity:.4;cursor:not-allowed}
 button.rnd{width:40px;height:40px;border-radius:50%;padding:0;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
@@ -90,6 +90,8 @@ input[type=checkbox]{padding:0;width:auto}
 textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:block}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
 .acts input,.acts select{flex:1;min-width:160px;width:auto}
+/* Boutons d’une même rangée : même hauteur, même alignement, qu’il s’agisse d’un bouton ou d’un lien. */
+.acts button,.acts .btn{height:38px;display:inline-flex;align-items:center;justify-content:center;margin:0}
 .fld{display:block;margin:8px 0;color:var(--m);font-size:13px}
 .fld textarea,.fld input{margin-top:4px}
 .facts select{width:100%;margin-top:4px}
@@ -106,8 +108,8 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .notice{background:var(--br);color:var(--cr);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;overflow-wrap:anywhere}
 .notice.ko{background:var(--ko);color:#fff}
 
-/* Faits du ticket */
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+/* Faits du ticket : cinq cartes sur une seule ligne sur grand écran */
+.facts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .facts>div{background:var(--card2);border-radius:8px;padding:9px 11px;min-width:0;overflow-wrap:anywhere}
 .facts span{display:block;font-size:12px;color:var(--m)}
 
@@ -123,10 +125,19 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .note small{display:block;font-size:11px;color:var(--br);margin-bottom:3px}
 .note.hi{background:var(--note)}
 
-/* Fiche ticket : conversation à gauche, historique à droite */
-.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
-.col{min-width:0}
-.hside{position:sticky;top:72px;max-height:calc(100vh - 92px);overflow:auto}
+/* Liens cliquables dans les messages, l’historique et les notes */
+.bub a,.hmsg a,.note a{color:inherit;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;word-break:break-word}
+.bub a:hover,.hmsg a:hover,.note a:hover{opacity:.8}
+
+/* Messages longs : repliés avec un fondu, puis dépliés au clic */
+.clip:not(.open){max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.more{margin-top:4px;font-size:12px;padding:4px 10px;height:auto}
+
+/* Volet de l’historique du client : glisse depuis la droite, au-dessus du contenu */
+.hist-back{position:fixed;inset:0;background:rgba(59,42,32,.35);z-index:19;animation:fade .2s ease both}
+.hist-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--card);border-left:.5px solid var(--line);z-index:20;display:flex;flex-direction:column;box-shadow:-18px 0 40px -24px rgba(59,42,32,.5);animation:slide .25s ease both}
+.hist-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:.5px solid var(--line)}
+.hist-body{overflow:auto;padding:14px 18px;flex:1;min-height:0}
 .hx summary{display:flex;flex-wrap:wrap;gap:6px;align-items:center;overflow-wrap:anywhere}
 .hmsg{border-radius:10px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .hmsg small{display:block;font-size:11px;color:var(--m);margin-bottom:2px}
@@ -174,8 +185,7 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 
 /* Adaptation aux écrans */
 @media (max-width:1100px){
- .split{grid-template-columns:1fr}
- .hside{position:static;max-height:none}
+ .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:900px){
  .app{grid-template-columns:1fr}
@@ -184,6 +194,7 @@ summary{cursor:pointer;overflow-wrap:anywhere}
  aside nav{display:none;width:100%}
  aside.open nav{display:flex}
  .grow,.fine{display:none}
+ .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:640px){
  .wrap{padding:16px 14px}
@@ -192,9 +203,11 @@ summary{cursor:pointer;overflow-wrap:anywhere}
  .row{align-items:flex-start}
  .row>.tags{justify-content:flex-start}
  .tags{justify-content:flex-start}
+ .facts{grid-template-columns:1fr}
+ .hist-drawer{width:100%}
 }
 
-/* ---------- Page de connexion et retour sur les actions (v0.7.1) ---------- */
+/* ---------- Page de connexion et retour sur les actions ---------- */
 body{background:radial-gradient(1100px 560px at 8% -12%,#FBE3C8 0,transparent 60%),radial-gradient(900px 520px at 108% 108%,#E9D9C0 0,transparent 60%),var(--bg)}
 .auth{animation:rise .45s ease both}
 .auth-brand{text-align:center;margin-bottom:18px}
@@ -217,4 +230,6 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
 .toast.ko{background:var(--ko);color:#fff}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
