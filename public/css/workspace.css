@@ -1,16 +1,26 @@
-/* Carte d’identité et sélecteur d’espace de travail, dans le menu latéral. */
-.idcard{background:#1E1915;color:#F3E7CF;border-radius:16px;padding:14px 14px 12px;box-shadow:0 14px 30px -18px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+/* Espace de travail : largeur du menu latéral, carte d’identité et sélecteur d’espace.
+   Chargé après app.css, il ajuste la colonne du menu sans toucher au reste de la feuille. */
+
+/* Menu latéral élargi pour que la carte et le sélecteur tiennent sans être coupés */
+.app{grid-template-columns:272px minmax(0,1fr)}
+aside{padding:18px 14px}
+
+/* Carte d’identité, en tête du menu */
+.idcard{background:#1E1915;color:#F3E7CF;border-radius:16px;padding:14px 14px 12px;box-shadow:0 14px 30px -18px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
 .id-head{display:flex;align-items:center;gap:12px;background:none;color:inherit;border:0;padding:0;text-align:left;width:100%;white-space:normal;cursor:pointer}
 .idcard button:hover:not(:disabled){transform:none;filter:none}
 .id-av{width:52px;height:52px;border-radius:12px;object-fit:cover;border:2px solid #D9B26F;flex:0 0 auto}
 .id-ini{display:inline-flex;align-items:center;justify-content:center;background:#2A231E;color:#D9B26F;font-weight:600;font-size:16px}
 .id-txt{display:flex;flex-direction:column;min-width:0}
-.id-name{display:block;font-family:Georgia,"Times New Roman",serif;font-size:15px;color:#E8C27A;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
-.id-role{display:block;font-size:13px;color:#D9B26F;text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+.id-name{display:block;font-family:Georgia,"Times New Roman",serif;font-size:15px;line-height:1.25;color:#E8C27A;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
+.id-role{display:block;font-size:12px;color:#D9B26F;text-transform:uppercase;letter-spacing:.06em;margin-top:3px}
 .id-meta{margin:0;font-size:13px;color:#CDBBA0;overflow-wrap:anywhere}
 .id-meta b{color:#F3E7CF;font-weight:500}
 .ws-lab{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#CDBBA0;margin-top:6px}
 .ws-sel{width:100%;background:#2A231E;color:#F3E7CF;border:1px solid #D9B26F;border-radius:10px;padding:8px 10px;font-weight:600}
+
+/* Sur tablette et téléphone, le menu redevient une barre pleine largeur */
 @media (max-width:900px){
+ .app{grid-template-columns:1fr}
  .idcard{width:100%}
 }
