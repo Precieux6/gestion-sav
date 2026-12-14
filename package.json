@@ -1,6 +1,6 @@
 {
   "name": "sav-platform",
-  "version": "0.7.1",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,7 +15,10 @@
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.0",
     "mailparser": "^3.6.0",
+    "mammoth": "^1.8.0",
     "nodemailer": "^6.9.0",
-    "pg": "^8.11.0"
+    "pdf-parse": "^1.1.1",
+    "pg": "^8.11.0",
+    "read-excel-file": "^5.8.0"
   }
 }
