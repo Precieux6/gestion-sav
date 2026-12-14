@@ -5,6 +5,7 @@ import {deleteBytes} from '../lib/storage.js';
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
 const RETENTION=[6,12,24];
+const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 const mins=ts=>ts?Math.round((Date.now()-new Date(ts).getTime())/60000):0;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
@@ -89,6 +90,44 @@ async function journal(sv,res,csv){
  return res.send('\uFEFF'+lines.join('\n'));
 }
 
+// Export CSV des tickets ouverts ou des archives (tout, ou un mois). Un ticket sensible n’exporte ni nom, ni adresse, ni objet.
+async function csvExport(sv,me,qs,res){
+ const scope=qs.scope==='archives'?'archives':'open';
+ const month=YM.test(qs.month||'')?qs.month:null;
+ const p=[sv.id],w=['t.service_id=$1'];
+ if(scope==='archives'){
+  w.push("t.status='Résolu'");
+  if(month){p.push(month);w.push(`to_char(t.resolved_at at time zone 'UTC','YYYY-MM')=$${p.length}`)}
+ }else w.push("t.status<>'Résolu'");
+ const rows=(await q(`select t.number,t.created_at,t.resolved_at,t.status,t.category,t.sensitive,t.customer_email,t.customer_name,t.subject,
+   t.first_reply_at,o.name oname,o.surname osurname
+  from tickets t left join users o on o.id=t.owner_id where ${w.join(' and ')} order by t.number`,p)).rows;
+ const cell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+ const head=['Numéro','Reçu le','Résolu le','Statut','Catégorie','Client','Adresse','Objet','Première réponse (h)','Propriétaire'];
+ const lines=[head.map(cell).join(';')];
+ for(const r of rows){
+  const hide=r.sensitive;
+  const delay=r.first_reply_at?((new Date(r.first_reply_at)-new Date(r.created_at))/3600e3).toFixed(1):'';
+  lines.push([
+   r.number,
+   r.created_at?new Date(r.created_at).toISOString():'',
+   r.resolved_at?new Date(r.resolved_at).toISOString():'',
+   r.status,r.category,
+   hide?'Ticket sensible':(r.customer_name||''),
+   hide?'masqué':r.customer_email,
+   hide?'masqué':r.subject,
+   delay,
+   fullName({name:r.oname,surname:r.osurname})
+  ].map(cell).join(';'));
+ }
+ const label=scope==='archives'?'archives'+(month?' '+month:''):'tickets ouverts';
+ await q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),`Export CSV (${label})`]);
+ const name=`export-${scope}${month?'-'+month:''}.csv`;
+ res.setHeader('Content-Type','text/csv; charset=utf-8');
+ res.setHeader('Content-Disposition',`attachment; filename="${name}"`);
+ return res.send('\uFEFF'+lines.join('\r\n'));
+}
+
 async function exportClient(sv,me,email,res){
  const tickets=(await q('select * from tickets where service_id=$1 and lower(customer_email)=$2 order by created_at',[sv.id,email])).rows;
  if(!tickets.length)return fail(res,404,'Aucun ticket pour cette adresse.');
@@ -133,6 +172,7 @@ export default async function h(req,res){
    if(view==='dash')return res.json(await dashboard(sv,me));
    if(view==='journal')return journal(sv,res,req.query.format==='csv');
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
+   if(view==='csv')return csvExport(sv,me,req.query,res);
    if(view==='stats')return res.json(await stats(sv));
    if(view==='retention')return res.json({months:sv.retention_months,options:RETENTION});
    if(view==='export')return exportClient(sv,me,clip(req.query.email,200).toLowerCase(),res);
