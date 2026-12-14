@@ -1,4 +1,4 @@
-/* Espace de travail : menu latéral, carte d’identité, sélecteur d’espace, échéances, formulaires de macros.
+/* Espace de travail : menu latéral, carte d’identité, sélecteur d’espace, échéances, page Macros.
    Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css). */
 
 /* Menu latéral élargi pour que la carte et le sélecteur tiennent sans être coupés */
@@ -22,16 +22,65 @@ aside{padding:18px 14px}
 /* Échéance de réponse : tag discret en orange, le retard reste en rouge (classe late de app.css) */
 .tag.due{background:var(--card2);color:var(--or);border:.5px solid var(--or)}
 
-/* Formulaires de macros : chaque champ a son libellé et son aide, espacés et alignés */
-.form-stack{display:flex;flex-direction:column;gap:16px;margin-top:6px}
+/* Petite pastille de raccourci */
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--card2);color:var(--or);font-weight:600;white-space:nowrap}
+
+/* Page Macros : liste à gauche, éditeur à droite */
+.intro{margin:0 0 14px}
+.mac-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:14px;align-items:start}
+.mac-list{display:flex;flex-direction:column;gap:6px;padding:12px;position:sticky;top:72px;max-height:calc(100vh - 110px);overflow:auto}
+.mac-new{width:100%;margin-bottom:6px;height:38px}
+.mac-new.on{background:var(--or);color:#fff;border-color:var(--or)}
+.mac-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;text-align:left;background:transparent;color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:10px 12px;white-space:normal}
+.mac-item:hover:not(:disabled){background:var(--card2);transform:none;filter:none}
+.mac-item.on{background:var(--card2);border-color:var(--or)}
+.mac-item.off .mac-name{color:var(--m)}
+.mac-name{font-weight:500;overflow-wrap:anywhere}
+.mac-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--m)}
+.mac-editor{min-width:0}
+.mac-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.mac-head h3{margin:0;font-size:17px}
+.mac-state{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--ok);color:#fff}
+.mac-state.off{background:var(--card2);color:var(--m)}
+.mac-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.mac-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+.mac-section{margin-top:22px;padding-top:16px;border-top:.5px solid var(--line)}
+
+/* Champs de formulaire : libellé, aide, saisie */
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field-label{font-size:13px;font-weight:500;color:var(--br)}
 .field-help{margin:0;font-size:12px;color:var(--m);overflow-wrap:anywhere}
-.field textarea{min-height:170px}
-.macro-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
-.sc-input{background:var(--card2);color:var(--or);font-weight:600;cursor:default}
-.doc-title{margin-top:20px}
-.doc-up{align-items:center}
+.field textarea{min-height:180px}
+
+/* Raccourci : case en lecture seule, avec la barre oblique */
+.sc-box{display:flex;align-items:center;gap:4px;background:var(--card2);border:.5px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px}
+.sc-slash{color:var(--or);font-weight:700}
+.sc-val{color:var(--or);font-weight:600;overflow-wrap:anywhere}
+.sc-val:empty::before{content:'à partir du nom';color:var(--m);font-weight:400}
+
+/* Documents de référence */
+.doc-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:.5px solid var(--line)}
+.doc-ico{font-size:11px;font-weight:700;letter-spacing:.04em;background:var(--card2);color:var(--br);border-radius:6px;padding:4px 7px;flex:0 0 auto}
+.doc-up{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.doc-up input{flex:1;min-width:200px;width:auto}
+
+/* Bibliothèque : étapes et tableau */
+.how{margin:8px 0 10px;padding-left:20px;color:var(--m);font-size:13px}
+.how li{margin:4px 0}
+.lib-head,.lib-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:12px;align-items:center}
+.lib-head{font-size:12px;color:var(--m);text-transform:uppercase;letter-spacing:.06em;padding:6px 0}
+.lib-row{padding:10px 0;border-top:.5px solid var(--line)}
+.lib-key{font-weight:500;overflow-wrap:anywhere}
+.lib-val{overflow-wrap:anywhere;color:var(--m)}
+.lib-val a{color:var(--or)}
+
+/* Sur tablette : la liste passe au-dessus de l’éditeur, en lignes */
+@media (max-width:1000px){
+ .mac-layout{grid-template-columns:1fr}
+ .mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
+ .mac-new{flex:1 0 100%}
+ .mac-item{width:auto;flex:1 1 200px}
+}
 
 /* Sur tablette et téléphone, le menu redevient une barre pleine largeur */
 @media (max-width:900px){
@@ -39,5 +88,7 @@ aside{padding:18px 14px}
  .idcard{width:100%}
 }
 @media (max-width:640px){
- .macro-row{grid-template-columns:1fr}
+ .mac-fields{grid-template-columns:1fr}
+ .lib-head{display:none}
+ .lib-row{grid-template-columns:1fr}
 }
