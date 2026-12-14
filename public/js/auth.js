@@ -3,7 +3,7 @@ import {$,esc,S,api,reg,say,draw,resetHistory,load} from './core.js';
 
 // Carte d’accueil : logo, nom de la plateforme et liens légaux. Les messages passent par les notifications.
 const authCard=inner=>`<div class="auth">
- <div class="auth-brand"><img src="/img/logo.svg" alt="" width="56" height="56">
+ <div class="auth-brand"><img src="/img/logo.png" alt="" width="56" height="56">
   <h1>${esc(S.cfg.platform||'Espace SAV')}</h1><p>Votre service client, en un seul endroit</p></div>
  <div class="card auth-card">${inner}</div>
  <p class="auth-foot"><a href="/politique-confidentialite.html">Confidentialité</a> · <a href="/cgu.html">CGU</a></p>
