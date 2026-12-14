@@ -4,6 +4,7 @@ import {sendReply} from '../lib/mail.js';
 import {notify} from '../lib/notify.js';
 import {cleanHtml,htmlToText,textToHtml,emailHtml,norm} from '../lib/rich.js';
 import {storageEnabled,newKey,putBytes,getBytes,deleteBytes} from '../lib/storage.js';
+import {fillMarkers} from '../lib/library.js';
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
@@ -24,6 +25,9 @@ const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
 const fill=(body,who)=>String(body).split('{p}').join(who);
 const ev=(sid,tid,actor,text,run=q)=>run('insert into events(service_id,ticket_id,actor,label) values($1,$2,$3,$4)',[sid,tid,actor,text]);
+// Échéance de réponse : délai d’alerte de l’équipe après le dernier message client, tant que le ticket attend une réponse.
+const dueOf=(lastIn,status,sv)=>(lastIn&&![SENT,DONE].includes(status))
+ ?new Date(new Date(lastIn).getTime()+sv.alert_hours*3600e3).toISOString():null;
 async function getTicket(sid,id){return (await q('select * from tickets where id=$1 and service_id=$2',[id,sid])).rows[0]}
 async function ownerName(uid){
  const r=(await q('select name,surname from users where id=$1',[uid])).rows[0];
@@ -71,9 +75,10 @@ async function pendingAtts(tid){
   [tid,MAX_PENDING])).rows;
 }
 
+// Application d’une macro : {p} remplacé par le nom, puis les marqueurs [nom] par la bibliothèque.
 async function applyMacro(sv,t,m,force,who,text){
  if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
- const d=fill(m.body,greet(t));
+ const d=await fillMarkers(sv.id,fill(m.body,greet(t)));
  await q('update tickets set macro_id=$2,draft=$3,draft_base=$3,draft_html=null,status=case when status=$4 then $5 else status end where id=$1',[t.id,m.id,d,NEW,DRAFT]);
  await ev(sv.id,t.id,who,text||`Macro changée : ${m.name}`);
  return 'ok';
@@ -168,6 +173,7 @@ async function listTickets(sv,actor,qs){
   // Aperçu court : le client ne voit pas son propre texte complet dans la liste.
   preview:r.sensitive?null:(r.last_text||'').replace(/\s+/g,' ').slice(0,140),
   late:[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
+  due_at:dueOf(r.last_in,r.status,sv),
   updated_at:r.updated_at,resolved_at:r.resolved_at
  }));
  const cr=(await q("select x tab,count(*)::int n from tickets t, unnest(t.tabs) x where t.service_id=$1 and t.status<>'Résolu' group by x",[sv.id])).rows;
@@ -203,13 +209,17 @@ async function detail(sv,t,reveal,who){
   messages:h.sensitive?null:hm.filter(m=>String(m.ticket_id)===String(h.id)).map(m=>({direction:m.direction,author:m.author_name,at:m.created_at,text:m.txt}))}));
 
  const duplicates=t.status===DONE?[]:(await q('select id,number,category from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4',[sv.id,t.customer_email,t.id,DONE])).rows;
+
+ // Marqueurs [nom] du brouillon remplacés à l’affichage, pour que l’agent voie et envoie le texte complet.
+ const lastIn=messages.filter(m=>m.direction==='in').pop();
  return {
   ticket:{id:t.id,number:t.number,subject:t.subject,customer_name:t.customer_name,customer_email:t.customer_email,
    greeting:t.greeting,category:t.category,procedure:t.procedure,confidence:t.confidence,status:t.status,
    sensitive:t.sensitive,urgent:t.urgent,spam:t.spam,lang:t.lang,tabs:t.tabs,labels:t.labels,checks:t.checks,
    owner_id:t.owner_id,owner:t.owner_id?await ownerName(t.owner_id):null,macro_id:t.macro_id,
-   draft:t.draft,draft_html:t.draft_html,draft_base:t.draft_base,lb:t.lb,created_at:t.created_at,
-   resolved_at:t.resolved_at,closed:t.status===DONE},
+   draft:await fillMarkers(sv.id,t.draft),draft_html:await fillMarkers(sv.id,t.draft_html),draft_base:await fillMarkers(sv.id,t.draft_base),
+   lb:t.lb,created_at:t.created_at,resolved_at:t.resolved_at,closed:t.status===DONE,
+   due_at:dueOf(lastIn?lastIn.at:null,t.status,sv)},
   masked,messages,pending,events,requests,history,duplicates
  };
 }
@@ -278,9 +288,11 @@ async function action(act,req,res,sv,actor,who,t,b){
   const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",
    [t.id,r.messageId,text,clean,who])).rows[0];
   if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[m.id,atts.map(a=>a.id)]);
-  const unchanged=t.draft_base!=null&&norm(text)===norm(t.draft_base);
-  if(t.draft_base!=null&&!unchanged)
-   await q('insert into corrections(service_id,ticket_id,macro_id,draft_original,final_text,sensitive) values($1,$2,$3,$4,$5,$6)',[sid,t.id,t.macro_id,t.draft_base,text,t.sensitive]);
+  // Le brouillon de base est comparé marqueurs remplacés : une réponse envoyée telle quelle n’est pas une correction.
+  const baseFilled=t.draft_base!=null?await fillMarkers(sid,t.draft_base):null;
+  const unchanged=baseFilled!=null&&norm(text)===norm(baseFilled);
+  if(baseFilled!=null&&!unchanged)
+   await q('insert into corrections(service_id,ticket_id,macro_id,draft_original,final_text,sensitive) values($1,$2,$3,$4,$5,$6)',[sid,t.id,t.macro_id,baseFilled,text,t.sensitive]);
   await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()),draft=null,draft_html=null where id=$1",[t.id,SENT]);
   await ev(sid,t.id,who,`Envoyé · Objet « ${r.subject} »${atts.length?` · ${atts.length} pièce(s) jointe(s)`:''}`);
   return res.json({ok:true,subject:r.subject,unchanged});
