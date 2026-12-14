@@ -1,6 +1,5 @@
-/* Espace de travail : largeur du menu latéral, carte d’identité et sélecteur d’espace.
-   Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css),
-   ce qui assure la cohérence avec le reste de l’interface et le mode sombre. */
+/* Espace de travail : largeur du menu latéral, carte d’identité, sélecteur d’espace, échéances.
+   Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css). */
 
 /* Menu latéral élargi pour que la carte et le sélecteur tiennent sans être coupés */
 .app{grid-template-columns:272px minmax(0,1fr)}
@@ -19,6 +18,9 @@ aside{padding:18px 14px}
 .id-meta b{color:var(--tx);font-weight:500}
 .ws-lab{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--m);margin-top:6px}
 .ws-sel{width:100%;background:var(--in);color:var(--tx);border:1px solid var(--or);border-radius:10px;padding:8px 10px;font-weight:600}
+
+/* Échéance de réponse : tag discret en orange, le retard reste en rouge (classe late de app.css) */
+.tag.due{background:var(--card2);color:var(--or);border:.5px solid var(--or)}
 
 /* Sur tablette et téléphone, le menu redevient une barre pleine largeur */
 @media (max-width:900px){
