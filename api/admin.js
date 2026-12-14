@@ -69,22 +69,36 @@ async function demandes(sv,me){
   created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
 }
 
-// Statistiques : tickets reçus sur les 7 derniers jours (UTC). Les jours sont calculés dans le code,
-// la base ne fait qu’un comptage simple par jour, sans série de dates.
+// Statistiques. Les jours sont calculés dans le code (UTC) : la base ne fait que des lectures simples.
+// Chaque partie est isolée : si l’une échoue, les autres restent affichées, avec un avertissement.
 async function stats(sv){
- const since=new Date(Date.now()-6*864e5).toISOString().slice(0,10);
- const rows=(await q(
-  `select to_char(created_at at time zone 'UTC','YYYY-MM-DD') day,count(*)::int n
-   from tickets where service_id=$1 and created_at>=$2::date group by 1`,[sv.id,since])).rows;
- const byDay=new Map(rows.map(r=>[r.day,r.n]));
  const days=[];
- for(let i=6;i>=0;i--){
-  const day=new Date(Date.now()-i*864e5).toISOString().slice(0,10);
-  days.push({day,n:byDay.get(day)||0});
- }
- const motifs=(await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id])).rows;
+ for(let i=6;i>=0;i--)days.push(new Date(Date.now()-i*864e5).toISOString().slice(0,10));
+ const from=new Date(Date.now()-6*864e5);
+ from.setUTCHours(0,0,0,0);
+ const byDay=new Map(days.map(d=>[d,0]));
+ const warnings=[];
+
+ try{
+  const rows=(await q('select created_at from tickets where service_id=$1 and created_at>=$2',[sv.id,from.toISOString()])).rows;
+  for(const r of rows){
+   const d=new Date(r.created_at).toISOString().slice(0,10);
+   if(byDay.has(d))byDay.set(d,byDay.get(d)+1);
+  }
+ }catch(e){console.error('admin stats days:',e.message);warnings.push('Répartition par jour indisponible.')}
+
+ let motifs=[];
+ try{
+  motifs=(await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id])).rows;
+ }catch(e){console.error('admin stats motifs:',e.message);warnings.push('Motifs indisponibles.')}
+
  // Les réponses à l’enquête ne sont pas encore collectées : la moyenne reste vide.
- return {days,motifs,csat:{enabled:!!sv.csat_enabled,average:null,responses:0}};
+ return {
+  days:days.map(d=>({day:d,n:byDay.get(d)})),
+  motifs,
+  warning:warnings.join(' ')||null,
+  csat:{enabled:!!sv.csat_enabled,average:null,responses:0}
+ };
 }
 
 async function journal(sv,res,csv){
@@ -200,5 +214,8 @@ export default async function h(req,res){
   }
   if(act==='purge')return purge(sv,me,b,res);
   return fail(res,400,'Action inconnue.');
- }catch(e){console.error('admin',req.query.view||req.query.action,e);res.status(500).json({error:'Erreur serveur'})}
+ }catch(e){
+  console.error('admin',req.query.view||req.query.action,e);
+  res.status(500).json({error:'Erreur serveur'});
+ }
 }
