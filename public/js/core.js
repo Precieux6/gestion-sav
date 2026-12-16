@@ -9,7 +9,7 @@ export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible
 export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['archives','Archives',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
 export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['created','Nouveau ticket reçu (tous les membres)'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
-// Délai avant l’envoi effectif d’un message, en secondes. Pendant ce délai, l’envoi peut être annulé.
+// Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
 export const SEND_DELAY=60;
 
 export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{}};
@@ -21,7 +21,10 @@ export async function api(path,o={}){
  const r=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{'content-type':'application/json'},body:o.body!==undefined?JSON.stringify(o.body):undefined});
  const isJson=(r.headers.get('content-type')||'').includes('application/json');
  const j=isJson?await r.json():{};
- if(!r.ok){const e=new Error(j.error||'Erreur '+r.status);e.status=r.status;e.code=j.code;e.owner=j.owner;throw e}
+ if(!r.ok){
+  const e=new Error(j.error||(isJson?'Erreur '+r.status:'Le serveur n’a pas pu répondre (erreur '+r.status+'). Réessayez, ou prévenez l’éditeur si le problème persiste.'));
+  e.status=r.status;e.code=j.code;e.owner=j.owner;throw e;
+ }
  return j;
 }
 export const isOwner=()=>S.me?.role==='owner';
@@ -55,17 +58,17 @@ function shell(body){
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app">
  <aside id="side" aria-label="Menu">
-  <div class="brand">SAV · Votre espace</div>
+  <div class="side-head"><div class="brand">SAV · Votre espace</div><button class="g side-close" data-a="menuClose" aria-label="Fermer le menu">✕</button></div>
   ${idCard()}
   <nav class="nav">${nav}</nav>
   <div class="grow"></div>
   <p class="fine">${adm?'Propriétaire (chef du service)':'Agent SAV'} · ${esc(S.sv?.name||'')}</p>
   <button class="g" data-a="logout">Se déconnecter</button>
  </aside>
- <div class="scrim" data-a="menuClose"></div>
+ <div class="scrim" data-a="menuClose" aria-hidden="true"></div>
  <div class="main">
   <header class="mobbar">
-   <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu">☰</button>
+   <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="false">☰</button>
    <span class="brand">SAV · Votre espace</span>
   </header>
   <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
@@ -91,14 +94,12 @@ export function resetHistory(){HIST.length=0}
 
 export async function load(){
  if(!S.me)return reg.toLogin();
- // Liste des espaces de travail de l’adresse, rechargée après chaque changement d’espace.
  if(!S.ws)S.ws=await api('auth?action=workspaces').catch(()=>null);
  const view=reg.views[S.view];
  if(!view){S.view=isOwner()?'dash':'tickets';return load()}
  try{draw(await view())}
  catch(e){
   if(e.status===401){S.me=null;S.ws=null;return reg.toLogin()}
-  // Une seule passe de rendu : draw() ajoute le cadre, on ne le rajoute pas ici.
   draw(`<div class="card"><p class="ko">${esc(e.message)}</p></div>`);
  }
 }
@@ -111,7 +112,6 @@ export function download(name,text,type='application/json'){
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
 }
 
-// Notification éphémère : confirme une action réussie ou signale une erreur.
 export function toast(text,ok=true){
  let w=document.getElementById('toasts');
  if(!w){w=document.createElement('div');w.id='toasts';w.className='toast-wrap';document.body.appendChild(w)}
@@ -121,25 +121,28 @@ export function toast(text,ok=true){
  setTimeout(()=>t.remove(),ok?3500:6000);
 }
 
-// Compte à rebours de l’envoi différé : seul le chiffre est mis à jour, le texte saisi reste intact.
 setInterval(()=>{
  const el=$('#undo-s');
  if(el&&S.undo)el.textContent=Math.max(0,Math.ceil((S.undo.until-Date.now())/1000));
 },500);
-// Quitter la page pendant un envoi en attente demande une confirmation : l’envoi serait sinon annulé.
 window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.returnValue=''}});
 
 // Tiroir du menu (tablette et téléphone) : ouverture, fermeture.
-const setMenu=open=>document.querySelector('.app')?.classList.toggle('menu-open',open);
+const menuOpen=()=>!!document.querySelector('.app')?.classList.contains('menu-open');
+const setMenu=open=>{
+ const app=document.querySelector('.app');
+ if(!app)return;
+ app.classList.toggle('menu-open',open);
+ document.querySelector('.menu-btn')?.setAttribute('aria-expanded',String(open));
+};
 
-reg.act.go=el=>go(el.dataset.v);
+reg.act.go=el=>{setMenu(false);return go(el.dataset.v)};
 reg.act.back=()=>back();
-reg.act.menu=()=>{const app=document.querySelector('.app');if(app)app.classList.toggle('menu-open')};
+reg.act.menu=()=>setMenu(!menuOpen());
 reg.act.menuClose=()=>setMenu(false);
 reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
-// Changement d’espace de travail : même adresse, autre rattachement. Refusé si un envoi est en attente.
 reg.chg.workspace=async el=>{
  if(S.undo){say('Un envoi est en attente : attendez la fin avant de changer d’espace.',false);return load()}
  await api('auth?action=switch',{body:{sid:el.value}});
@@ -152,8 +155,6 @@ reg.chg.workspace=async el=>{
  return load();
 };
 
-// Chaque clic sur une action donne un retour immédiat : le bouton est occupé pendant la requête,
-// puis une notification confirme le résultat ou signale l’erreur.
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-a]');
  if(!el||el.disabled||el.dataset.busy)return;
@@ -175,6 +176,6 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Enter'&&$('#dr')){e.preventDefault();reg.act.send({});return}
  if(e.key==='Enter'&&e.target?.id==='lp'){reg.act.login({});return}
- if(e.key==='Escape'&&document.querySelector('.app.menu-open')){setMenu(false);return}
+ if(e.key==='Escape'&&menuOpen()){setMenu(false);return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const g=$('#gs');if(g){e.preventDefault();g.focus()}}
 });
