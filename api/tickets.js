@@ -1,10 +1,10 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
-import {sendReply} from '../lib/mail.js';
-import {notify} from '../lib/notify.js';
-import {cleanHtml,htmlToText,textToHtml,emailHtml,norm} from '../lib/rich.js';
-import {storageEnabled,newKey,putBytes,getBytes,deleteBytes} from '../lib/storage.js';
+import {cleanHtml,htmlToText,textToHtml,norm} from '../lib/rich.js';
+import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
 import {fillMarkers} from '../lib/library.js';
+import {notify} from '../lib/notify.js';
+import {SEND_DELAY,loadAtt,quota,ev,ownerName,flushOne} from '../lib/outbox.js';
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
@@ -24,15 +24,10 @@ const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
 const fill=(body,who)=>String(body).split('{p}').join(who);
-const ev=(sid,tid,actor,text,run=q)=>run('insert into events(service_id,ticket_id,actor,label) values($1,$2,$3,$4)',[sid,tid,actor,text]);
 // Échéance de réponse : délai d’alerte de l’équipe après le dernier message client, tant que le ticket attend une réponse.
 const dueOf=(lastIn,status,sv)=>(lastIn&&![SENT,DONE].includes(status))
  ?new Date(new Date(lastIn).getTime()+sv.alert_hours*3600e3).toISOString():null;
 async function getTicket(sid,id){return (await q('select * from tickets where id=$1 and service_id=$2',[id,sid])).rows[0]}
-async function ownerName(uid){
- const r=(await q('select name,surname from users where id=$1',[uid])).rows[0];
- return r?fullName(r):'un autre membre';
-}
 
 // Erreur de stockage : message clair pour l’agent, rien n’est envoyé au client.
 const STORAGE_MSG='Le stockage des pièces jointes est indisponible pour le moment. Le fichier n’a pas été enregistré et rien n’a été envoyé : réessayez dans quelques minutes, ou prévenez l’éditeur si le problème persiste.';
@@ -40,17 +35,6 @@ const storageError=(res,e)=>{
  console.error('stockage',e&&e.message);
  return res.status(503).json({code:'storage',error:STORAGE_MSG});
 };
-
-async function quota(sv){
- const a=(await q("select count(*)::int n from messages m join tickets t on t.id=m.ticket_id where t.service_id=$1 and m.direction='out' and m.created_at>now()-interval '24 hours'",[sv.id])).rows[0].n;
- if(a>=sv.daily_limit)return `Limite de ${sv.daily_limit} réponses par 24 h atteinte pour votre équipe.`;
- const g=(await q("select count(*)::int n from messages where direction='out' and created_at>now()-interval '24 hours'")).rows[0].n;
- if(g>=(+process.env.GLOBAL_DAILY_LIMIT||280))return 'Limite d’envoi de la plateforme atteinte pour le moment. Réessayez plus tard.';
- return null;
-}
-
-// Octets d’une pièce jointe : dans R2 si stored_in = 'r2', sinon dans la base.
-async function loadAtt(a){return a.stored_in==='r2'?getBytes(a.storage_key):a.data}
 
 // Enregistre une pièce jointe sortante : dans R2 si configuré, sinon dans la base.
 async function storeAtt(sid,tid,filename,mime,buf){
@@ -201,6 +185,10 @@ async function detail(sv,t,reveal,who){
   .map(r=>({id:r.id,situation:r.situation,answer:r.answer,created_at:r.created_at,answered_at:r.answered_at,
    reminded_at:r.reminded_at,requested_by:fullName(r)}));
 
+ // Envoi programmé en attente (annulable pendant le délai).
+ const queuedRow=(await q('select id,send_at,actor_name,body from pending_sends where ticket_id=$1 order by id desc limit 1',[t.id])).rows[0];
+ const queued=queuedRow?{id:queuedRow.id,send_at:queuedRow.send_at,by:queuedRow.actor_name,text:queuedRow.body}:null;
+
  // Historique du client : ses autres tickets, avec leurs derniers messages (tickets sensibles masqués).
  const past=(await q('select id,number,subject,category,status,sensitive,created_at from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc limit 20',[sv.id,t.customer_email,t.id])).rows;
  const ids=past.filter(h=>!h.sensitive).slice(0,10).map(h=>h.id);
@@ -220,7 +208,7 @@ async function detail(sv,t,reveal,who){
    draft:await fillMarkers(sv.id,t.draft),draft_html:await fillMarkers(sv.id,t.draft_html),draft_base:await fillMarkers(sv.id,t.draft_base),
    lb:t.lb,created_at:t.created_at,resolved_at:t.resolved_at,closed:t.status===DONE,
    due_at:dueOf(lastIn?lastIn.at:null,t.status,sv)},
-  masked,messages,pending,events,requests,history,duplicates
+  masked,messages,pending,queued,events,requests,history,duplicates
  };
 }
 
@@ -255,7 +243,8 @@ async function action(act,req,res,sv,actor,who,t,b){
   return res.json({ok:true});
  }
 
- case 'reply':{
+ // Envoi ou note. Une note part tout de suite ; une réponse est programmée pour SEND_DELAY secondes et peut être annulée.
+ case 'queue':{
   const clean=typeof b.html==='string'?cleanHtml(b.html.slice(0,100000)):cleanHtml(textToHtml(String(b.text||'')));
   const text=htmlToText(clean);
   if(!text)return fail(res,400,'Écrivez un message.');
@@ -266,7 +255,7 @@ async function action(act,req,res,sv,actor,who,t,b){
    const n=(await q("insert into messages(ticket_id,direction,body_text,body_html,author_name) values($1,'note',$2,$3,$4) returning id",[t.id,text,clean,who])).rows[0];
    if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[n.id,atts.map(a=>a.id)]);
    await ev(sid,t.id,who,'Note interne ajoutée');
-   return res.json({ok:true});
+   return res.json({ok:true,note:true});
   }
   if(t.owner_id&&t.owner_id!==actor.id&&!b.takeover)
    return fail(res,409,'Ticket pris en charge par un autre membre.',{code:'owner',owner:await ownerName(t.owner_id)});
@@ -276,26 +265,37 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(t.sensitive&&!b.read_confirmed)return fail(res,400,'Pour un ticket sensible, confirmez que vous avez relu le message complet.');
   const limit=await quota(sv);
   if(limit)return fail(res,429,limit);
+  const busy=(await q('select 1 from pending_sends where ticket_id=$1',[t.id])).rowCount;
+  if(busy)return fail(res,409,'Un envoi est déjà en attente pour ce ticket.');
+
   if(t.owner_id&&t.owner_id!==actor.id)await ev(sid,t.id,who,`Prise en charge reprise (précédemment : ${await ownerName(t.owner_id)})`);
+  const p=(await q(
+   `insert into pending_sends(service_id,ticket_id,actor_id,actor_name,html,body,read_confirmed,attachment_ids,send_at)
+    values($1,$2,$3,$4,$5,$6,$7,$8,now()+($9||' seconds')::interval) returning id,send_at`,
+   [sid,t.id,actor.id,who,clean,text,!!b.read_confirmed,atts.map(a=>a.id),String(SEND_DELAY)])).rows[0];
+  // Le brouillon quitte l’éditeur : il revient seulement si l’envoi est annulé.
+  await q('update tickets set draft=null,draft_html=null,updated_at=now() where id=$1',[t.id]);
+  await ev(sid,t.id,who,'Envoi programmé (annulable)');
+  return res.json({ok:true,id:p.id,send_at:p.send_at});
+ }
 
-  // Octets des pièces jointes lus avant l’envoi : si le stockage est indisponible, rien ne part.
-  let files;
-  try{files=await Promise.all(atts.map(async a=>({filename:a.filename,content:await loadAtt(a),contentType:a.mime})))}
-  catch(e){return storageError(res,e)}
+ // Déclenché par le navigateur à l’échéance (ou relancé tant que l’échéance n’est pas atteinte).
+ case 'flush':{
+  const pid=Number(b.id);
+  if(!Number.isInteger(pid))return fail(res,400,'Envoi invalide.');
+  const r=await flushOne(sv,pid,t.id);
+  return res.json({ok:true,...r});
+ }
 
-  const last=(await q("select message_id,refs from messages where ticket_id=$1 and direction='in' order by created_at desc limit 1",[t.id])).rows[0];
-  const r=await sendReply(sv,t,last,text,who,{html:emailHtml(clean),attachments:files});
-  const m=(await q("insert into messages(ticket_id,direction,message_id,body_text,body_html,author_name) values($1,'out',$2,$3,$4,$5) returning id",
-   [t.id,r.messageId,text,clean,who])).rows[0];
-  if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[m.id,atts.map(a=>a.id)]);
-  // Le brouillon de base est comparé marqueurs remplacés : une réponse envoyée telle quelle n’est pas une correction.
-  const baseFilled=t.draft_base!=null?await fillMarkers(sid,t.draft_base):null;
-  const unchanged=baseFilled!=null&&norm(text)===norm(baseFilled);
-  if(baseFilled!=null&&!unchanged)
-   await q('insert into corrections(service_id,ticket_id,macro_id,draft_original,final_text,sensitive) values($1,$2,$3,$4,$5,$6)',[sid,t.id,t.macro_id,baseFilled,text,t.sensitive]);
-  await q("update tickets set status=$2,updated_at=now(),first_reply_at=coalesce(first_reply_at,now()),draft=null,draft_html=null where id=$1",[t.id,SENT]);
-  await ev(sid,t.id,who,`Envoyé · Objet « ${r.subject} »${atts.length?` · ${atts.length} pièce(s) jointe(s)`:''}`);
-  return res.json({ok:true,subject:r.subject,unchanged});
+ // Annulation : le texte revient dans l’éditeur, rien n’est envoyé.
+ case 'cancel':{
+  const pid=Number(b.id);
+  if(!Number.isInteger(pid))return fail(res,400,'Envoi invalide.');
+  const p=(await q('delete from pending_sends where id=$1 and ticket_id=$2 and service_id=$3 returning html,body',[pid,t.id,sid])).rows[0];
+  if(!p)return res.json({ok:true,gone:true});
+  await q('update tickets set draft=$2,draft_html=$3,updated_at=now() where id=$1',[t.id,p.body,p.html]);
+  await ev(sid,t.id,who,'Envoi annulé : message revenu dans l’éditeur');
+  return res.json({ok:true});
  }
 
  case 'claim':{
@@ -438,6 +438,7 @@ async function action(act,req,res,sv,actor,who,t,b){
   await tx(async c=>{
    for(const tb of ['messages','events','admin_requests','corrections','attachments'])
     await c.query(`update ${tb} set ticket_id=$1 where ticket_id=$2`,[t.id,o.id]);
+   await c.query('update pending_sends set ticket_id=$1 where ticket_id=$2',[t.id,o.id]);
    // Le ticket conservé garde son brouillon et son propriétaire ; à défaut, il reprend ceux du ticket absorbé.
    await c.query(
     `update tickets set
