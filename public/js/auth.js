@@ -52,13 +52,10 @@ reg.act.acceptGo=async el=>{
  catch(e){say(e.message,false);draw(inviteHtml(el.dataset.t))}
 };
 
-// Déconnexion : un envoi en attente est annulé, le message reste dans le brouillon.
+// Déconnexion. Un envoi programmé reste sur le serveur : il part à son échéance, même sans session ouverte
+// (au plus tard lors du prochain passage du contrôle automatique). Le navigateur n’annule plus rien.
 reg.act.logout=async()=>{
- if(S.undo){
-  clearTimeout(S.undo.t);
-  try{await api(`tickets?id=${S.undo.id}`,{method:'PATCH',body:{draft:S.undo.text}})}catch{}
-  S.undo=null;
- }
+ if(S.undo){clearTimeout(S.undo.t);S.undo=null}
  try{await api('auth?action=logout',{body:{}})}catch{}
  S.me=null;S.sv=null;resetHistory();location.hash='';
  say('Vous êtes déconnecté.');
