@@ -1,5 +1,5 @@
-// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi différé, macros, raccourcis, relances, transfert.
-import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,TABS,STAT,SEND_DELAY,LB_LINK} from './core.js';
+// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert.
+import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -20,6 +20,7 @@ const monthName=d=>new Date(d).toLocaleDateString('fr-FR',{month:'long',year:'nu
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const ymLabel=ym=>{const [y,m]=ym.split('-');return cap(monthName(Date.UTC(+y,+m-1,1)))};
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture du fichier impossible.'));r.readAsDataURL(f)});
+const hhmm=iso=>new Date(iso).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 
 // Liens cliquables : les adresses et les liens au format [texte](adresse) deviennent des ancres.
 // Le texte est échappé avant transformation, et seuls http et https sont acceptés.
@@ -60,7 +61,7 @@ let HIST_OPEN=false,LAST_TID=null;
 
 // ---------- Brouillon : enregistrement automatique de l’éditeur ----------
 let dirty=false,timer=null,pending=Promise.resolve();
-const stamp=()=>{const s=$('#saved');if(s)s.textContent='Brouillon enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+' · visible par vous seul'};
+const stamp=()=>{const s=$('#saved');if(s)s.textContent='Brouillon enregistré à '+hhmm(Date.now())+' · visible par vous seul'};
 function flush(){
  clearTimeout(timer);
  const ed=$('#dr');
@@ -110,6 +111,32 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&HIST_OPEN){HIST_OPEN=false;load()}
 });
+
+// ---------- Envoi programmé : compte à rebours, envoi à l’échéance, annulation ----------
+// S.undo = { tid, pid, until, t } : un seul envoi en attente à la fois dans l’interface.
+function armUndo(tid,pid,sendAt){
+ if(S.undo)clearTimeout(S.undo.t);
+ const until=new Date(sendAt).getTime();
+ const t=setTimeout(()=>fire(tid,pid),Math.max(0,until-Date.now())+500);
+ S.undo={tid,pid,until,t};
+}
+
+// Appelle le serveur à l’échéance. Si l’heure n’est pas encore atteinte côté serveur, on réessaie peu après.
+async function fire(tid,pid){
+ if(!S.undo||S.undo.pid!==pid)return;
+ S.undo=null;
+ let r;
+ try{r=await api(`tickets?id=${tid}&action=flush`,{body:{id:pid}})}
+ catch(e){toast(e.message,false);return load()}
+ if(r.status==='waiting'){armUndo(tid,pid,r.send_at);return load()}
+ if(r.status==='sent')toast(r.unchanged?'Message envoyé tel que proposé.':'Message envoyé.');
+ else if(r.status==='failed')toast('Envoi impossible : '+r.error+'. Nouvelle tentative automatique.',false);
+ else toast('Message envoyé.');
+ return load();
+}
+
+// Mise en forme et emojis : l’éditeur est un contenteditable.
+let BUSY=false;
 
 // ---------- Liste et archives ----------
 const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}${dueTag(x.due_at)}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
@@ -161,6 +188,14 @@ reg.views.ticket=async()=>{
  ]);
  const tk=d.ticket,mine=tk.owner_id===me.id,closed=tk.closed,adm=isOwner();
  S.ticket=tk;
+
+ // Un envoi programmé sur le serveur (même depuis un autre appareil) reprend son compte à rebours ici.
+ if(d.queued){
+  if(!S.undo||S.undo.pid!==d.queued.id)armUndo(tk.id,d.queued.id,d.queued.send_at);
+ }else if(S.undo&&S.undo.tid===tk.id){
+  clearTimeout(S.undo.t);S.undo=null;
+ }
+
  LIB=new Map((mac.library||[]).map(i=>[i.key,i.value]));
  SHORT=new Map(mac.macros.filter(m=>m.active&&m.shortcut).map(m=>[m.shortcut,m.body]));
  const macroOpts='<option value="">Aucune</option>'+mac.macros.filter(m=>m.active||m.id===tk.macro_id)
@@ -209,13 +244,17 @@ reg.views.ticket=async()=>{
     </div>
     <p class="hint">Une fois la réponse envoyée, « Marquer résolu et archiver » clôt le ticket et le range dans les archives du mois. Si le client écrit de nouveau, le ticket revient automatiquement dans Tickets.</p>`;
 
- // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro / de l’IA converti en HTML.
+ // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro converti en HTML.
  const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
  const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
  const sig=`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
- const composer=closed
-  ?`<p class="m">Ticket résolu${tk.resolved_at?' et archivé en '+esc(monthName(tk.resolved_at)):''}. Rouvrez-le pour répondre.</p>`
-  :`${tk.owner_id&&!mine?`<p class="m"><b>${esc(tk.owner)}</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>`:''}
+
+ const queuedBox=d.queued
+  ?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${linkify(d.queued.text)}</div>
+    <p class="hint">Le message partira à l’heure indiquée. Vous pouvez l’annuler avec le bandeau en haut de l’écran.</p>`
+  :'';
+
+ const editor=`
  <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
  <div class="tools">
   <button class="g rnd" data-a="fmtToggle" title="Mise en forme du texte">T</button>
@@ -235,6 +274,15 @@ reg.views.ticket=async()=>{
  <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
  <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
  <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
+
+ const sensitiveNotice=tk.sensitive&&!d.queued
+  ?'<div class="notice">Ticket sensible : rédigez la réponse vous-même et relisez le message complet. Aucun brouillon automatique n’est généré.</div>'
+  :'';
+
+ const composer=closed
+  ?`<p class="m">Ticket résolu${tk.resolved_at?' et archivé en '+esc(monthName(tk.resolved_at)):''}. Rouvrez-le pour répondre.</p>`
+  :`${tk.owner_id&&!mine?`<p class="m"><b>${esc(tk.owner)}</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>`:''}
+ ${d.queued?queuedBox:`${sensitiveNotice}${editor}`}`;
 
  // Historique du client : contenu du volet, affiché seulement quand il est ouvert.
  const hist=d.history.map((x,i)=>{
@@ -280,17 +328,14 @@ async function tact(name,body,ok,id=S.tid){
  return load();
 }
 
-// Envoi effectif, appelé à l’échéance du délai si l’envoi n’a pas été annulé.
-async function doReply(id,p,takeover){
- try{
-  const r=await api(`tickets?id=${id}&action=reply`,{body:{html:p.html,note:p.note,read_confirmed:p.read,takeover:!!takeover,attachments:p.att||[]}});
-  say(p.note?'Note interne ajoutée.':r.unchanged?'Message envoyé tel que proposé.':'Message envoyé.');
- }catch(e){
-  if(e.code==='owner'&&!takeover&&confirm(`${e.owner} a pris ce ticket en charge. Reprendre la prise en charge pour répondre ?`))
-   return doReply(id,p,true);
-  say(e.message,false);
+// Demande d’envoi au serveur. Un message n’est jamais expédié tout de suite : il est programmé.
+async function queueSend(body){
+ try{return await api(`tickets?id=${S.tid}&action=queue`,{body})}
+ catch(e){
+  if(e.code==='owner'&&confirm(`${e.owner} a pris ce ticket en charge. Reprendre la prise en charge pour répondre ?`))
+   return api(`tickets?id=${S.tid}&action=queue`,{body:{...body,takeover:true}});
+  throw e;
  }
- return load();
 }
 
 async function draftAct(name,body,ok){
@@ -418,33 +463,37 @@ reg.act.attDel=async el=>{
  return load();
 };
 
-// Lance l’envoi différé : le message est enregistré comme brouillon, puis envoyé à l’échéance.
+// Envoi : une note part tout de suite ; une réponse est programmée côté serveur (annulable pendant SEND_DELAY secondes).
 reg.act.send=async()=>{
+ if(BUSY)return;
  const ed=$('#dr');
  const text=(ed?.innerText||'').trim();
  if(!text){say('Écrivez un message avant d’envoyer.',false);return load()}
  if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
  const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked;
  const html=ed.innerHTML;
- const att=[...document.querySelectorAll('#atl span[data-id]')].map(x=>+x.dataset.id).filter(Boolean);
- dirty=true;await flush();
- const t=setTimeout(()=>{
-  const u=S.undo;S.undo=null;
-  if(u)doReply(u.id,u);
- },SEND_DELAY*1000);
- S.undo={t,id,text,html,note,read,att,until:Date.now()+SEND_DELAY*1000};
- say('');
- return load();
+ BUSY=true;
+ try{
+  dirty=true;await flush();
+  const r=await queueSend({html,note,read_confirmed:read});
+  if(r.note){say('Note interne ajoutée.');return load()}
+  armUndo(id,r.id,r.send_at);
+  say('');
+  return load();
+ }catch(e){say(e.message,false);return load()}
+ finally{BUSY=false}
 };
 
-// Annulation : le message revient dans l’éditeur du ticket, prêt à être corrigé.
+// Annulation : le texte revient dans l’éditeur du ticket, prêt à être corrigé.
 reg.act.undo=async()=>{
  const u=S.undo;
  if(!u)return load();
  clearTimeout(u.t);S.undo=null;
- try{await api(`tickets?id=${u.id}`,{method:'PATCH',body:{draft_html:u.html}})}catch{}
- say('Envoi annulé. Votre message est revenu dans l’éditeur pour être relu.');
- if(S.view!=='ticket'||S.tid!==u.id)return go('ticket',{tid:u.id});
+ try{
+  const r=await api(`tickets?id=${u.tid}&action=cancel`,{body:{id:u.pid}});
+  say(r.gone?'Le message est déjà parti.':'Envoi annulé. Votre message est revenu dans l’éditeur pour être relu.',!r.gone);
+ }catch(e){say(e.message,false)}
+ if(S.view!=='ticket'||S.tid!==u.tid)return go('ticket',{tid:u.tid});
  return load();
 };
 
