@@ -1,10 +1,12 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
-import {cleanHtml,htmlToText,textToHtml,norm} from '../lib/rich.js';
-import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
-import {fillMarkers} from '../lib/library.js';
-import {notify} from '../lib/notify.js';
-import {SEND_DELAY,loadAtt,quota,ev,ownerName,flushOne} from '../lib/outbox.js';
+
+// Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
+const rich=()=>import('../lib/rich.js');
+const outbox=()=>import('../lib/outbox.js');
+const storage=()=>import('../lib/storage.js');
+const library=()=>import('../lib/library.js');
+const notifications=()=>import('../lib/notify.js');
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
@@ -12,6 +14,7 @@ const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
 const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
+const SEND_DELAY=60; // doit rester identique à public/js/core.js
 
 // Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total.
 const MAX_OUT=2.5*1024*1024;
@@ -24,20 +27,31 @@ const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
 const fill=(body,who)=>String(body).split('{p}').join(who);
-// Échéance de réponse : délai d’alerte de l’équipe après le dernier message client, tant que le ticket attend une réponse.
 const dueOf=(lastIn,status,sv)=>(lastIn&&![SENT,DONE].includes(status))
  ?new Date(new Date(lastIn).getTime()+sv.alert_hours*3600e3).toISOString():null;
 async function getTicket(sid,id){return (await q('select * from tickets where id=$1 and service_id=$2',[id,sid])).rows[0]}
 
-// Erreur de stockage : message clair pour l’agent, rien n’est envoyé au client.
+// Fonctions locales, pour que la lecture ne dépende pas de lib/outbox.js.
+async function ownerName(uid){
+ const r=(await q('select name,surname from users where id=$1',[uid])).rows[0];
+ return r?fullName(r):'un autre membre';
+}
+async function ev(sid,tid,actor,text,run=q){
+ await run('insert into events(service_id,ticket_id,actor,label) values($1,$2,$3,$4)',[sid,tid,actor,text]);
+}
+async function loadAtt(a){
+ if(a.stored_in==='r2')return (await storage()).getBytes(a.storage_key);
+ return a.data;
+}
+
 const STORAGE_MSG='Le stockage des pièces jointes est indisponible pour le moment. Le fichier n’a pas été enregistré et rien n’a été envoyé : réessayez dans quelques minutes, ou prévenez l’éditeur si le problème persiste.';
 const storageError=(res,e)=>{
  console.error('stockage',e&&e.message);
  return res.status(503).json({code:'storage',error:STORAGE_MSG});
 };
 
-// Enregistre une pièce jointe sortante : dans R2 si configuré, sinon dans la base.
 async function storeAtt(sid,tid,filename,mime,buf){
+ const {storageEnabled,newKey,putBytes}=await storage();
  if(storageEnabled()){
   const key=newKey(sid);
   await putBytes(key,buf,mime);
@@ -52,15 +66,15 @@ async function storeAtt(sid,tid,filename,mime,buf){
  return r.rows[0].id;
 }
 
-// Pièces jointes préparées par l’agent, pas encore envoyées.
 async function pendingAtts(tid){
  return (await q(
   "select id,filename,mime,data,stored_in,storage_key from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",
   [tid,MAX_PENDING])).rows;
 }
 
-// Application d’une macro : {p} remplacé par le nom, puis les marqueurs [nom] par la bibliothèque.
 async function applyMacro(sv,t,m,force,who,text){
+ const {norm}=await rich();
+ const {fillMarkers}=await library();
  if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
  const d=await fillMarkers(sv.id,fill(m.body,greet(t)));
  await q('update tickets set macro_id=$2,draft=$3,draft_base=$3,draft_html=null,status=case when status=$4 then $5 else status end where id=$1',[t.id,m.id,d,NEW,DRAFT]);
@@ -69,10 +83,11 @@ async function applyMacro(sv,t,m,force,who,text){
 }
 
 export default async function h(req,res){
- const s=await session(req,res);if(!s)return;
- const {me:actor,sv}=s;
  try{
-  const who=fullName(actor),b=req.body||{},act=String(req.query.action||'');
+  const s=await session(req,res);if(!s)return;
+  const {me:actor,sv}=s;
+  const who=fullName(actor),b=req.body||{};
+  const act=String(req.query.action||'');
   const id=req.query.id?Number(req.query.id):null;
 
   if(req.method==='GET'&&!id){
@@ -87,9 +102,9 @@ export default async function h(req,res){
   if(req.method==='GET')return res.json(await detail(sv,t,req.query.reveal==='1',who));
 
   if(req.method==='PATCH'){
+   const {cleanHtml,htmlToText}=await rich();
    const sets=[],vals=[t.id];
    if(typeof b.draft_html==='string'){
-    // Brouillon mis en forme : HTML nettoyé côté serveur, version texte dérivée.
     const clean=cleanHtml(b.draft_html.slice(0,100000));
     vals.push(clean);sets.push(`draft_html=$${vals.length}`);
     vals.push(htmlToText(clean).slice(0,50000));sets.push(`draft=$${vals.length}`);
@@ -103,10 +118,12 @@ export default async function h(req,res){
   }
   if(req.method!=='POST')return res.status(405).end();
   return await action(act,req,res,sv,actor,who,t,b);
- }catch(e){console.error(e);res.status(500).json({error:'Erreur serveur'})}
+ }catch(e){
+  console.error('tickets',req.method,req.query,e);
+  if(!res.headersSent)res.status(500).json({error:'Erreur serveur'});
+ }
 }
 
-// Téléchargement d’une pièce jointe. Un ticket sensible n’est accessible qu’après affichage du message complet.
 async function downloadAttachment(sv,t,attId,reveal,res){
  const a=(await q(
   'select filename,mime,data,kind,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and service_id=$3',
@@ -134,7 +151,7 @@ async function listTickets(sv,actor,qs){
  const archive=YM.test(qs.archive||'')?qs.archive:null;
  if(archive)add("t.status='Résolu' and to_char(t.resolved_at at time zone 'UTC','YYYY-MM')=?",archive);
  else if(qs.status&&qs.status!=='Tous'&&STATUSES.includes(qs.status))add('t.status=?',qs.status);
- else if(!qs.q)w.push("t.status<>'Résolu'"); // les tickets résolus sont dans les archives ; la recherche les retrouve
+ else if(!qs.q)w.push("t.status<>'Résolu'");
  if(qs.owner==='me')add('t.owner_id=?',actor.id);
  else if(qs.owner==='none')w.push('t.owner_id is null');
  else if(UUID.test(qs.owner||''))add('t.owner_id=?',qs.owner);
@@ -154,7 +171,6 @@ async function listTickets(sv,actor,qs){
   id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
   owner:r.owner_id?fullName({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
-  // Aperçu court : le client ne voit pas son propre texte complet dans la liste.
   preview:r.sensitive?null:(r.last_text||'').replace(/\s+/g,' ').slice(0,140),
   late:[SENT,DONE].includes(r.status)?false:!!r.last_in&&Date.now()-new Date(r.last_in).getTime()>sv.alert_hours*3600e3,
   due_at:dueOf(r.last_in,r.status,sv),
@@ -166,6 +182,7 @@ async function listTickets(sv,actor,qs){
 }
 
 async function detail(sv,t,reveal,who){
+ const {fillMarkers}=await library();
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
  const att=(await q('select id,message_id,kind,filename,size from attachments where ticket_id=$1 order by id',[t.id])).rows;
@@ -185,11 +202,9 @@ async function detail(sv,t,reveal,who){
   .map(r=>({id:r.id,situation:r.situation,answer:r.answer,created_at:r.created_at,answered_at:r.answered_at,
    reminded_at:r.reminded_at,requested_by:fullName(r)}));
 
- // Envoi programmé en attente (annulable pendant le délai).
  const queuedRow=(await q('select id,send_at,actor_name,body from pending_sends where ticket_id=$1 order by id desc limit 1',[t.id])).rows[0];
  const queued=queuedRow?{id:queuedRow.id,send_at:queuedRow.send_at,by:queuedRow.actor_name,text:queuedRow.body}:null;
 
- // Historique du client : ses autres tickets, avec leurs derniers messages (tickets sensibles masqués).
  const past=(await q('select id,number,subject,category,status,sensitive,created_at from tickets where service_id=$1 and customer_email=$2 and id<>$3 order by created_at desc limit 20',[sv.id,t.customer_email,t.id])).rows;
  const ids=past.filter(h=>!h.sensitive).slice(0,10).map(h=>h.id);
  const hm=ids.length?(await q("select ticket_id,direction,left(body_text,800) as txt,author_name,created_at from messages where ticket_id=any($1::bigint[]) and direction in ('in','out') order by created_at",[ids])).rows:[];
@@ -198,7 +213,6 @@ async function detail(sv,t,reveal,who){
 
  const duplicates=t.status===DONE?[]:(await q('select id,number,category from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4',[sv.id,t.customer_email,t.id,DONE])).rows;
 
- // Marqueurs [nom] du brouillon remplacés à l’affichage, pour que l’agent voie et envoie le texte complet.
  const lastIn=messages.filter(m=>m.direction==='in').pop();
  return {
   ticket:{id:t.id,number:t.number,subject:t.subject,customer_name:t.customer_name,customer_email:t.customer_email,
@@ -217,7 +231,6 @@ async function action(act,req,res,sv,actor,who,t,b){
  switch(act){
 
  case 'upload':{
-  // Pièce jointe préparée pour le prochain envoi. Contenu transmis en base64 dans le corps JSON.
   const filename=clip(String(b.filename||'').replace(/[\\/:*?"<>|\r\n]/g,'_'),150)||'fichier';
   if(BLOCKED.test(filename))return fail(res,400,'Type de fichier refusé pour des raisons de sécurité.');
   const data=String(b.data||'');
@@ -239,12 +252,16 @@ async function action(act,req,res,sv,actor,who,t,b){
   const a=(await q("select id,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and kind='out' and message_id is null",[Number(b.id),t.id])).rows[0];
   if(!a)return res.json({ok:true});
   await q('delete from attachments where id=$1',[a.id]);
-  if(a.stored_in==='r2')await deleteBytes(a.storage_key).catch(e=>console.error('r2',e.message));
+  if(a.stored_in==='r2'){
+   const {deleteBytes}=await storage();
+   await deleteBytes(a.storage_key).catch(e=>console.error('r2',e.message));
+  }
   return res.json({ok:true});
  }
 
- // Envoi ou note. Une note part tout de suite ; une réponse est programmée pour SEND_DELAY secondes et peut être annulée.
  case 'queue':{
+  const {cleanHtml,htmlToText,textToHtml}=await rich();
+  const {quota}=await outbox();
   const clean=typeof b.html==='string'?cleanHtml(b.html.slice(0,100000)):cleanHtml(textToHtml(String(b.text||'')));
   const text=htmlToText(clean);
   if(!text)return fail(res,400,'Écrivez un message.');
@@ -273,21 +290,19 @@ async function action(act,req,res,sv,actor,who,t,b){
    `insert into pending_sends(service_id,ticket_id,actor_id,actor_name,html,body,read_confirmed,attachment_ids,send_at)
     values($1,$2,$3,$4,$5,$6,$7,$8,now()+($9||' seconds')::interval) returning id,send_at`,
    [sid,t.id,actor.id,who,clean,text,!!b.read_confirmed,atts.map(a=>a.id),String(SEND_DELAY)])).rows[0];
-  // Le brouillon quitte l’éditeur : il revient seulement si l’envoi est annulé.
   await q('update tickets set draft=null,draft_html=null,updated_at=now() where id=$1',[t.id]);
   await ev(sid,t.id,who,'Envoi programmé (annulable)');
   return res.json({ok:true,id:p.id,send_at:p.send_at});
  }
 
- // Déclenché par le navigateur à l’échéance (ou relancé tant que l’échéance n’est pas atteinte).
  case 'flush':{
   const pid=Number(b.id);
   if(!Number.isInteger(pid))return fail(res,400,'Envoi invalide.');
+  const {flushOne}=await outbox();
   const r=await flushOne(sv,pid,t.id);
   return res.json({ok:true,...r});
  }
 
- // Annulation : le texte revient dans l’éditeur, rien n’est envoyé.
  case 'cancel':{
   const pid=Number(b.id);
   if(!Number.isInteger(pid))return fail(res,400,'Envoi invalide.');
@@ -340,8 +355,11 @@ async function action(act,req,res,sv,actor,who,t,b){
   const u=!!b.urgent;
   await q('update tickets set urgent=$2,updated_at=now() where id=$1',[t.id,u]);
   await ev(sid,t.id,who,u?'Marqué urgent':'Urgence retirée');
-  if(u)await notify(sv,'urgent',{subject:`Ticket urgent #${t.number}`,
-   lines:[`Le ticket #${t.number} (${t.category}) a été marqué urgent.`]});
+  if(u){
+   const {notify}=await notifications();
+   await notify(sv,'urgent',{subject:`Ticket urgent #${t.number}`,
+    lines:[`Le ticket #${t.number} (${t.category}) a été marqué urgent.`]});
+  }
   return res.json({ok:true});
  }
 
@@ -360,7 +378,6 @@ async function action(act,req,res,sv,actor,who,t,b){
  }
 
  case 'relance':{
-  // La macro de relance est retrouvée par son identifiant stable (kind), même si elle a été renommée.
   const m=(await q('select * from macros where service_id=$1 and (kind=$2 or name=$2) and active=true order by (kind=$2) desc, id limit 1',[sid,RELANCE])).rows[0];
   if(!m)return fail(res,400,`Macro « ${RELANCE} » introuvable ou désactivée.`);
   const r=await applyMacro(sv,t,m,!!b.force,who,'Relance préparée, à valider');
@@ -439,7 +456,6 @@ async function action(act,req,res,sv,actor,who,t,b){
    for(const tb of ['messages','events','admin_requests','corrections','attachments'])
     await c.query(`update ${tb} set ticket_id=$1 where ticket_id=$2`,[t.id,o.id]);
    await c.query('update pending_sends set ticket_id=$1 where ticket_id=$2',[t.id,o.id]);
-   // Le ticket conservé garde son brouillon et son propriétaire ; à défaut, il reprend ceux du ticket absorbé.
    await c.query(
     `update tickets set
       labels=(select coalesce(array_agg(distinct x),'{}') from unnest(labels||$2::text[]) x),
