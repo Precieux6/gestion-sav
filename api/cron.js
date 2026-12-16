@@ -2,12 +2,18 @@ import {q,tx} from '../lib/db.js';
 import {notify} from '../lib/notify.js';
 import {sendSystem} from '../lib/mail.js';
 import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
+import {flushDue} from '../lib/outbox.js';
 
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
 const dropKeys=keys=>Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
 // Fuseau du rapport hebdomadaire (réglable par REPORT_TZ). Le rapport part le lundi à partir de 8 h.
 const REPORT_TZ=()=>process.env.REPORT_TZ||'Africa/Porto-Novo';
+
+// Messages programmés dont l’échéance est dépassée (fermeture du navigateur, téléphone en veille) : envoi de secours.
+async function sendOverdue(sv){
+ return flushDue(sv);
+}
 
 // Ticket en retard : dernier message client plus ancien que le délai. Une seule alerte par message client.
 async function lateAlerts(sv){
@@ -163,10 +169,11 @@ async function housekeeping(){
 export default async function h(req,res){
  const secret=process.env.CRON_SECRET;
  if(!secret||req.headers.authorization!==`Bearer ${secret}`)return res.status(401).end();
- const report={late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0};
+ const report={sent_overdue:0,late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0};
  try{
   const services=(await q("select * from services where status='active'")).rows;
   for(const sv of services){
+   report.sent_overdue+=await sendOverdue(sv);
    report.late+=await lateAlerts(sv);
    report.reassigned+=await reassignAbsent(sv);
    report.absent_alerts+=await absentAlerts(sv);
