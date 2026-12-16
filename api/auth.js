@@ -217,13 +217,22 @@ export default async function h(req,res){
    const i=(await q('select * from invites where token_hash=$1 and expires_at>now()',[sha(b.token||'')])).rows[0];
    if(!i)return bad(res,400,'Invitation invalide ou expirée.');
    const cred=await credentials(i.email,b.password);if(cred.error)return bad(res,400,cred.error);
+   const name=i.name||i.email.split('@')[0];
+
+   // Un membre retiré de cette équipe garde sa ligne (contrainte service + e-mail) : on la réactive au lieu d’en créer une autre.
+   const existing=(await q('select id,removed_at from users where service_id=$1 and email=$2',[i.service_id,i.email])).rows[0];
+   if(existing&&!existing.removed_at)return bad(res,409,'Vous êtes déjà membre de cet espace.');
+
    let u;
-   try{
+   if(existing){
+    u=(await q(
+     `update users set removed_at=null,delete_at=null,role='agent',verified=true,absent=false,absent_msg='',
+        absent_since=null,absent_alerted=false,name=$2,pass_hash=$3
+      where id=$1 returning *`,
+     [existing.id,name,cred.hash])).rows[0];
+   }else{
     u=(await q("insert into users(service_id,email,name,role,pass_hash,verified) values($1,$2,$3,'agent',$4,true) returning *",
-     [i.service_id,i.email,i.name||i.email.split('@')[0],cred.hash])).rows[0];
-   }catch(e){
-    if(e.code==='23505')return bad(res,409,'Vous êtes déjà membre de cet espace.');
-    throw e;
+     [i.service_id,i.email,name,cred.hash])).rows[0];
    }
    await q('delete from invites where token_hash=$1',[i.token_hash]);
    setCookie(res,sign(u));
