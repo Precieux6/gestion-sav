@@ -4,7 +4,8 @@ const FILES=[
  '../db/schema.sql',
  '../db/migrations/0.8.0-memberships.sql',
  '../db/migrations/0.9.0-library-reports.sql',
- '../db/migrations/0.10.0-macro-docs.sql'
+ '../db/migrations/0.10.0-macro-docs.sql',
+ '../db/migrations/0.11.0-safety-queue.sql'
 ];
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
