@@ -2,7 +2,8 @@ name: Contrôles SAV
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    # Toutes les 5 minutes : fréquence minimale de GitHub Actions. Limite l’attente des envois de secours.
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -14,4 +15,4 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_URL: ${{ secrets.APP_URL }}
         run: |
-          curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron"
+          curl -fsS --max-time 55 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron"
