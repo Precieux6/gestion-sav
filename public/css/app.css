@@ -331,3 +331,10 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
  .auth{margin:24px auto}
  .auth-card{padding:18px}
 }
+
+/* Tiroir du menu : en-tête avec bouton de fermeture, visible seulement quand le menu est en tiroir */
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.side-close{display:none}
+@media (max-width:1099px){
+ .side-close{display:inline-flex;height:38px;min-width:42px;padding:0 12px;font-size:18px;align-items:center;justify-content:center}
+}
