@@ -22,10 +22,24 @@ const ymLabel=ym=>{const [y,m]=ym.split('-');return cap(monthName(Date.UTC(+y,+m
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture du fichier impossible.'));r.readAsDataURL(f)});
 const hhmm=iso=>new Date(iso).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 
-// Liens cliquables : raccourcit visuellement les URL très longues (ex. liens de tracking).
-const TRAIL=/[.,;:!?)\]]+$/;
-const shortUrl=u=>u.length>56?`${u.slice(0,36)}…${u.slice(-14)}`:u;
-const anchor=(u,label)=>`<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${label||shortUrl(u)}</a>`;
+// Liens cliquables : raccourcit visuellement les URL très longues tout en gardant la vraie cible.
+const TRAIL=/[.,;:!?)\]>]+$/;
+const safeHttpUrl=u=>{
+try{
+const parsed=new URL(String(u).trim());
+return (parsed.protocol==='http:'||parsed.protocol==='https:')?parsed.toString():'';
+}catch{return ''}
+};
+const shortUrl=u=>{
+const clean=u.replace(/^https?:\/\//i,'');
+return clean.length>48?`${clean.slice(0,30)}…${clean.slice(-12)}`:clean;
+};
+const anchor=(u,label)=>{
+const href=safeHttpUrl(u);
+if(!href)return esc(u);
+const txt=label?esc(label):esc(shortUrl(href));
+return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">${txt}</a>`;
+};
 export const linkify=text=>esc(text)
 .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(_,l,u)=>anchor(u,l))
 .replace(/(^|[\s(>])(https?:\/\/[^\s<)]+)/g,(_,pre,u)=>{
@@ -33,7 +47,72 @@ const t=u.match(TRAIL),core=t?u.slice(0,-t[0].length):u;
 return pre+anchor(core)+(t?t[0]:'');
 });
 
-// Nettoyage esthétique des messages entrants (newsletter citée avec >, [image: trk], *gras*, lignes vides).
+// Extrait une ou plusieurs URL consécutives (éventuellement coupées sur plusieurs lignes).
+function consumeUrlBlock(lines,startIndex){
+let i=startIndex;
+const parts=[];
+while(i<lines.length){
+const line=lines[i].trim().replace(/^<+|>+$/g,'').replace(/^\*+|\*+$/g,'');
+if(!line)break;
+if(/^https?:\/\/\S+$/i.test(line)||(/^[\w.-]+\.[a-z]{2,}\/\S+$/i.test(line)&&parts.length>0)){
+parts.push(line);
+i++;
+}else{
+break;
+}
+}
+const url=safeHttpUrl(parts.join(''));
+return url?{url,nextIndex:i}:null;
+}
+
+// Formate un texte brut (notamment les blocs cités d'e-mails marketing) en convertissant
+// les libellés/titres suivis d'une URL en liens cliquables propres.
+function formatTextWithAnchors(rawText){
+const lines=String(rawText??'').replace(/\r\n/g,'\n').split('\n');
+const blocks=[];
+let i=0;
+while(i<lines.length){
+const rawLine=lines[i];
+const trimmed=rawLine.trim();
+if(!trimmed){
+blocks.push('');
+i++;
+continue;
+}
+const nextUrl=consumeUrlBlock(lines,i+1);
+if(nextUrl&&!/^https?:\/\//i.test(trimmed)){
+// Si la ligne se termine par "Cliquez ici." ou "cliquez sur le lien ci-dessous.", on ancre proprement.
+const cleanLabel=trimmed
+.replace(/^\*+|\*+$/g,'')
+.replace(/\.+$/,'')
+.trim();
+const clickMatch=cleanLabel.match(/^(.*?\bcliquez ici)$/i);
+if(clickMatch){
+const prefix=clickMatch[1].replace(/cliquez ici$/i,'').trim();
+blocks.push(`${prefix?esc(prefix)+' ':''}${anchor(nextUrl.url,'Cliquez ici')}`);
+}else{
+const label=cleanLabel.toUpperCase()===cleanLabel&&cleanLabel.length<=60
+?cleanLabel.charAt(0)+cleanLabel.slice(1).toLowerCase()
+:cleanLabel;
+blocks.push(anchor(nextUrl.url,label||'Voir le lien'));
+}
+i=nextUrl.nextIndex;
+continue;
+}
+const directUrl=consumeUrlBlock(lines,i);
+if(directUrl){
+blocks.push(anchor(directUrl.url));
+i=directUrl.nextIndex;
+continue;
+}
+const formattedLine=linkify(rawLine).replace(/\*([^*\n]{1,120})\*/g,'<strong>$1</strong>');
+blocks.push(formattedLine);
+i++;
+}
+return blocks.join('\n').replace(/\n{3,}/g,'\n\n').trim().replace(/\n/g,'<br>');
+}
+
+// Nettoyage esthétique des messages entrants (newsletter citée avec >, [image: trk], liens longs).
 function formatIncoming(raw){
 const s=String(raw??'').replace(/\r\n/g,'\n');
 const lines=s.split('\n');
@@ -53,14 +132,11 @@ quoted.push(cleaned);
 main.push(line);
 }
 }
-const cleanMain=main.join('\n').trim();
+const cleanMain=main.join('\n').replace(/\[image:\s*[^\]]*\]/gi,'').trim();
 const cleanQuote=quoted.join('\n').replace(/\n{3,}/g,'\n\n').trim();
-const renderInline=t=>linkify(t)
-.replace(/\*([^*\n]{1,120})\*/g,'<strong>$1</strong>')
-.replace(/\r?\n/g,'<br>');
-let out=cleanMain?`<div class="mail-main">${renderInline(cleanMain)}</div>`:'';
+let out=cleanMain?`<div class="mail-main">${formatTextWithAnchors(cleanMain)}</div>`:'';
 if(cleanQuote){
-out+=`<details class="mail-quote"><summary>Afficher le message cité</summary><div class="mail-quote-body">${renderInline(cleanQuote)}</div></details>`;
+out+=`<details class="mail-quote"><summary>Afficher le message cité</summary><div class="mail-quote-body">${formatTextWithAnchors(cleanQuote)}</div></details>`;
 }
 return out||'<span class="m">(Message vide)</span>';
 }
