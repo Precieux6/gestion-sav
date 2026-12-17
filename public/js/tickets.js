@@ -247,7 +247,10 @@ reg.views.ticket=async()=>{
  // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro converti en HTML.
  const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
  const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
- const sig=`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
+
+ // Signature : celle du membre connecté (page « Ma signature »), sinon la signature par défaut du service.
+ const mySig=(t.me?.signature||'').trim();
+ const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
 
  const queuedBox=d.queued
   ?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${linkify(d.queued.text)}</div>
@@ -270,7 +273,7 @@ reg.views.ticket=async()=>{
  <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
  <p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>
  <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
- <p class="hint">Signature : ${sig}</p>
+ <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
  <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
  <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
  <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
