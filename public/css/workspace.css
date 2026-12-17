@@ -74,9 +74,11 @@ aside{padding:18px 14px}
 .lib-val{overflow-wrap:anywhere;color:var(--m)}
 .lib-val a{color:var(--or)}
 
-/* Rendu propre des messages entrants et des citations repliables */
+/* Rendu propre des messages entrants, ancres cliquables et citations repliables */
 .mail-main{line-height:1.55;overflow-wrap:anywhere}
-.mail-main a,.mail-quote-body a{color:var(--or);overflow-wrap:anywhere}
+.mail-main a,.mail-quote-body a{color:var(--or);font-weight:500;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.mail-main a::after,.mail-quote-body a::after{content:" ↗";font-size:11px;text-decoration:none}
+.mail-main a:hover,.mail-quote-body a:hover{color:var(--br)}
 .mail-quote{margin-top:10px;border-top:.5px dashed var(--line);padding-top:8px}
 .mail-quote summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--m);background:var(--card2);border:.5px solid var(--line);border-radius:999px;padding:4px 10px;user-select:none}
 .mail-quote summary:hover{color:var(--tx);border-color:var(--or)}
