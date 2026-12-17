@@ -286,10 +286,13 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(busy)return fail(res,409,'Un envoi est déjà en attente pour ce ticket.');
 
   if(t.owner_id&&t.owner_id!==actor.id)await ev(sid,t.id,who,`Prise en charge reprise (précédemment : ${await ownerName(t.owner_id)})`);
+
+  // La signature du membre est figée au moment de la réponse : une modification ultérieure ne change pas ce message.
+  const sigRow=(await q('select signature from users where id=$1',[actor.id])).rows[0];
   const p=(await q(
-   `insert into pending_sends(service_id,ticket_id,actor_id,actor_name,html,body,read_confirmed,attachment_ids,send_at)
-    values($1,$2,$3,$4,$5,$6,$7,$8,now()+($9||' seconds')::interval) returning id,send_at`,
-   [sid,t.id,actor.id,who,clean,text,!!b.read_confirmed,atts.map(a=>a.id),String(SEND_DELAY)])).rows[0];
+   `insert into pending_sends(service_id,ticket_id,actor_id,actor_name,html,body,read_confirmed,attachment_ids,send_at,signature)
+    values($1,$2,$3,$4,$5,$6,$7,$8,now()+($9||' seconds')::interval,$10) returning id,send_at`,
+   [sid,t.id,actor.id,who,clean,text,!!b.read_confirmed,atts.map(a=>a.id),String(SEND_DELAY),sigRow?.signature||null])).rows[0];
   await q('update tickets set draft=null,draft_html=null,updated_at=now() where id=$1',[t.id]);
   await ev(sid,t.id,who,'Envoi programmé (annulable)');
   return res.json({ok:true,id:p.id,send_at:p.send_at});
