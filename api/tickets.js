@@ -278,7 +278,6 @@ async function action(act,req,res,sv,actor,who,t,b){
    return fail(res,409,'Ticket pris en charge par un autre membre.',{code:'owner',owner:await ownerName(t.owner_id)});
   const ph=text.match(/\[[^\]]+\]/);
   if(ph)return fail(res,400,'Le message contient encore un marqueur à compléter : '+ph[0]+'.');
-  if((t.checks||[]).some(c=>!c.done))return fail(res,400,'Cochez d’abord les vérifications avant d’envoyer.');
   if(t.sensitive&&!b.read_confirmed)return fail(res,400,'Pour un ticket sensible, confirmez que vous avez relu le message complet.');
   const limit=await quota(sv);
   if(limit)return fail(res,429,limit);
