@@ -4,10 +4,10 @@ import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,L
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
 const FMT=[['h','H','Titre'],['bold','<b>B</b>','Gras'],['italic','<i>I</i>','Italique'],['underline','<u>U</u>','Souligné'],
- ['color','<span style="color:var(--or)">A</span>','Couleur du texte'],['ul','• Liste','Liste à puces'],['ol','1. Liste','Liste numérotée'],
- ['outdent','⇤','Réduire le retrait'],['indent','⇥','Augmenter le retrait'],['quote','“ ”','Citation'],
- ['code','&lt;/&gt;','Code'],['hr','—','Ligne de séparation'],['table','▦','Tableau']]
- .map(([k,l,t])=>`<button class="fb" data-a="fx" data-cmd="${k}" title="${t}">${l}</button>`).join('');
+['color','<span style="color:var(--or)">A</span>','Couleur du texte'],['ul','• Liste','Liste à puces'],['ol','1. Liste','Liste numérotée'],
+['outdent','⇤','Réduire le retrait'],['indent','⇥','Augmenter le retrait'],['quote','“ ”','Citation'],
+['code','</>','Code'],['hr','—','Ligne de séparation'],['table','▦','Tableau']]
+.map(([k,l,t])=>`<button class="fb" data-a="fx" data-cmd="${k}" title="${t}">${l}</button>`).join('');
 const ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp';
 // Même limite que le serveur : 2,5 Mo par fichier, 8 Mo au total par message, 8 fichiers.
 const MAX_FILE=2.5*1024*1024;
@@ -22,33 +22,65 @@ const ymLabel=ym=>{const [y,m]=ym.split('-');return cap(monthName(Date.UTC(+y,+m
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture du fichier impossible.'));r.readAsDataURL(f)});
 const hhmm=iso=>new Date(iso).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 
-// Liens cliquables : les adresses et les liens au format [texte](adresse) deviennent des ancres.
-// Le texte est échappé avant transformation, et seuls http et https sont acceptés.
+// Liens cliquables : raccourcit visuellement les URL très longues (ex. liens de tracking).
 const TRAIL=/[.,;:!?)\]]+$/;
-const anchor=(u,label)=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+const shortUrl=u=>u.length>56?`${u.slice(0,36)}…${u.slice(-14)}`:u;
+const anchor=(u,label)=>`<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${label||shortUrl(u)}</a>`;
 export const linkify=text=>esc(text)
- .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(_,l,u)=>anchor(u,l))
- .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g,(_,pre,u)=>{
-  const t=u.match(TRAIL),core=t?u.slice(0,-t[0].length):u;
-  return pre+anchor(core,core)+(t?t[0]:'');
- });
+.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(_,l,u)=>anchor(u,l))
+.replace(/(^|[\s(>])(https?:\/\/[^\s<)]+)/g,(_,pre,u)=>{
+const t=u.match(TRAIL),core=t?u.slice(0,-t[0].length):u;
+return pre+anchor(core)+(t?t[0]:'');
+});
+
+// Nettoyage esthétique des messages entrants (newsletter citée avec >, [image: trk], *gras*, lignes vides).
+function formatIncoming(raw){
+const s=String(raw??'').replace(/\r\n/g,'\n');
+const lines=s.split('\n');
+const main=[],quoted=[];
+let inQuote=false;
+for(const line of lines){
+const isQuoteHeader=/^Le\s+.+a\s+écrit\s*:\s*$/i.test(line.trim())||/^On\s+.+wrote\s*:\s*$/i.test(line.trim());
+const isQuoted=/^\s*>/.test(line);
+if(isQuoteHeader||isQuoted){inQuote=true}
+if(inQuote){
+const cleaned=line
+.replace(/^\s*(?:>\s*)+/,'')
+.replace(/\[image:\s*[^\]]*\]/gi,'')
+.trimEnd();
+quoted.push(cleaned);
+}else{
+main.push(line);
+}
+}
+const cleanMain=main.join('\n').trim();
+const cleanQuote=quoted.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+const renderInline=t=>linkify(t)
+.replace(/\*([^*\n]{1,120})\*/g,'<strong>$1</strong>')
+.replace(/\r?\n/g,'<br>');
+let out=cleanMain?`<div class="mail-main">${renderInline(cleanMain)}</div>`:'';
+if(cleanQuote){
+out+=`<details class="mail-quote"><summary>Afficher le message cité</summary><div class="mail-quote-body">${renderInline(cleanQuote)}</div></details>`;
+}
+return out||'<span class="m">(Message vide)</span>';
+}
 
 // Messages longs : repliés au-delà de LONG caractères, avec un bouton pour les dérouler.
 const LONG=600;
 const OPEN=new Set();
 const boxed=(id,inner,len)=>{
- if(len<=LONG)return inner;
- const open=OPEN.has(String(id));
- return `<div class="clip${open?' open':''}">${inner}</div><button class="g more" data-a="more" data-id="${id}">${open?'Réduire':'Voir la suite'}</button>`;
+if(len<=LONG)return inner;
+const open=OPEN.has(String(id));
+return `<div class="clip${open?' open':''}">${inner}</div><button class="g more" data-a="more" data-id="${id}">${open?'Réduire':'Voir la suite'}</button>`;
 };
 
 // Échéance de réponse : « Répondre avant HH:MM », puis « Délai dépassé ».
 const dueTag=iso=>{
- if(!iso)return '';
- const d=new Date(iso);
- return d<Date.now()
-  ?'<span class="tag late">Délai dépassé</span>'
-  :`<span class="tag due">Répondre avant ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span>`;
+if(!iso)return '';
+const d=new Date(iso);
+return d<Date.now()
+?'<span class="tag late">Délai dépassé</span>'
+:`<span class="tag due">Répondre avant ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span>`;
 };
 
 // Raccourcis et bibliothèque, chargés avec la fiche : mêmes règles que le serveur.
@@ -63,13 +95,13 @@ let HIST_OPEN=false,LAST_TID=null;
 let dirty=false,timer=null,pending=Promise.resolve();
 const stamp=()=>{const s=$('#saved');if(s)s.textContent='Brouillon enregistré à '+hhmm(Date.now())+' · visible par vous seul'};
 function flush(){
- clearTimeout(timer);
- const ed=$('#dr');
- if(!dirty||!ed)return pending;
- dirty=false;
- const id=ed.dataset.tid,html=ed.innerHTML;
- pending=api(`tickets?id=${id}`,{method:'PATCH',body:{draft_html:html}}).then(stamp).catch(()=>{dirty=true});
- return pending;
+clearTimeout(timer);
+const ed=$('#dr');
+if(!dirty||!ed)return pending;
+dirty=false;
+const id=ed.dataset.tid,html=ed.innerHTML;
+pending=api(`tickets?id=${id}`,{method:'PATCH',body:{draft_html:html}}).then(stamp).catch(()=>{dirty=true});
+return pending;
 }
 const touched=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,800)};
 const inEd=t=>t&&t.closest&&t.closest('#dr');
@@ -79,60 +111,60 @@ document.addEventListener('focusout',e=>{if(inEd(e.target))flush()});
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.tools,.fmt,.emo,.pal'))e.preventDefault()});
 // Collage en texte brut uniquement (évite d’importer la mise en forme d’un autre site).
 document.addEventListener('paste',e=>{
- if(!inEd(e.target))return;
- e.preventDefault();
- const t=(e.clipboardData||window.clipboardData).getData('text/plain');
- document.execCommand('insertText',false,t);
+if(!inEd(e.target))return;
+e.preventDefault();
+const t=(e.clipboardData||window.clipboardData).getData('text/plain');
+document.execCommand('insertText',false,t);
 });
 // Raccourci de réponse : « /remb » suivi d’espace ou d’Entrée insère la macro correspondante.
 document.addEventListener('keydown',e=>{
- if(!inEd(e.target)||(e.key!==' '&&e.key!=='Enter'))return;
- const sel=getSelection();if(!sel||!sel.rangeCount)return;
- const r=sel.getRangeAt(0),n=r.startContainer;
- if(!r.collapsed||n.nodeType!==3)return;
- const m=n.textContent.slice(0,r.startOffset).match(/(^|\s)\/([a-z0-9-]{2,20})$/i);
- if(!m)return;
- const body=SHORT.get(m[2].toLowerCase());
- if(body==null)return;
- e.preventDefault();
- const rr=document.createRange();
- rr.setStart(n,r.startOffset-(m[2].length+1));rr.setEnd(n,r.startOffset);
- sel.removeAllRanges();sel.addRange(rr);
- const tk=S.ticket||{};
- ex('insertHTML',toHtml(fillClient(body,tk.greeting||tk.customer_name||'')));
- touched();
+if(!inEd(e.target)||(e.key!==' '&&e.key!=='Enter'))return;
+const sel=getSelection();if(!sel||!sel.rangeCount)return;
+const r=sel.getRangeAt(0),n=r.startContainer;
+if(!r.collapsed||n.nodeType!==3)return;
+const m=n.textContent.slice(0,r.startOffset).match(/(^|\s)\/([a-z0-9-]{2,20})$/i);
+if(!m)return;
+const body=SHORT.get(m[2].toLowerCase());
+if(body==null)return;
+e.preventDefault();
+const rr=document.createRange();
+rr.setStart(n,r.startOffset-(m[2].length+1));rr.setEnd(n,r.startOffset);
+sel.removeAllRanges();sel.addRange(rr);
+const tk=S.ticket||{};
+ex('insertHTML',toHtml(fillClient(body,tk.greeting||tk.customer_name||'')));
+touched();
 });
 // Mémorise les tickets d’historique dépliés pour qu’ils le restent après un rechargement de la fiche.
 document.addEventListener('toggle',e=>{
- const d=e.target;
- if(d&&d.classList&&d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
+const d=e.target;
+if(d&&d.classList&&d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
 },true);
 // Échap ferme le volet de l’historique.
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&HIST_OPEN){HIST_OPEN=false;load()}
+if(e.key==='Escape'&&HIST_OPEN){HIST_OPEN=false;load()}
 });
 
 // ---------- Envoi programmé : compte à rebours, envoi à l’échéance, annulation ----------
 // S.undo = { tid, pid, until, t } : un seul envoi en attente à la fois dans l’interface.
 function armUndo(tid,pid,sendAt){
- if(S.undo)clearTimeout(S.undo.t);
- const until=new Date(sendAt).getTime();
- const t=setTimeout(()=>fire(tid,pid),Math.max(0,until-Date.now())+500);
- S.undo={tid,pid,until,t};
+if(S.undo)clearTimeout(S.undo.t);
+const until=new Date(sendAt).getTime();
+const t=setTimeout(()=>fire(tid,pid),Math.max(0,until-Date.now())+500);
+S.undo={tid,pid,until,t};
 }
 
 // Appelle le serveur à l’échéance. Si l’heure n’est pas encore atteinte côté serveur, on réessaie peu après.
 async function fire(tid,pid){
- if(!S.undo||S.undo.pid!==pid)return;
- S.undo=null;
- let r;
- try{r=await api(`tickets?id=${tid}&action=flush`,{body:{id:pid}})}
- catch(e){toast(e.message,false);return load()}
- if(r.status==='waiting'){armUndo(tid,pid,r.send_at);return load()}
- if(r.status==='sent')toast(r.unchanged?'Message envoyé tel que proposé.':'Message envoyé.');
- else if(r.status==='failed')toast('Envoi impossible : '+r.error+'. Nouvelle tentative automatique.',false);
- else toast('Message envoyé.');
- return load();
+if(!S.undo||S.undo.pid!==pid)return;
+S.undo=null;
+let r;
+try{r=await api(`tickets?id=${tid}&action=flush`,{body:{id:pid}})}
+catch(e){toast(e.message,false);return load()}
+if(r.status==='waiting'){armUndo(tid,pid,r.send_at);return load()}
+if(r.status==='sent')toast(r.unchanged?'Message envoyé tel que proposé.':'Message envoyé.');
+else if(r.status==='failed')toast('Envoi impossible : '+r.error+'. Nouvelle tentative automatique.',false);
+else toast('Message envoyé.');
+return load();
 }
 
 // Mise en forme et emojis : l’éditeur est un contenteditable.
@@ -142,217 +174,217 @@ let BUSY=false;
 const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}${dueTag(x.due_at)}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
 
 reg.views.tickets=async()=>{
- const p=new URLSearchParams();
- if(S.status!=='Tous')p.set('status',S.status);
- if(S.owner)p.set('owner',S.owner);
- if(S.tab)p.set('tab',S.tab);
- if(S.q)p.set('q',S.q);
- const [l,t]=await Promise.all([api('tickets?'+p),api('team')]);
- const tabs=TABS.map(([k,n])=>`<button class="pill ${S.tab===k?'on':''}" data-a="tab" data-k="${k}">${n} (${l.counts[k]||0})</button>`).join('');
- const owners=`<option value="">Tous les tickets</option><option value="me" ${S.owner==='me'?'selected':''}>Mes tickets</option><option value="none" ${S.owner==='none'?'selected':''}>Non assignés</option>`+
-  t.members.filter(m=>m.id!==S.me.id).map(m=>`<option value="${m.id}" ${S.owner===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
- const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
- const rows=l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket pour ces critères.</p>';
- return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
- <div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
- <p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
- <div class="card">${rows}</div>`;
+const p=new URLSearchParams();
+if(S.status!=='Tous')p.set('status',S.status);
+if(S.owner)p.set('owner',S.owner);
+if(S.tab)p.set('tab',S.tab);
+if(S.q)p.set('q',S.q);
+const [l,t]=await Promise.all([api('tickets?'+p),api('team')]);
+const tabs=TABS.map(([k,n])=>`<button class="pill ${S.tab===k?'on':''}" data-a="tab" data-k="${k}">${n} (${l.counts[k]||0})</button>`).join('');
+const owners=`<option value="">Tous les tickets</option><option value="me" ${S.owner==='me'?'selected':''}>Mes tickets</option><option value="none" ${S.owner==='none'?'selected':''}>Non assignés</option>`+
+t.members.filter(m=>m.id!==S.me.id).map(m=>`<option value="${m.id}" ${S.owner===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
+const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
+const rows=l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket pour ces critères.</p>';
+return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
+<div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
+<p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
+<div class="card">${rows}</div>`;
 };
 
 reg.views.archives=async()=>{
- if(!S.archive){
-  const d=await api('tickets?months=1');
-  const rows=d.months.map(m=>`<button class="row" data-a="arcMonth" data-m="${esc(m.ym)}"><span>${esc(ymLabel(m.ym))}</span><span class="tag">${m.n} ticket(s)</span></button>`).join('');
-  return `<h1>Archives</h1><div class="card"><p class="m">Les tickets résolus sont classés ici par mois de résolution. Si le client écrit de nouveau, le ticket sort des archives et revient dans Tickets.</p>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=archives">Exporter toutes les archives (CSV)</a></p>':''}</div>
-  <div class="card">${rows||'<p class="m">Aucun ticket archivé pour le moment.</p>'}</div>`;
- }
- const l=await api('tickets?archive='+encodeURIComponent(S.archive));
- return `<h1>Archives · ${esc(ymLabel(S.archive))}</h1>
- <div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button>${isOwner()?`<a class="btn g" href="/api/admin?view=csv&scope=archives&month=${esc(S.archive)}">Exporter ce mois (CSV)</a>`:''}</div>
- <div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>`;
+if(!S.archive){
+const d=await api('tickets?months=1');
+const rows=d.months.map(m=>`<button class="row" data-a="arcMonth" data-m="${esc(m.ym)}"><span>${esc(ymLabel(m.ym))}</span><span class="tag">${m.n} ticket(s)</span></button>`).join('');
+return `<h1>Archives</h1><div class="card"><p class="m">Les tickets résolus sont classés ici par mois de résolution. Si le client écrit de nouveau, le ticket sort des archives et revient dans Tickets.</p>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=archives">Exporter toutes les archives (CSV)</a></p>':''}</div>
+<div class="card">${rows||'<p class="m">Aucun ticket archivé pour le moment.</p>'}</div>`;
+}
+const l=await api('tickets?archive='+encodeURIComponent(S.archive));
+return `<h1>Archives · ${esc(ymLabel(S.archive))}</h1>
+<div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button>${isOwner()?`<a class="btn g" href="/api/admin?view=csv&scope=archives&month=${esc(S.archive)}">Exporter ce mois (CSV)</a>`:''}</div>
+<div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>`;
 };
 reg.act.arcMonth=el=>{S.archive=el.dataset.m;return load()};
 reg.act.arcBack=()=>{S.archive='';return load()};
 
 // ---------- Fiche ticket ----------
 reg.views.ticket=async()=>{
- await flush(); // enregistre le brouillon en cours avant tout rechargement de la fiche
- // Changer de ticket referme le volet de l’historique.
- if(LAST_TID!==S.tid){HIST_OPEN=false;LAST_TID=S.tid}
- const me=S.me;
- const [d,mac,t,lab]=await Promise.all([
-  api(`tickets?id=${S.tid}${S.reveal?'&reveal=1':''}`),
-  api('macros'),
-  api('team'),
-  api('labels')
- ]);
- const tk=d.ticket,mine=tk.owner_id===me.id,closed=tk.closed,adm=isOwner();
- S.ticket=tk;
+await flush(); // enregistre le brouillon en cours avant tout rechargement de la fiche
+// Changer de ticket referme le volet de l’historique.
+if(LAST_TID!==S.tid){HIST_OPEN=false;LAST_TID=S.tid}
+const me=S.me;
+const [d,mac,t,lab]=await Promise.all([
+api(`tickets?id=${S.tid}${S.reveal?'&reveal=1':''}`),
+api('macros'),
+api('team'),
+api('labels')
+]);
+const tk=d.ticket,mine=tk.owner_id===me.id,closed=tk.closed,adm=isOwner();
+S.ticket=tk;
 
- // Un envoi programmé sur le serveur (même depuis un autre appareil) reprend son compte à rebours ici.
- if(d.queued){
-  if(!S.undo||S.undo.pid!==d.queued.id)armUndo(tk.id,d.queued.id,d.queued.send_at);
- }else if(S.undo&&S.undo.tid===tk.id){
-  clearTimeout(S.undo.t);S.undo=null;
- }
+// Un envoi programmé sur le serveur (même depuis un autre appareil) reprend son compte à rebours ici.
+if(d.queued){
+if(!S.undo||S.undo.pid!==d.queued.id)armUndo(tk.id,d.queued.id,d.queued.send_at);
+}else if(S.undo&&S.undo.tid===tk.id){
+clearTimeout(S.undo.t);S.undo=null;
+}
 
- LIB=new Map((mac.library||[]).map(i=>[i.key,i.value]));
- SHORT=new Map(mac.macros.filter(m=>m.active&&m.shortcut).map(m=>[m.shortcut,m.body]));
- const macroOpts='<option value="">Aucune</option>'+mac.macros.filter(m=>m.active||m.id===tk.macro_id)
-  .map(m=>`<option value="${m.id}" ${m.id===tk.macro_id?'selected':''}>${esc(m.name)}${m.active?'':' (désactivée)'}</option>`).join('');
- const canTake=!tk.owner_id&&!closed;
- const canMove=(adm||mine)&&!closed;
- const ownerBtns=(canTake?'<button class="g" data-a="claim">Prendre en charge</button>':'')+
-  (canMove?`<select id="trs"><option value="">Transférer à…</option>${t.members.filter(m=>m.id!==tk.owner_id).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button class="g" data-a="transfer">Transférer</button>`:'');
- const tl=tk.labels||[];
- const labs=tl.map(l=>`<span class="tag">${esc(l)}${closed?'':` <a href="#" class="x" data-a="unlabel" data-l="${esc(l)}">×</a>`}</span>`).join('');
- const freeLabs=lab.labels.filter(l=>!tl.includes(l));
- const addLab=!closed&&freeLabs.length?`<select data-c="label"><option value="">+ Étiquette</option>${freeLabs.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:'';
- const checks=(tk.checks||[]).map((c,i)=>`<label class="chk"><input type="checkbox" data-c="check" data-i="${i}" ${c.done?'checked':''} ${closed?'disabled':''}> ${esc(c.label)}</label>`).join('');
+LIB=new Map((mac.library||[]).map(i=>[i.key,i.value]));
+SHORT=new Map(mac.macros.filter(m=>m.active&&m.shortcut).map(m=>[m.shortcut,m.body]));
+const macroOpts='<option value="">Aucune</option>'+mac.macros.filter(m=>m.active||m.id===tk.macro_id)
+.map(m=>`<option value="${m.id}" ${m.id===tk.macro_id?'selected':''}>${esc(m.name)}${m.active?'':' (désactivée)'}</option>`).join('');
+const canTake=!tk.owner_id&&!closed;
+const canMove=(adm||mine)&&!closed;
+const ownerBtns=(canTake?'<button class="g" data-a="claim">Prendre en charge</button>':'')+
+(canMove?`<select id="trs"><option value="">Transférer à…</option>${t.members.filter(m=>m.id!==tk.owner_id).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button class="g" data-a="transfer">Transférer</button>`:'');
+const tl=tk.labels||[];
+const labs=tl.map(l=>`<span class="tag">${esc(l)}${closed?'':` <a href="#" class="x" data-a="unlabel" data-l="${esc(l)}">×</a>`}</span>`).join('');
+const freeLabs=lab.labels.filter(l=>!tl.includes(l));
+const addLab=!closed&&freeLabs.length?`<select data-c="label"><option value="">+ Étiquette</option>${freeLabs.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:'';
+const checks=(tk.checks||[]).map((c,i)=>`<label class="chk"><input type="checkbox" data-c="check" data-i="${i}" ${c.done?'checked':''} ${closed?'disabled':''}> ${esc(c.label)}</label>`).join('');
 
- // Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
- const files=m=>{
-  const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
-  return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
- };
- const thread=d.messages.map(m=>{
-  const len=(m.text||'').length;
-  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div>`;
-  if(m.direction==='in')return `<div class="rw r"><div class="bub bc"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${m.text==null?'Message masqué dans cette vue.':boxed(m.id,linkify(m.text),len)}${files(m)}</div></div>`;
-  return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div></div>`;
- }).join('');
- const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
+// Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
+const files=m=>{
+const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
+return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
+};
+const thread=d.messages.map(m=>{
+const len=(m.text||'').length;
+if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div>`;
+if(m.direction==='in')return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${m.html?boxed(m.id,m.html,len):m.text==null?'Message masqué dans cette vue.':formatIncoming(m.text)}${files(m)}</div></div>`;
+return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div></div>`;
+}).join('');
+const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
 
- const reqs=d.requests.map(r=>`<div class="note"><small>Demande à l’administrateur · ${esc(r.requested_by||'')} · ${fmtDate(r.created_at)}</small>${esc(r.situation)}</div>`+
-  (r.answer
-   ?`<div class="note hi"><small>Réponse de l’administrateur</small>${esc(r.answer)}</div>`+(adm?'':`<div class="acts"><button data-a="useAns" data-r="${r.id}">Utiliser comme base de réponse</button></div>`)
-   :adm
-    ?`<label class="fld">Votre réponse à l’agent<textarea id="ans-${r.id}"></textarea></label><div class="acts"><button data-a="adAns" data-r="${r.id}" data-t="${tk.id}">Envoyer la réponse</button></div>`
-    :`<div class="acts"><button class="g" data-a="remind">Relancer l’administrateur</button></div>`)).join('');
- const askForm=!adm&&!closed?`<label class="fld">Situation et décision demandée<textarea id="sit">Situation : ${esc(tk.category)} (#${tk.number}).\nDécision demandée : </textarea></label><div class="acts"><button class="g" data-a="adReq">Transmettre à l’administrateur</button></div>`:'';
- const reqCard=(reqs||askForm)?`<div class="card"><p class="sec">Demandes à l’administrateur</p>${reqs}${askForm}</div>`:'';
- const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
- // Actions de fin de traitement : toutes à la même hauteur. « Marquer résolu » clôt le ticket après la réponse.
- const acts=closed
-  ?'<div class="acts"><button class="g" data-a="reopen">Rouvrir le ticket</button></div>'
-  :`<div class="acts">
-     <button class="g" data-a="relance">Relancer</button>
-     <button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button>
-     <a class="btn g" href="${LB_LINK}" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>
-     ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}
-     <button class="btn-ok" data-a="resolve">Marquer résolu et archiver</button>
-    </div>
-    <p class="hint">Une fois la réponse envoyée, « Marquer résolu et archiver » clôt le ticket et le range dans les archives du mois. Si le client écrit de nouveau, le ticket revient automatiquement dans Tickets.</p>`;
+const reqs=d.requests.map(r=>`<div class="note"><small>Demande à l’administrateur · ${esc(r.requested_by||'')} · ${fmtDate(r.created_at)}</small>${esc(r.situation)}</div>`+
+(r.answer
+?`<div class="note hi"><small>Réponse de l’administrateur</small>${esc(r.answer)}</div>`+(adm?'':`<div class="acts"><button data-a="useAns" data-r="${r.id}">Utiliser comme base de réponse</button></div>`)
+:adm
+?`<label class="fld">Votre réponse à l’agent<textarea id="ans-${r.id}"></textarea></label><div class="acts"><button data-a="adAns" data-r="${r.id}" data-t="${tk.id}">Envoyer la réponse</button></div>`
+:`<div class="acts"><button class="g" data-a="remind">Relancer l’administrateur</button></div>`)).join('');
+const askForm=!adm&&!closed?`<label class="fld">Situation et décision demandée<textarea id="sit">Situation : ${esc(tk.category)} (#${tk.number}).\nDécision demandée : </textarea></label><div class="acts"><button class="g" data-a="adReq">Transmettre à l’administrateur</button></div>`:'';
+const reqCard=(reqs||askForm)?`<div class="card"><p class="sec">Demandes à l’administrateur</p>${reqs}${askForm}</div>`:'';
+const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
+// Actions de fin de traitement : toutes à la même hauteur. « Marquer résolu » clôt le ticket après la réponse.
+const acts=closed
+?'<div class="acts"><button class="g" data-a="reopen">Rouvrir le ticket</button></div>'
+:`<div class="acts">
+<button class="g" data-a="relance">Relancer</button>
+<button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button>
+<a class="btn g" href="${LB_LINK}" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>
+${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}
+<button class="btn-ok" data-a="resolve">Marquer résolu et archiver</button>
+</div>
+<p class="hint">Une fois la réponse envoyée, « Marquer résolu et archiver » clôt le ticket et le range dans les archives du mois. Si le client écrit de nouveau, le ticket revient automatiquement dans Tickets.</p>`;
 
- // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro converti en HTML.
- const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
- const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
+// Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro converti en HTML.
+const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
+const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
 
- // Signature : celle du membre connecté (page « Ma signature »), sinon la signature par défaut du service.
- const mySig=(t.me?.signature||'').trim();
- const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
+// Signature : celle du membre connecté (page « Ma signature »), sinon la signature par défaut du service.
+const mySig=(t.me?.signature||'').trim();
+const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
 
- const queuedBox=d.queued
-  ?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${linkify(d.queued.text)}</div>
-    <p class="hint">Le message partira à l’heure indiquée. Vous pouvez l’annuler avec le bandeau en haut de l’écran.</p>`
-  :'';
+const queuedBox=d.queued
+?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${linkify(d.queued.text)}</div>
+<p class="hint">Le message partira à l’heure indiquée. Vous pouvez l’annuler avec le bandeau en haut de l’écran.</p>`
+:'';
 
- const editor=`
- <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
- <div class="tools">
-  <button class="g rnd" data-a="fmtToggle" title="Mise en forme du texte">T</button>
-  <button class="g rnd" data-a="emoToggle" title="Emojis">😊</button>
-  <button class="g rnd" data-a="attPick" title="Joindre un fichier (PDF, Word, Excel, images…)">📎</button>
-  <input type="file" id="fi" multiple hidden accept="${ACCEPT}" data-c="attFile">
- </div>
- <div class="fmt" id="fmt" ${S.fmt?'':'hidden'}>${FMT}</div>
- <div class="pal" id="pal" hidden>${COLORS.map(c=>`<button class="sw" data-a="fxColor" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
- <div class="emo" id="emo" hidden>${EMOJIS.map(e=>`<button class="eb" data-a="emo" data-e="${e}">${e}</button>`).join('')}</div>
- <div class="acts" id="atl">${pend}</div>
- <p class="fld">Votre réponse, à partir du brouillon généré</p>
- <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
- <p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>
- <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
- <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
- <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
- <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
- <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
+const editor=`
+<label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
+<div class="tools">
+<button class="g rnd" data-a="fmtToggle" title="Mise en forme du texte">T</button>
+<button class="g rnd" data-a="emoToggle" title="Emojis">😊</button>
+<button class="g rnd" data-a="attPick" title="Joindre un fichier (PDF, Word, Excel, images…)">📎</button>
+<input type="file" id="fi" multiple hidden accept="${ACCEPT}" data-c="attFile">
+</div>
+<div class="fmt" id="fmt" ${S.fmt?'':'hidden'}>${FMT}</div>
+<div class="pal" id="pal" hidden>${COLORS.map(c=>`<button class="sw" data-a="fxColor" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
+<div class="emo" id="emo" hidden>${EMOJIS.map(e=>`<button class="eb" data-a="emo" data-e="${e}">${e}</button>`).join('')}</div>
+<div class="acts" id="atl">${pend}</div>
+<p class="fld">Votre réponse, à partir du brouillon généré</p>
+<div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
+<p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>
+<div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
+<p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
+<div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
+<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
+<p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
- const sensitiveNotice=tk.sensitive&&!d.queued
-  ?'<div class="notice">Ticket sensible : rédigez la réponse vous-même et relisez le message complet. Aucun brouillon automatique n’est généré.</div>'
-  :'';
+const sensitiveNotice=tk.sensitive&&!d.queued
+?'<div class="notice">Ticket sensible : rédigez la réponse vous-même et relisez le message complet. Aucun brouillon automatique n’est généré.</div>'
+:'';
 
- const composer=closed
-  ?`<p class="m">Ticket résolu${tk.resolved_at?' et archivé en '+esc(monthName(tk.resolved_at)):''}. Rouvrez-le pour répondre.</p>`
-  :`${tk.owner_id&&!mine?`<p class="m"><b>${esc(tk.owner)}</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>`:''}
- ${d.queued?queuedBox:`${sensitiveNotice}${editor}`}`;
+const composer=closed
+?`<p class="m">Ticket résolu${tk.resolved_at?' et archivé en '+esc(monthName(tk.resolved_at)):''}. Rouvrez-le pour répondre.</p>`
+:`${tk.owner_id&&!mine?`<p class="m"><b>${esc(tk.owner)}</b> a pris ce ticket en charge. Vous pouvez reprendre la prise en charge à l’envoi, après confirmation.</p>`:''}
+${d.queued?queuedBox:`${sensitiveNotice}${editor}`}`;
 
- // Historique du client : contenu du volet, affiché seulement quand il est ouvert.
- const hist=d.history.map((x,i)=>{
-  const open=(S.hopen&&S.hopen[x.id]!==undefined)?S.hopen[x.id]:i===0;
-  const body=x.sensitive
-   ?'<p class="m">Ticket sensible : contenu masqué ici. Ouvrez-le pour le consulter.</p>'
-   :(x.messages||[]).map(m=>`<div class="hmsg ${m.direction==='in'?'cl':'sp'}"><small>${m.direction==='in'?'Client':'Support'} · ${fmtDate(m.at)}</small>${linkify(m.text||'')}</div>`).join('')||'<p class="m">Aucun message.</p>';
-  return `<details class="hx" data-hid="${x.id}" ${open?'open':''}><summary><b>#${x.number}</b> · ${esc(x.category)} <span class="tag">${esc(x.status)}</span> <span class="sz">${fmtDate(x.created_at)}</span></summary>${body}<div class="acts"><button class="g" data-a="open" data-id="${x.id}">Ouvrir ce ticket</button></div></details>`;
- }).join('');
- const drawer=HIST_OPEN
-  ?`<div class="hist-back" data-a="histClose"></div>
-   <aside class="hist-drawer" role="dialog" aria-label="Historique du client">
-    <div class="hist-head"><b>Historique du client</b><button class="g" data-a="histClose">Fermer</button></div>
-    <div class="hist-body"><p class="m">${esc(tk.customer_email)} · ${d.history.length?d.history.length+' échange(s) précédent(s)':'Premier échange avec ce client.'}</p>${hist}</div>
-   </aside>`
-  :'';
+// Historique du client : contenu du volet, affiché seulement quand il est ouvert.
+const hist=d.history.map((x,i)=>{
+const open=(S.hopen&&S.hopen[x.id]!==undefined)?S.hopen[x.id]:i===0;
+const body=x.sensitive
+?'<p class="m">Ticket sensible : contenu masqué ici. Ouvrez-le pour le consulter.</p>'
+:(x.messages||[]).map(m=>`<div class="hmsg ${m.direction==='in'?'cl':'sp'}"><small>${m.direction==='in'?'Client':'Support'} · ${fmtDate(m.at)}</small>${linkify(m.text||'')}</div>`).join('')||'<p class="m">Aucun message.</p>';
+return `<details class="hx" data-hid="${x.id}" ${open?'open':''}><summary><b>#${x.number}</b> · ${esc(x.category)} <span class="tag">${esc(x.status)}</span> <span class="sz">${fmtDate(x.created_at)}</span></summary>${body}<div class="acts"><button class="g" data-a="open" data-id="${x.id}">Ouvrir ce ticket</button></div></details>`;
+}).join('');
+const drawer=HIST_OPEN
+?`<div class="hist-back" data-a="histClose"></div>
+<aside class="hist-drawer" role="dialog" aria-label="Historique du client">
+<div class="hist-head"><b>Historique du client</b><button class="g" data-a="histClose">Fermer</button></div>
+<div class="hist-body"><p class="m">${esc(tk.customer_email)} · ${d.history.length?d.history.length+' échange(s) précédent(s)':'Premier échange avec ce client.'}</p>${hist}</div>
+</aside>`
+:'';
 
- const events=d.events.map(e=>`<div class="kv"><span>${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')||'<p class="m">Aucun événement.</p>';
- return `<h1>${esc(tk.customer_name||'Client')} · #${tk.number}</h1>
- <p class="m">${esc(tk.subject)} · ${esc(tk.customer_email)}</p>
- <div class="col">
- <div class="card"><div class="facts">
-  <div><span>Catégorie</span>${esc(tk.category)}</div>
-  <div><span>Procédure du livret</span>${esc(tk.procedure)}</div>
-  <div><span>Niveau de confiance</span>${esc(tk.confidence)}</div>
-  <div><span>Pris en charge par</span>${tk.owner_id?`<b>${esc(tk.owner)}</b>`:'Non assigné'}</div>
-  <div><span>Macro source</span><select data-c="macro" ${closed?'disabled':''}>${macroOpts}</select></div>
- </div>
- <div class="acts"><span class="tag">${esc(tk.status)}</span>${closed?'':dueTag(tk.due_at)}${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
- <div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
- <div class="card"><p class="sec">Vérifications avant envoi</p>${checks||'<p class="m">Aucune vérification pour ce ticket.</p>'}</div>
- ${acts}
- ${dups?`<div class="card"><p class="sec">Doublons possibles</p>${dups}</div>`:''}
- ${reqCard}
- <div class="card"><p class="sec">Conversation</p>${thread}${reveal}<div class="sep"></div>${composer}</div>
- <div class="card"><p class="sec">Journal du ticket</p>${events}</div>
- </div>${drawer}`;
+const events=d.events.map(e=>`<div class="kv"><span>${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')||'<p class="m">Aucun événement.</p>';
+return `<h1>${esc(tk.customer_name||'Client')} · #${tk.number}</h1>
+<p class="m">${esc(tk.subject)} · ${esc(tk.customer_email)}</p>
+<div class="col">
+<div class="card"><div class="facts">
+<div><span>Catégorie</span>${esc(tk.category)}</div>
+<div><span>Procédure du livret</span>${esc(tk.procedure)}</div>
+<div><span>Niveau de confiance</span>${esc(tk.confidence)}</div>
+<div><span>Pris en charge par</span>${tk.owner_id?`<b>${esc(tk.owner)}</b>`:'Non assigné'}</div>
+<div><span>Macro source</span><select data-c="macro" ${closed?'disabled':''}>${macroOpts}</select></div>
+</div>
+<div class="acts"><span class="tag">${esc(tk.status)}</span>${closed?'':dueTag(tk.due_at)}${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
+<div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
+<div class="card"><p class="sec">Vérifications avant envoi</p>${checks||'<p class="m">Aucune vérification pour ce ticket.</p>'}</div>
+${acts}
+${dups?`<div class="card"><p class="sec">Doublons possibles</p>${dups}</div>`:''}
+${reqCard}
+<div class="card"><p class="sec">Conversation</p>${thread}${reveal}<div class="sep"></div>${composer}</div>
+<div class="card"><p class="sec">Journal du ticket</p>${events}</div>
+</div>${drawer}`;
 };
 
 async function tact(name,body,ok,id=S.tid){
- try{await api(`tickets?id=${id}&action=${name}`,{body:body||{}});if(ok)say(ok)}
- catch(e){say(e.message,false)}
- return load();
+try{await api(`tickets?id=${id}&action=${name}`,{body:body||{}});if(ok)say(ok)}
+catch(e){say(e.message,false)}
+return load();
 }
 
 // Demande d’envoi au serveur. Un message n’est jamais expédié tout de suite : il est programmé.
 async function queueSend(body){
- try{return await api(`tickets?id=${S.tid}&action=queue`,{body})}
- catch(e){
-  if(e.code==='owner'&&confirm(`${e.owner} a pris ce ticket en charge. Reprendre la prise en charge pour répondre ?`))
-   return api(`tickets?id=${S.tid}&action=queue`,{body:{...body,takeover:true}});
-  throw e;
- }
+try{return await api(`tickets?id=${S.tid}&action=queue`,{body})}
+catch(e){
+if(e.code==='owner'&&confirm(`${e.owner} a pris ce ticket en charge. Reprendre la prise en charge pour répondre ?`))
+return api(`tickets?id=${S.tid}&action=queue`,{body:{...body,takeover:true}});
+throw e;
+}
 }
 
 async function draftAct(name,body,ok){
- await flush();
- try{await api(`tickets?id=${S.tid}&action=${name}`,{body});say(ok)}
- catch(e){
-  if(e.code==='draft_modified'){
-   if(confirm(e.message)){
-    try{await api(`tickets?id=${S.tid}&action=${name}`,{body:{...body,force:true}});say(ok)}
-    catch(e2){say(e2.message,false)}
-   }else say('Opération annulée.',false);
-  }else say(e.message,false);
- }
- return load();
+await flush();
+try{await api(`tickets?id=${S.tid}&action=${name}`,{body});say(ok)}
+catch(e){
+if(e.code==='draft_modified'){
+if(confirm(e.message)){
+try{await api(`tickets?id=${S.tid}&action=${name}`,{body:{...body,force:true}});say(ok)}
+catch(e2){say(e2.message,false)}
+}else say('Opération annulée.',false);
+}else say(e.message,false);
+}
+return load();
 }
 
 reg.act.open=el=>go('ticket',{tid:+el.dataset.id});
@@ -364,140 +396,140 @@ reg.act.histClose=()=>{HIST_OPEN=false;return load()};
 
 // Message long : déplie ou replie le texte sans recharger la fiche.
 reg.act.more=el=>{
- const id=el.dataset.id,box=el.previousElementSibling;
- const open=!OPEN.has(id);
- open?OPEN.add(id):OPEN.delete(id);
- box?.classList.toggle('open',open);
- el.textContent=open?'Réduire':'Voir la suite';
+const id=el.dataset.id,box=el.previousElementSibling;
+const open=!OPEN.has(id);
+open?OPEN.add(id):OPEN.delete(id);
+box?.classList.toggle('open',open);
+el.textContent=open?'Réduire':'Voir la suite';
 };
 
 // ---------- Éditeur : mise en forme, emojis, pièces jointes ----------
 const ex=(c,v=null)=>document.execCommand(c,false,v);
 const block=tag=>{
- const cur=String(document.queryCommandValue('formatBlock')||'').toLowerCase().replace(/[<>]/g,'');
- ex('formatBlock',cur===tag?'<p>':`<${tag}>`);
+const cur=String(document.queryCommandValue('formatBlock')||'').toLowerCase().replace(/[<>]/g,'');
+ex('formatBlock',cur===tag?'<p>':`<${tag}>`);
 };
 
 // Le bouton T affiche ou masque la barre sans recharger la page (le texte saisi reste intact).
 reg.act.fmtToggle=()=>{
- S.fmt=!S.fmt;
- $('#fmt')?.toggleAttribute('hidden',!S.fmt);
- if(!S.fmt)$('#pal')?.setAttribute('hidden','');
+S.fmt=!S.fmt;
+$('#fmt')?.toggleAttribute('hidden',!S.fmt);
+if(!S.fmt)$('#pal')?.setAttribute('hidden','');
 };
 reg.act.emoToggle=()=>{$('#emo')?.toggleAttribute('hidden')};
 reg.act.attPick=()=>{$('#fi')?.click()};
 
 reg.act.fx=el=>{
- const ed=$('#dr');if(!ed)return;
- const k=el.dataset.cmd;
- if(k==='color'){$('#pal')?.toggleAttribute('hidden');return}
- ed.focus();
- switch(k){
-  case 'h':block('h3');break;
-  case 'quote':block('blockquote');break;
-  case 'bold':case 'italic':case 'underline':ex(k);break;
-  case 'ul':ex('insertUnorderedList');break;
-  case 'ol':ex('insertOrderedList');break;
-  case 'indent':case 'outdent':ex(k);break;
-  case 'hr':ex('insertHorizontalRule');break;
-  case 'code':{
-   const s=String(getSelection()).replace(/\s+/g,' ').trim();
-   ex('insertHTML',`<code>${esc(s||'code')}</code>&nbsp;`);
-   break;
-  }
-  case 'table':{
-   const sel=getSelection(),rng=sel.rangeCount?sel.getRangeAt(0).cloneRange():null;
-   const v=prompt('Colonnes x lignes (par exemple 3x2) :','2x2');
-   if(!v)return;
-   const m=v.toLowerCase().match(/^\s*(\d{1,2})\s*[x×]\s*(\d{1,2})\s*$/);
-   if(!m){alert('Format attendu : 3x2 (colonnes x lignes).');return}
-   const c=Math.min(+m[1],6),r=Math.min(+m[2],12);
-   ed.focus();
-   if(rng){sel.removeAllRanges();sel.addRange(rng)}
-   ex('insertHTML','<table><tbody>'+('<tr>'+'<td>&nbsp;</td>'.repeat(c)+'</tr>').repeat(r)+'</tbody></table><p><br></p>');
-   break;
-  }
- }
- touched();
+const ed=$('#dr');if(!ed)return;
+const k=el.dataset.cmd;
+if(k==='color'){$('#pal')?.toggleAttribute('hidden');return}
+ed.focus();
+switch(k){
+case 'h':block('h3');break;
+case 'quote':block('blockquote');break;
+case 'bold':case 'italic':case 'underline':ex(k);break;
+case 'ul':ex('insertUnorderedList');break;
+case 'ol':ex('insertOrderedList');break;
+case 'indent':case 'outdent':ex(k);break;
+case 'hr':ex('insertHorizontalRule');break;
+case 'code':{
+const s=String(getSelection()).replace(/\s+/g,' ').trim();
+ex('insertHTML',`<code>${esc(s||'code')}</code> `);
+break;
+}
+case 'table':{
+const sel=getSelection(),rng=sel.rangeCount?sel.getRangeAt(0).cloneRange():null;
+const v=prompt('Colonnes x lignes (par exemple 3x2) :','2x2');
+if(!v)return;
+const m=v.toLowerCase().match(/^\s*(\d{1,2})\s*[x×]\s*(\d{1,2})\s*$/);
+if(!m){alert('Format attendu : 3x2 (colonnes x lignes).');return}
+const c=Math.min(+m[1],6),r=Math.min(+m[2],12);
+ed.focus();
+if(rng){sel.removeAllRanges();sel.addRange(rng)}
+ex('insertHTML','<table><tbody>'+('<tr>'+'<td> </td>'.repeat(c)+'</tr>').repeat(r)+'</tbody></table><p><br></p>');
+break;
+}
+}
+touched();
 };
 reg.act.fxColor=el=>{
- const ed=$('#dr');if(!ed)return;
- ed.focus();
- ex('styleWithCSS',true);ex('foreColor',el.dataset.col);ex('styleWithCSS',false);
- $('#pal')?.setAttribute('hidden','');
- touched();
+const ed=$('#dr');if(!ed)return;
+ed.focus();
+ex('styleWithCSS',true);ex('foreColor',el.dataset.col);ex('styleWithCSS',false);
+$('#pal')?.setAttribute('hidden','');
+touched();
 };
 reg.act.emo=el=>{
- const ed=$('#dr');if(!ed)return;
- ed.focus();ex('insertText',el.dataset.e);touched();
+const ed=$('#dr');if(!ed)return;
+ed.focus();ex('insertText',el.dataset.e);touched();
 };
 
 // Téléversement : chaque fichier est envoyé à part. Un refus du stockage arrête la série avec un message clair.
 reg.chg.attFile=async el=>{
- const list=[...el.files];el.value='';
- if(!list.length)return;
- const tid=S.tid;
- dirty=true;await flush();
- let ok=0,err='';
- let count=document.querySelectorAll('#atl span[data-id]').length;
- let total=(S.ticket?.pending||[]).reduce((n,a)=>n+(a.size||0),0);
- for(const f of list){
-  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo : il n’a pas été joint.`;continue}
-  if(count>=MAX_PENDING){err=`Maximum ${MAX_PENDING} pièces jointes par message.`;break}
-  if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message. Les fichiers suivants n’ont pas été joints.';break}
-  try{
-   const data=await readB64(f);
-   await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime:f.type||'application/octet-stream',data}});
-   ok++;count++;total+=f.size;
-  }catch(e){
-   err=e.code==='storage'
-    ? e.message
-    : `« ${f.name} » n’a pas pu être joint : ${e.message}`;
-   if(e.code==='storage')break;
-  }
- }
- if(err)say(err,false);else say(ok>1?`${ok} fichiers joints.`:'Fichier joint.');
- return load();
+const list=[...el.files];el.value='';
+if(!list.length)return;
+const tid=S.tid;
+dirty=true;await flush();
+let ok=0,err='';
+let count=document.querySelectorAll('#atl span[data-id]').length;
+let total=(S.ticket?.pending||[]).reduce((n,a)=>n+(a.size||0),0);
+for(const f of list){
+if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo : il n’a pas été joint.`;continue}
+if(count>=MAX_PENDING){err=`Maximum ${MAX_PENDING} pièces jointes par message.`;break}
+if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message. Les fichiers suivants n’ont pas été joints.';break}
+try{
+const data=await readB64(f);
+await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime:f.type||'application/octet-stream',data}});
+ok++;count++;total+=f.size;
+}catch(e){
+err=e.code==='storage'
+? e.message
+: `« ${f.name} » n’a pas pu être joint : ${e.message}`;
+if(e.code==='storage')break;
+}
+}
+if(err)say(err,false);else say(ok>1?`${ok} fichiers joints.`:'Fichier joint.');
+return load();
 };
 reg.act.attDel=async el=>{
- await flush();
- try{await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id:+el.dataset.id}})}
- catch(e){say(e.message,false)}
- return load();
+await flush();
+try{await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id:+el.dataset.id}})}
+catch(e){say(e.message,false)}
+return load();
 };
 
 // Envoi : une note part tout de suite ; une réponse est programmée côté serveur (annulable pendant SEND_DELAY secondes).
 reg.act.send=async()=>{
- if(BUSY)return;
- const ed=$('#dr');
- const text=(ed?.innerText||'').trim();
- if(!text){say('Écrivez un message avant d’envoyer.',false);return load()}
- if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
- const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked;
- const html=ed.innerHTML;
- BUSY=true;
- try{
-  dirty=true;await flush();
-  const r=await queueSend({html,note,read_confirmed:read});
-  if(r.note){say('Note interne ajoutée.');return load()}
-  armUndo(id,r.id,r.send_at);
-  say('');
-  return load();
- }catch(e){say(e.message,false);return load()}
- finally{BUSY=false}
+if(BUSY)return;
+const ed=$('#dr');
+const text=(ed?.innerText||'').trim();
+if(!text){say('Écrivez un message avant d’envoyer.',false);return load()}
+if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
+const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked;
+const html=ed.innerHTML;
+BUSY=true;
+try{
+dirty=true;await flush();
+const r=await queueSend({html,note,read_confirmed:read});
+if(r.note){say('Note interne ajoutée.');return load()}
+armUndo(id,r.id,r.send_at);
+say('');
+return load();
+}catch(e){say(e.message,false);return load()}
+finally{BUSY=false}
 };
 
 // Annulation : le texte revient dans l’éditeur du ticket, prêt à être corrigé.
 reg.act.undo=async()=>{
- const u=S.undo;
- if(!u)return load();
- clearTimeout(u.t);S.undo=null;
- try{
-  const r=await api(`tickets?id=${u.tid}&action=cancel`,{body:{id:u.pid}});
-  say(r.gone?'Le message est déjà parti.':'Envoi annulé. Votre message est revenu dans l’éditeur pour être relu.',!r.gone);
- }catch(e){say(e.message,false)}
- if(S.view!=='ticket'||S.tid!==u.tid)return go('ticket',{tid:u.tid});
- return load();
+const u=S.undo;
+if(!u)return load();
+clearTimeout(u.t);S.undo=null;
+try{
+const r=await api(`tickets?id=${u.tid}&action=cancel`,{body:{id:u.pid}});
+say(r.gone?'Le message est déjà parti.':'Envoi annulé. Votre message est revenu dans l’éditeur pour être relu.',!r.gone);
+}catch(e){say(e.message,false)}
+if(S.view!=='ticket'||S.tid!==u.tid)return go('ticket',{tid:u.tid});
+return load();
 };
 
 reg.act.prev=async()=>{dirty=true;await flush();S.prevOpen=!S.prevOpen;return load()};
@@ -509,19 +541,19 @@ reg.act.unlabel=el=>tact('label',{label:el.dataset.l,on:false},'Étiquette retir
 reg.act.urgent=()=>tact('urgent',{urgent:!S.ticket.urgent},S.ticket.urgent?'Urgence retirée.':'Ticket marqué urgent.');
 reg.act.notSpam=()=>tact('not-spam',{},'Reclassé : pas du spam.');
 reg.act.resolve=()=>confirm('Clore ce ticket comme résolu ? Il sera classé dans les archives du mois en cours. Un nouveau message du client le rouvrira automatiquement.')
- ?tact('resolve',{},'Ticket résolu et classé dans les archives de '+monthName(Date.now())+'.'):load();
+?tact('resolve',{},'Ticket résolu et classé dans les archives de '+monthName(Date.now())+'.'):load();
 reg.act.reopen=()=>tact('reopen',{},'Ticket rouvert.');
 reg.act.merge=el=>confirm('Fusionner ce ticket dans celui-ci ?')?tact('merge',{from:+el.dataset.from},'Tickets fusionnés.'):load();
 reg.act.adReq=()=>tact('admin-request',{situation:($('#sit')?.value||'').trim()},'Demande envoyée à l’administrateur.');
 reg.act.remind=()=>tact('admin-remind',{},'Relance envoyée à l’administrateur.');
 reg.act.useAns=el=>tact('use-answer',{request_id:+el.dataset.r},'Réponse copiée dans le brouillon.');
 reg.act.adAns=async el=>{
- const r=el.dataset.r;
- try{
-  await api(`tickets?id=${el.dataset.t}&action=admin-answer`,{body:{request_id:+r,answer:($('#ans-'+r)?.value||'').trim()}});
-  say('Réponse envoyée à l’agent.');
- }catch(e){say(e.message,false)}
- return load();
+const r=el.dataset.r;
+try{
+await api(`tickets?id=${el.dataset.t}&action=admin-answer`,{body:{request_id:+r,answer:($('#ans-'+r)?.value||'').trim()}});
+say('Réponse envoyée à l’agent.');
+}catch(e){say(e.message,false)}
+return load();
 };
 
 reg.chg.macro=el=>draftAct('macro',{macro_id:el.value===''?null:Number(el.value)},'Brouillon mis à jour avec la macro choisie.');
