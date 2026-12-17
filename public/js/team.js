@@ -1,4 +1,4 @@
-// Équipe (propriétaire) et disponibilité (tous).
+// Équipe (propriétaire), disponibilité (tous) et signature personnelle (tous).
 import {$,esc,S,api,reg,say,load,refreshMe,resetHistory,isOwner} from './core.js';
 
 reg.views.equipe=async()=>{
@@ -36,6 +36,26 @@ reg.views.dispo=async()=>{
  const urgent=all.items.filter(x=>x.urgent&&x.status!=='Résolu');
  html+=`<div class="card"><p class="sec">Demandes urgentes</p><p class="m">Elles restent visibles pour toute l’équipe, même pendant une absence.</p>${urgent.map(x=>`<button class="row" data-a="open" data-id="${x.id}"><span>#${x.number} · ${esc(x.customer_name||'Client')}</span><span class="tag">${esc(x.status)}</span></button>`).join('')||'<p class="m">Aucune demande urgente.</p>'}</div>`;
  return html;
+};
+
+// Signature personnelle : propre à chaque membre, figée sur chaque réponse au moment de l’envoi.
+reg.views.signature=async()=>{
+ const t=await api('team');
+ const cur=t.me.signature||'';
+ return `<h1>Ma signature</h1>
+ <div class="card"><p class="sec">Signature de vos réponses</p>
+ <p class="m">Cette signature apparaît sous chaque message que vous envoyez au client. Elle est propre à votre compte. Si le champ est vide, la signature par défaut (votre nom · nom du service) est utilisée.</p>
+ <label class="fld">Votre signature (500 caractères maximum)
+  <textarea id="msig" maxlength="500" placeholder="Frédéric Barbey&#10;Conseiller SAV · Précieux">${esc(cur)}</textarea>
+ </label>
+ <div class="acts"><button data-a="saveSig">Enregistrer ma signature</button></div>
+ <p class="hint">Les sauts de ligne sont conservés. Les messages déjà envoyés ne sont pas modifiés.</p></div>`;
+};
+
+reg.act.saveSig=async()=>{
+ try{await api('team?action=signature',{body:{signature:$('#msig').value}});say('Signature enregistrée.')}
+ catch(e){say(e.message,false)}
+ return load();
 };
 
 reg.act.absence=async el=>{
