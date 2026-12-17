@@ -11,9 +11,10 @@ async function overview(sv,me){
   from users u where u.service_id=$1 and u.verified=true and u.removed_at is null
   order by (u.role='owner') desc, u.created_at`,[sv.id])).rows;
  const invites=(await q('select email,name,expires_at from invites where service_id=$1 and expires_at>now() order by expires_at',[sv.id])).rows;
+ const mine=(await q('select signature from users where id=$1',[me.id])).rows[0];
  return {
   service:{name:sv.name},
-  me:{id:me.id,name:fullName(me),role:me.role,absent:me.absent,absent_msg:me.absent_msg},
+  me:{id:me.id,name:fullName(me),role:me.role,absent:me.absent,absent_msg:me.absent_msg,signature:mine?.signature||''},
   members:members.map(m=>({id:m.id,name:fullName(m),email:m.email,role:m.role,absent:m.absent,absent_msg:m.absent_msg,open_tickets:m.open_tickets})),
   invites
  };
@@ -63,6 +64,13 @@ export default async function h(req,res){
    const absent=!!b.absent;
    await q('update users set absent=$2,absent_msg=$3,absent_since=$4,absent_alerted=false where id=$1',
     [me.id,absent,absent?clip(b.msg,200):'',absent?new Date():null]);
+   return res.json({ok:true});
+  }
+
+  // Signature personnelle : propre au compte, accessible à tous les membres. Texte brut, 500 caractères maximum.
+  case 'signature':{
+   const sig=String(b.signature??'').replace(/\r/g,'').trim().slice(0,500);
+   await q('update users set signature=$2 where id=$1',[me.id,sig]);
    return res.json({ok:true});
   }
 
