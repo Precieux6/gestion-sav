@@ -1,5 +1,5 @@
 /* Espace de travail : menu latéral, carte d’identité, sélecteur d’espace, échéances, page Macros.
-   Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css). */
+Chargé après app.css. Toutes les couleurs viennent du thème existant (variables de app.css). */
 
 /* Menu latéral élargi pour que la carte et le sélecteur tiennent sans être coupés */
 .app{grid-template-columns:272px minmax(0,1fr)}
@@ -74,21 +74,30 @@ aside{padding:18px 14px}
 .lib-val{overflow-wrap:anywhere;color:var(--m)}
 .lib-val a{color:var(--or)}
 
+/* Rendu propre des messages entrants et des citations repliables */
+.mail-main{line-height:1.55;overflow-wrap:anywhere}
+.mail-main a,.mail-quote-body a{color:var(--or);overflow-wrap:anywhere}
+.mail-quote{margin-top:10px;border-top:.5px dashed var(--line);padding-top:8px}
+.mail-quote summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--m);background:var(--card2);border:.5px solid var(--line);border-radius:999px;padding:4px 10px;user-select:none}
+.mail-quote summary:hover{color:var(--tx);border-color:var(--or)}
+.mail-quote-body{margin-top:8px;padding:10px 12px;border-left:2px solid var(--or);background:rgba(255,255,255,.35);border-radius:0 8px 8px 0;font-size:13px;line-height:1.5;color:var(--m);overflow-wrap:anywhere}
+.mail-quote-body strong{color:var(--tx);font-weight:600}
+
 /* Sur tablette : la liste passe au-dessus de l’éditeur, en lignes */
 @media (max-width:1000px){
- .mac-layout{grid-template-columns:1fr}
- .mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
- .mac-new{flex:1 0 100%}
- .mac-item{width:auto;flex:1 1 200px}
+.mac-layout{grid-template-columns:1fr}
+.mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
+.mac-new{flex:1 0 100%}
+.mac-item{width:auto;flex:1 1 200px}
 }
 
 /* Sur tablette et téléphone, le menu redevient une barre pleine largeur */
 @media (max-width:900px){
- .app{grid-template-columns:1fr}
- .idcard{width:100%}
+.app{grid-template-columns:1fr}
+.idcard{width:100%}
 }
 @media (max-width:640px){
- .mac-fields{grid-template-columns:1fr}
- .lib-head{display:none}
- .lib-row{grid-template-columns:1fr}
+.mac-fields{grid-template-columns:1fr}
+.lib-head{display:none}
+.lib-row{grid-template-columns:1fr}
 }
