@@ -3,7 +3,7 @@ import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,L
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
-const FMT=[['h','H','Titre'],['bold','<b>B</b>','Gras'],['italic','<i>I</i>','Italique'],['underline','<u>U</u>','Souligné'],
+const FMT=[['h','H','Titre'],['bold','<b>B</b>','Gras'],['italic','<em style="font-style:italic;font-family:Georgia,serif">I</em>','Italique'],['underline','<u>U</u>','Souligné'],
 ['color','<span style="color:var(--or)">A</span>','Couleur du texte'],['ul','• Liste','Liste à puces'],['ol','1. Liste','Liste numérotée'],
 ['outdent','⇤','Réduire le retrait'],['indent','⇥','Augmenter le retrait'],['quote','“ ”','Citation'],
 ['code','</>','Code'],['hr','—','Ligne de séparation'],['table','▦','Tableau']]
@@ -81,7 +81,6 @@ continue;
 }
 const nextUrl=consumeUrlBlock(lines,i+1);
 if(nextUrl&&!/^https?:\/\//i.test(trimmed)){
-// Si la ligne se termine par "Cliquez ici." ou "cliquez sur le lien ci-dessous.", on ancre proprement.
 const cleanLabel=trimmed
 .replace(/^\*+|\*+$/g,'')
 .replace(/\.+$/,'')
@@ -316,7 +315,11 @@ const tl=tk.labels||[];
 const labs=tl.map(l=>`<span class="tag">${esc(l)}${closed?'':` <a href="#" class="x" data-a="unlabel" data-l="${esc(l)}">×</a>`}</span>`).join('');
 const freeLabs=lab.labels.filter(l=>!tl.includes(l));
 const addLab=!closed&&freeLabs.length?`<select data-c="label"><option value="">+ Étiquette</option>${freeLabs.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:'';
-const checks=(tk.checks||[]).map((c,i)=>`<label class="chk"><input type="checkbox" data-c="check" data-i="${i}" ${c.done?'checked':''} ${closed?'disabled':''}> ${esc(c.label)}</label>`).join('');
+
+// Signature : celle du membre connecté (page « Ma signature »), sinon la signature par défaut du service.
+const mySig=(t.me?.signature||'').trim();
+const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
+const sigTextPlain=mySig||`${me.name} ${me.surname||''} · ${S.sv?.name||''}`.trim();
 
 // Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
 const files=m=>{
@@ -327,7 +330,10 @@ const thread=d.messages.map(m=>{
 const len=(m.text||'').length;
 if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div>`;
 if(m.direction==='in')return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${m.html?boxed(m.id,m.html,len):m.text==null?'Message masqué dans cette vue.':formatIncoming(m.text)}${files(m)}</div></div>`;
-return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||linkify(m.text||''),len)}${files(m)}</div></div>`;
+const baseBody=m.html||linkify(m.text||'');
+const hasSig=sigTextPlain&&String(m.text||'').includes(sigTextPlain);
+const withSig=hasSig?baseBody:`${baseBody}<div class="mail-sig">— ${sig}</div>`;
+return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}</div></div>`;
 }).join('');
 const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
 
@@ -356,13 +362,10 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
 const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
 const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
 
-// Signature : celle du membre connecté (page « Ma signature »), sinon la signature par défaut du service.
-const mySig=(t.me?.signature||'').trim();
-const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
-
 const queuedBox=d.queued
 ?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${linkify(d.queued.text)}</div>
-<p class="hint">Le message partira à l’heure indiquée. Vous pouvez l’annuler avec le bandeau en haut de l’écran.</p>`
+<div class="acts"><button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>
+<p class="hint">Le message partira à l’heure indiquée. Cliquez sur « Annuler l’envoi et modifier » pour le ramener dans l’éditeur.</p>`
 :'';
 
 const editor=`
@@ -383,7 +386,7 @@ const editor=`
 <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
-<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<p>— ${sig}</p>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
+<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
 <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
 const sensitiveNotice=tk.sensitive&&!d.queued
@@ -424,7 +427,6 @@ return `<h1>${esc(tk.customer_name||'Client')} · #${tk.number}</h1>
 </div>
 <div class="acts"><span class="tag">${esc(tk.status)}</span>${closed?'':dueTag(tk.due_at)}${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
 <div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
-<div class="card"><p class="sec">Vérifications avant envoi</p>${checks||'<p class="m">Aucune vérification pour ce ticket.</p>'}</div>
 ${acts}
 ${dups?`<div class="card"><p class="sec">Doublons possibles</p>${dups}</div>`:''}
 ${reqCard}
