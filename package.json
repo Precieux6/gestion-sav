@@ -22,5 +22,10 @@
     "pg": "^8.11.0",
     "read-excel-file": "^5.8.0",
     "sanitize-html": "2.13.1"
+  },
+  "overrides": {
+    "sanitize-html": {
+      "htmlparser2": "10.1.0"
+    }
   }
 }
