@@ -6,7 +6,7 @@ export const ago=m=>m<60?`${m} min`:m<1440?`${Math.round(m/60)} h`:`${Math.round
 export const STAT=['Nouveau','Brouillon prêt','Envoyé','Résolu','Transmis à l’administrateur'];
 export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible'],['acces','Accès aux formations'],['webinaire','Webinaires'],['spam','Démarchage / spam']];
 // [vue, libellé, réservée au propriétaire]
-export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['archives','Archives',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
+export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['archives','Archives',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['signature','Ma signature',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
 export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['created','Nouveau ticket reçu (tous les membres)'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
