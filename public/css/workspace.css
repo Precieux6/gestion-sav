@@ -85,6 +85,10 @@ aside{padding:18px 14px}
 .mail-quote-body{margin-top:8px;padding:10px 12px;border-left:2px solid var(--or);background:rgba(255,255,255,.35);border-radius:0 8px 8px 0;font-size:13px;line-height:1.5;color:var(--m);overflow-wrap:anywhere}
 .mail-quote-body strong{color:var(--tx);font-weight:600}
 
+/* Signature en bas des messages support et boutons d’édition */
+.mail-sig{margin-top:8px;padding-top:6px;border-top:.5px solid rgba(255,255,255,.18);font-size:12px;opacity:.9}
+.fb{font-style:normal}
+
 /* Sur tablette : la liste passe au-dessus de l’éditeur, en lignes */
 @media (max-width:1000px){
 .mac-layout{grid-template-columns:1fr}
