@@ -1,5 +1,5 @@
 // Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert.
-import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK} from './core.js';
+import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -156,6 +156,17 @@ const d=new Date(iso);
 return d<Date.now()
 ?'<span class="tag late">Délai dépassé</span>'
 :`<span class="tag due">Répondre avant ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span>`;
+};
+
+// Type d’aperçu d’une pièce jointe : image, PDF, ou null (téléchargement seul).
+const PREVIEW={'image/png':'image','image/jpeg':'image','image/gif':'image','image/webp':'image','application/pdf':'pdf'};
+const previewKind=a=>{
+const m=String(a.mime||'').toLowerCase();
+if(PREVIEW[m])return PREVIEW[m];
+const ext=(String(a.filename||'').toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
+if(['png','jpg','jpeg','gif','webp'].includes(ext))return 'image';
+if(ext==='pdf')return 'pdf';
+return null;
 };
 
 // Raccourcis et bibliothèque, chargés avec la fiche : mêmes règles que le serveur.
@@ -321,9 +332,18 @@ const mySig=(t.me?.signature||'').trim();
 const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
 const sigTextPlain=mySig||`${me.name} ${me.surname||''} · ${S.sv?.name||''}`.trim();
 
-// Téléchargement passe par la route des tickets : une seule fonction serverless par fichier de api/.
+// Pièces jointes reçues et envoyées : image ou PDF en aperçu (miniature pour les images), autres types en lien de téléchargement.
 const files=m=>{
-const l=(m.attachments||[]).map(a=>`<a class="att" href="/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`).join('');
+const l=(m.attachments||[]).map(a=>{
+const base=`/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}`;
+const kind=previewKind(a);
+if(!kind)return `<a class="att" href="${base}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`;
+const url=`${base}&inline=1`;
+const thumb=kind==='image'
+?`<button class="att-thumb" data-a="preview" data-k="image" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}"><img src="${esc(url)}" alt="${esc(a.filename)}" loading="lazy"></button>`
+:'';
+return `${thumb}<button class="att" data-a="preview" data-k="${kind}" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}">👁 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></button>`;
+}).join('');
 return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
 };
 const thread=d.messages.map(m=>{
@@ -481,6 +501,18 @@ box?.classList.toggle('open',open);
 el.textContent=open?'Réduire':'Voir la suite';
 };
 
+// Aperçu d’une pièce jointe dans une fenêtre : image ou PDF, avec bouton de téléchargement.
+reg.act.preview=el=>{
+const url=el.dataset.url,dl=el.dataset.dl,name=el.dataset.n;
+const body=el.dataset.k==='pdf'
+?`<iframe class="prev-frame" src="${url}" title="${esc(name)}"></iframe>`
+:`<div class="prev-img"><img src="${url}" alt="${esc(name)}"></div>`;
+openModal(`<div class="mbox preview">
+<div class="mbody prev-body"><p class="t">${esc(name)}</p>${body}</div>
+<div class="mfoot"><a class="btn" href="${dl}" download>Télécharger</a><button class="g" data-a="closeModal">Fermer</button></div>
+</div>`);
+};
+
 // ---------- Éditeur : mise en forme, emojis, pièces jointes ----------
 const ex=(c,v=null)=>document.execCommand(c,false,v);
 const block=tag=>{
@@ -512,7 +544,7 @@ case 'indent':case 'outdent':ex(k);break;
 case 'hr':ex('insertHorizontalRule');break;
 case 'code':{
 const s=String(getSelection()).replace(/\s+/g,' ').trim();
-ex('insertHTML',`<code>${esc(s||'code')}</code> `);
+ex('insertHTML',`<code>${esc(s||'code')}</code> `);
 break;
 }
 case 'table':{
@@ -524,7 +556,7 @@ if(!m){alert('Format attendu : 3x2 (colonnes x lignes).');return}
 const c=Math.min(+m[1],6),r=Math.min(+m[2],12);
 ed.focus();
 if(rng){sel.removeAllRanges();sel.addRange(rng)}
-ex('insertHTML','<table><tbody>'+('<tr>'+'<td> </td>'.repeat(c)+'</tr>').repeat(r)+'</tbody></table><p><br></p>');
+ex('insertHTML','<table><tbody>'+('<tr>'+'<td> </td>'.repeat(c)+'</tr>').repeat(r)+'</tbody></table><p><br></p>');
 break;
 }
 }
