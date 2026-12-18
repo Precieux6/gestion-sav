@@ -12,7 +12,8 @@ export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
 export const SEND_DELAY=60;
 
-export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{}};
+// menu : état du tiroir mobile, conservé d’un rendu à l’autre.
+export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -56,9 +57,9 @@ function shell(body){
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
- return `<div class="app">
+ return `<div class="app${S.menu?' menu-open':''}">
  <aside id="side" aria-label="Menu">
-  <div class="side-head"><div class="brand">SAV · Votre espace</div><button class="g side-close" data-a="menuClose" aria-label="Fermer le menu">✕</button></div>
+  <div class="side-head"><div class="brand">SAV · Votre espace</div><button class="g side-close" data-a="menuClose" aria-label="Fermer le menu" title="Fermer le menu">✕ Fermer</button></div>
   ${idCard()}
   <nav class="nav">${nav}</nav>
   <div class="grow"></div>
@@ -68,7 +69,7 @@ function shell(body){
  <div class="scrim" data-a="menuClose" aria-hidden="true"></div>
  <div class="main">
   <header class="mobbar">
-   <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="false">☰</button>
+   <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="${S.menu?'true':'false'}">☰</button>
    <span class="brand">SAV · Votre espace</span>
   </header>
   <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
@@ -77,15 +78,24 @@ function shell(body){
 </div>`;
 }
 
+// Change l’état du tiroir et met à jour le cadre sans recharger la vue.
+const setMenu=open=>{
+ S.menu=!!open;
+ const app=document.querySelector('.app');
+ if(app)app.classList.toggle('menu-open',S.menu);
+ document.querySelector('.menu-btn')?.setAttribute('aria-expanded',String(S.menu));
+};
+
 export function go(v,o={}){
  const tid=o.tid??null;
  if(!o.noPush&&(S.view!==v||S.tid!==tid))HIST.push({view:S.view,tid:S.tid});
- S.view=v;S.tid=tid;S.msg='';S.reveal=false;S.editMacro=null;S.prevOpen=false;
+ S.view=v;S.tid=tid;S.msg='';S.reveal=false;S.editMacro=null;S.prevOpen=false;S.menu=false;
  if(v==='archives')S.archive='';
  return load();
 }
 export function back(){
  const p=HIST.pop();
+ S.menu=false;
  if(!p)return go(isOwner()?'dash':'tickets',{noPush:true});
  S.view=p.view;S.tid=p.tid;S.msg='';S.reveal=false;S.prevOpen=false;
  return load();
@@ -127,19 +137,12 @@ setInterval(()=>{
 },500);
 window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.returnValue=''}});
 
-// Tiroir du menu (tablette et téléphone) : ouverture, fermeture.
-const menuOpen=()=>!!document.querySelector('.app')?.classList.contains('menu-open');
-const setMenu=open=>{
- const app=document.querySelector('.app');
- if(!app)return;
- app.classList.toggle('menu-open',open);
- document.querySelector('.menu-btn')?.setAttribute('aria-expanded',String(open));
-};
+const menuOpen=()=>!!S.menu;
 
 reg.act.go=el=>{setMenu(false);return go(el.dataset.v)};
 reg.act.back=()=>back();
-reg.act.menu=()=>setMenu(!menuOpen());
-reg.act.menuClose=()=>setMenu(false);
+reg.act.menu=()=>{setMenu(!menuOpen());};
+reg.act.menuClose=()=>{setMenu(false);};
 reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
@@ -149,7 +152,7 @@ reg.chg.workspace=async el=>{
  S.me=await api('auth?action=me');
  const t=await api('team');
  S.sv={name:t.service.name};
- S.ws=null;S.view=S.me.role==='owner'?'dash':'tickets';S.tid=null;S.q='';
+ S.ws=null;S.view=S.me.role==='owner'?'dash':'tickets';S.tid=null;S.q='';S.menu=false;
  resetHistory();
  say('Espace : '+t.service.name+'.');
  return load();
