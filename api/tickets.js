@@ -23,6 +23,16 @@ const MAX_PENDING=8;
 const BLOCKED=/\.(exe|bat|cmd|scr|js|vbs|msi|com|ps1|sh|jar|dll|reg|lnk)$/i;
 const B64=/^[A-Za-z0-9+/=\s]+$/;
 
+// Types affichables dans le navigateur. Tout autre type reste un téléchargement forcé.
+const SAFE_EXT={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.pdf':'application/pdf'};
+const SAFE_MIME=new Set(Object.values(SAFE_EXT));
+function safeType(a){
+ const m=String(a.mime||'').toLowerCase();
+ if(SAFE_MIME.has(m))return m;
+ const ext=(String(a.filename||'').toLowerCase().match(/\.[a-z0-9]+$/)||[''])[0];
+ return SAFE_EXT[ext]||null;
+}
+
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const greet=t=>t.greeting||t.customer_name||'';
 const fail=(res,c,error,extra)=>res.status(c).json({error,...(extra||{})});
@@ -98,7 +108,7 @@ export default async function h(req,res){
   const t=await getTicket(sv.id,id);
   if(!t)return fail(res,404,'Ticket introuvable.');
 
-  if(req.method==='GET'&&req.query.attachment)return downloadAttachment(sv,t,req.query.attachment,req.query.reveal==='1',res);
+  if(req.method==='GET'&&req.query.attachment)return downloadAttachment(sv,t,req.query.attachment,req.query.reveal==='1',req.query.inline==='1',res);
   if(req.method==='GET')return res.json(await detail(sv,t,req.query.reveal==='1',who));
 
   if(req.method==='PATCH'){
@@ -124,7 +134,7 @@ export default async function h(req,res){
  }
 }
 
-async function downloadAttachment(sv,t,attId,reveal,res){
+async function downloadAttachment(sv,t,attId,reveal,inline,res){
  const a=(await q(
   'select filename,mime,data,kind,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and service_id=$3',
   [Number(attId),t.id,sv.id])).rows[0];
@@ -133,8 +143,9 @@ async function downloadAttachment(sv,t,attId,reveal,res){
  let buf;
  try{buf=await loadAtt(a)}
  catch(e){return storageError(res,e)}
- res.setHeader('Content-Type',a.mime||'application/octet-stream');
- res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
+ const st=inline?safeType(a):null;
+ res.setHeader('Content-Type',st||a.mime||'application/octet-stream');
+ res.setHeader('Content-Disposition',`${st?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
  res.setHeader('X-Content-Type-Options','nosniff');
  return res.send(buf);
 }
@@ -185,14 +196,14 @@ async function detail(sv,t,reveal,who){
  const {fillMarkers}=await library();
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
- const att=(await q('select id,message_id,kind,filename,size from attachments where ticket_id=$1 order by id',[t.id])).rows;
+ const att=(await q('select id,message_id,kind,filename,size,mime from attachments where ticket_id=$1 order by id',[t.id])).rows;
  const messages=(await q('select id,direction,body_text,body_html,author_name,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows
   .map(m=>{
    const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
    const hide=masked&&m.direction==='in';
    return {id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
     text:hide?null:m.body_text,html:m.direction==='in'?null:(m.body_html||null),
-    attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size})),
+    attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size,mime:a.mime})),
     hidden_att:hide?mine.length:0};
   });
  const pending=att.filter(a=>a.kind==='out'&&a.message_id==null).map(a=>({id:a.id,filename:a.filename,size:a.size}));
