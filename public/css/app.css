@@ -184,7 +184,7 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--card)}
 .emo{display:flex;flex-wrap:wrap;gap:4px;padding:10px;background:var(--card2);border-radius:12px;margin:8px 0;max-height:160px;overflow:auto}
 .eb{font-size:18px;padding:3px 7px}
-.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:anywhere;white-space:pre-wrap}
+.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:break-word;word-break:normal;white-space:pre-wrap}
 .editor:focus{border-color:var(--or)}
 .editor:empty::before{content:attr(data-ph);color:var(--m)}
 .editor h3,.rich h3{margin:8px 0 4px}
