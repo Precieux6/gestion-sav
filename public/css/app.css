@@ -7,12 +7,13 @@
 
 :root{
  --bg:#F5EBDD;--card:#FFF8EE;--card2:#EFE2CF;--cl:#E9D9C0;--line:#DCC9AE;
- --tx:#3B2A20;--m:#7A6252;--br:#6B4A36;--cr:#FFF8EE;--or:#E8702A;--in:#FFFFFF;
+ --tx:#3B2A20;--m:#7A6252;--br:#6B4A36;--cr:#FFF8EE;--or:#E8702A;--orb:#B2501A;--in:#FFFFFF;
  --ok:#2E7D32;--ko:#B3261E;--note:#FFF1D6;color-scheme:light;
 }
 [data-theme=dark]{
  --bg:#1F1713;--card:#2A201A;--card2:#35291F;--cl:#4A3828;--line:#4A3A2E;
  --tx:#F1E6D8;--m:#B9A38F;--br:#E6C9A8;--cr:#2A201A;--in:#35291F;--note:#3A2C1C;
+ --orb:#B2501A;
  color-scheme:dark;
 }
 
@@ -41,7 +42,7 @@ aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;di
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav button{text-align:left;background:none;color:var(--tx);border:0;padding:9px 12px;border-radius:10px;font:inherit;cursor:pointer;white-space:normal}
 .nav button:hover:not(:disabled){background:var(--card);transform:none;filter:none}
-.nav button.on{background:var(--or);color:#fff}
+.nav button.on{background:var(--orb);color:#fff}
 .grow{flex:1}
 .mobbar{display:none}
 .scrim{display:none}
@@ -85,10 +86,10 @@ aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;di
 .t{font-weight:500;margin:0;overflow-wrap:anywhere}
 .tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:0}
 .tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--card2);color:var(--br);white-space:nowrap;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.tag.o{background:var(--or);color:#fff}
+.tag.o{background:var(--orb);color:#fff}
 .tag.late{background:var(--ko);color:#fff}
 .tag.ok{background:var(--ok);color:#fff}
-.tag.due{background:var(--card2);color:var(--or);border:.5px solid var(--or)}
+.tag.due{background:var(--card2);color:var(--orb);border:.5px solid var(--orb)}
 .tag.att{background:var(--cl);color:var(--tx);white-space:normal;overflow-wrap:anywhere}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--card2);color:var(--or);font-weight:600;white-space:nowrap}
 .x{color:inherit}
@@ -102,7 +103,7 @@ aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;di
 .col{min-width:0}
 
 /* ---------- Boutons et champs ---------- */
-button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--or);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:normal;text-align:center;line-height:1.3;max-width:100%;transition:transform .12s,filter .12s,opacity .12s}
+button,.btn{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0;background:var(--orb);color:#fff;cursor:pointer;text-decoration:none;display:inline-block;white-space:normal;text-align:center;line-height:1.3;max-width:100%;transition:transform .12s,filter .12s,opacity .12s}
 button.g,.btn.g{background:transparent;color:var(--br);border:.5px solid var(--br)}
 button.btn-ok{background:var(--ok);color:#fff}
 button.danger{background:var(--ko)}
@@ -124,6 +125,11 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .chk{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
 .tools{display:flex;gap:10px;align-items:center;margin:8px 0}
+
+/* Action en cours : le libellé reste lisible, un petit spinner s’affiche à droite. */
+.is-busy{position:relative;padding-right:34px!important;cursor:progress}
+.is-busy::after{content:"";position:absolute;right:11px;top:50%;width:14px;height:14px;margin-top:-7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.is-busy:disabled{opacity:.9}
 
 /* ---------- Onglets, recherche, notifications ---------- */
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -193,14 +199,25 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 /* ---------- Pièces jointes ---------- */
 .atts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 a.att{display:inline-block;max-width:100%;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.35);color:inherit;text-decoration:none;border:.5px solid currentColor;font-size:12px;overflow-wrap:anywhere}
-a.att:hover{background:var(--or);color:#fff;border-color:var(--or)}
+a.att:hover{background:var(--orb);color:#fff;border-color:var(--orb)}
+button.att{background:rgba(255,255,255,.35);color:inherit;border:.5px solid currentColor;padding:3px 9px;font-size:12px;max-width:100%;text-align:left;overflow-wrap:anywhere}
+button.att:hover:not(:disabled){background:var(--orb);color:#fff;border-color:var(--orb)}
+.att-thumb{display:block;padding:0;margin-top:8px;background:none;border:0;max-width:100%}
+.att-thumb:hover:not(:disabled){transform:none;filter:brightness(1.05)}
+.att-thumb img{display:block;max-width:100%;max-height:260px;border-radius:10px;border:.5px solid currentColor}
+.mbox.preview{max-width:min(980px,96vw);max-height:92vh}
+.prev-body{min-height:0;align-items:stretch}
+.prev-body .t{margin:0}
+.prev-frame{width:100%;height:72vh;border:0;border-radius:8px;background:#fff}
+.prev-img{text-align:center;overflow:auto}
+.prev-img img{max-width:100%;max-height:72vh;border-radius:8px}
 
 /* ---------- Page Macros : liste et éditeur ---------- */
 .intro{margin:0 0 14px}
 .mac-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:14px;align-items:start}
 .mac-list{display:flex;flex-direction:column;gap:6px;padding:12px;position:sticky;top:72px;max-height:calc(100vh - 110px);overflow:auto}
 .mac-new{width:100%;margin-bottom:6px;height:38px}
-.mac-new.on{background:var(--or);color:#fff;border-color:var(--or)}
+.mac-new.on{background:var(--orb);color:#fff;border-color:var(--orb)}
 .mac-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;text-align:left;background:transparent;color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:10px 12px;white-space:normal}
 .mac-item:hover:not(:disabled){background:var(--card2);transform:none;filter:none}
 .mac-item.on{background:var(--card2);border-color:var(--or)}
@@ -263,10 +280,6 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 .toast.ko{background:var(--ko);color:#fff}
 
 /* ---------- Animations ---------- */
-.is-busy{color:transparent!important;position:relative}
-.is-busy:disabled{opacity:.85}
-.is-busy::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
-button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes slide{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
@@ -293,6 +306,9 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
  .mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
  .mac-new{flex:1 0 100%}
  .mac-item{width:auto;flex:1 1 200px}
+ /* Bouton de fermeture du tiroir : bien visible, en haut à droite du menu */
+ .side-head{display:flex!important;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-18px;background:var(--card2);padding:6px 0 8px;z-index:2}
+ .side-close{display:inline-flex!important;height:38px;padding:0 14px;font-size:14px;align-items:center;justify-content:center;flex:0 0 auto;background:var(--card);color:var(--br);border:.5px solid var(--br)}
 }
 
 /* Téléphone */
@@ -330,28 +346,9 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
  input,select,textarea{font-size:16px}
  .auth{margin:24px auto}
  .auth-card{padding:18px}
+ .prev-frame{height:65vh}
 }
 
-/* Tiroir du menu : en-tête avec bouton de fermeture, visible seulement quand le menu est en tiroir */
+/* En-tête du tiroir : masqué sur ordinateur, où le menu est fixe */
 .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .side-close{display:none}
-@media (max-width:1099px){
- .side-close{display:inline-flex;height:38px;min-width:42px;padding:0 12px;font-size:18px;align-items:center;justify-content:center}
-}
-
-/* Bouton « Voir la suite » dans une bulle de réponse (fond foncé) */
-.bt .more{color:var(--cr);border-color:var(--cr)}
-.bt .more:hover:not(:disabled){background:rgba(255,255,255,.12)}
-
-/* Pièces jointes : aperçu et miniatures */
-button.att{background:rgba(255,255,255,.35);color:inherit;border:.5px solid currentColor;padding:3px 9px;font-size:12px;max-width:100%;text-align:left;overflow-wrap:anywhere}
-button.att:hover:not(:disabled){background:var(--or);color:#fff;border-color:var(--or)}
-.att-thumb{display:block;padding:0;margin-top:8px;background:none;border:0;max-width:100%}
-.att-thumb:hover:not(:disabled){transform:none;filter:brightness(1.05)}
-.att-thumb img{display:block;max-width:100%;max-height:260px;border-radius:10px;border:.5px solid currentColor}
-.mbox.preview{max-width:min(980px,96vw);max-height:92vh}
-.prev-body{min-height:0;align-items:stretch}
-.prev-body .t{margin:0}
-.prev-frame{width:100%;height:72vh;border:0;border-radius:8px;background:#fff}
-.prev-img{text-align:center;overflow:auto}
-.prev-img img{max-width:100%;max-height:72vh;border-radius:8px}
