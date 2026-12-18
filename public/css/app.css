@@ -338,3 +338,7 @@ button.g.is-busy::after{border-color:var(--br);border-right-color:transparent}
 @media (max-width:1099px){
  .side-close{display:inline-flex;height:38px;min-width:42px;padding:0 12px;font-size:18px;align-items:center;justify-content:center}
 }
+
+/* Bouton « Voir la suite » dans une bulle de réponse (fond foncé) */
+.bt .more{color:var(--cr);border-color:var(--cr)}
+.bt .more:hover:not(:disabled){background:rgba(255,255,255,.12)}
