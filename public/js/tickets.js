@@ -195,12 +195,13 @@ document.addEventListener('input',e=>{if(inEd(e.target))touched()});
 document.addEventListener('focusout',e=>{if(inEd(e.target))flush()});
 // Les boutons de l’éditeur ne volent pas le focus : la sélection du texte est conservée.
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.tools,.fmt,.emo,.pal'))e.preventDefault()});
-// Collage en texte brut uniquement (évite d’importer la mise en forme d’un autre site).
+// Collage en texte brut : les sauts de ligne deviennent des <br>, sinon ils disparaissent à l’affichage et à l’enregistrement.
 document.addEventListener('paste',e=>{
 if(!inEd(e.target))return;
 e.preventDefault();
 const t=(e.clipboardData||window.clipboardData).getData('text/plain');
-document.execCommand('insertText',false,t);
+ex('insertHTML',toHtml(t));
+touched();
 });
 // Raccourci de réponse : « /remb » suivi d’espace ou d’Entrée insère la macro correspondante.
 document.addEventListener('keydown',e=>{
@@ -218,6 +219,14 @@ rr.setStart(n,r.startOffset-(m[2].length+1));rr.setEnd(n,r.startOffset);
 sel.removeAllRanges();sel.addRange(rr);
 const tk=S.ticket||{};
 ex('insertHTML',toHtml(fillClient(body,tk.greeting||tk.customer_name||'')));
+touched();
+});
+// Entrée dans l’éditeur : saut de ligne explicite (<br>). Placé après le raccourci de macro,
+// qui a déjà annulé la touche (defaultPrevented) dans son cas. Ctrl+Entrée reste réservé à l’envoi.
+document.addEventListener('keydown',e=>{
+if(e.defaultPrevented||!inEd(e.target)||e.key!=='Enter'||e.ctrlKey||e.metaKey)return;
+e.preventDefault();
+document.execCommand('insertLineBreak');
 touched();
 });
 // Mémorise les tickets d’historique dépliés pour qu’ils le restent après un rechargement de la fiche.
@@ -332,17 +341,17 @@ const mySig=(t.me?.signature||'').trim();
 const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
 const sigTextPlain=mySig||`${me.name} ${me.surname||''} · ${S.sv?.name||''}`.trim();
 
-// Pièces jointes reçues et envoyées : image ou PDF en aperçu (miniature pour les images), autres types en lien de téléchargement.
+// Pièces jointes : une image s’affiche en miniature cliquable (une seule présentation, avec son nom en légende) ;
+// un PDF ou un autre fichier s’affiche en un seul bouton. Un clic ouvre l’aperçu, qui propose le téléchargement.
 const files=m=>{
 const l=(m.attachments||[]).map(a=>{
 const base=`/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}`;
 const kind=previewKind(a);
 if(!kind)return `<a class="att" href="${base}" target="_blank" rel="noopener">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></a>`;
 const url=`${base}&inline=1`;
-const thumb=kind==='image'
-?`<button class="att-thumb" data-a="preview" data-k="image" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}"><img src="${esc(url)}" alt="${esc(a.filename)}" loading="lazy"></button>`
-:'';
-return `${thumb}<button class="att" data-a="preview" data-k="${kind}" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}">👁 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></button>`;
+if(kind==='image')
+return `<button class="att-thumb" data-a="preview" data-k="image" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}" title="Ouvrir ${esc(a.filename)}"><img src="${esc(url)}" alt="${esc(a.filename)}" loading="lazy"><span class="att-cap">👁 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></span></button>`;
+return `<button class="att" data-a="preview" data-k="${kind}" data-url="${esc(url)}" data-dl="${esc(base)}" data-n="${esc(a.filename)}">👁 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></button>`;
 }).join('');
 return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
 };
