@@ -34,7 +34,6 @@ p{margin:6px 0;overflow-wrap:anywhere}
 b.ok,b.ko{font-weight:600}
 
 /* ---------- Cadre : menu, barre, contenu ---------- */
-/* Chaque zone a une colonne et une ligne explicites : rien ne peut glisser sous le menu. */
 .app{display:grid;grid-template-columns:272px minmax(0,1fr);grid-template-rows:auto;align-items:start;min-height:100vh}
 aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;display:flex;flex-direction:column;gap:10px;border-right:.5px solid var(--line);min-width:0;position:sticky;top:0;height:100vh;overflow-y:auto}
 .main{grid-column:2;grid-row:1;min-width:0;width:100%}
@@ -117,7 +116,6 @@ input[type=checkbox]{padding:0;width:auto}
 textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:block}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
 .acts input,.acts select{flex:1;min-width:160px;width:auto}
-/* Boutons d’une même rangée : même hauteur, même alignement, qu’il s’agisse d’un bouton ou d’un lien. */
 .acts button,.acts .btn{height:38px;display:inline-flex;align-items:center;justify-content:center;margin:0}
 .fld{display:block;margin:8px 0;color:var(--m);font-size:13px}
 .fld textarea,.fld input{margin-top:4px}
@@ -160,7 +158,11 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .bub a,.hmsg a,.note a{color:inherit;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;word-break:break-word}
 .bub a:hover,.hmsg a:hover,.note a:hover{opacity:.8}
 .clip:not(.open){max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
-.more{margin-top:4px;font-size:12px;padding:4px 10px;height:auto}
+/* Bouton « Voir la suite » : lisible sur les bulles claires (client) et foncées (équipe) */
+.more{display:inline-block;margin-top:6px;font-size:12px;padding:4px 12px;height:auto;background:var(--card);color:var(--br);border:.5px solid var(--br);box-shadow:0 1px 2px rgba(59,42,32,.15)}
+.bt .more{background:var(--cr);color:var(--br);border-color:var(--cr)}
+.more:hover:not(:disabled){filter:none;background:var(--card2)}
+.bt .more:hover:not(:disabled){background:#fff}
 
 /* ---------- Volet de l’historique du client ---------- */
 .hist-back{position:fixed;inset:0;background:rgba(59,42,32,.35);z-index:19;animation:fade .2s ease both}
@@ -182,7 +184,7 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--card)}
 .emo{display:flex;flex-wrap:wrap;gap:4px;padding:10px;background:var(--card2);border-radius:12px;margin:8px 0;max-height:160px;overflow:auto}
 .eb{font-size:18px;padding:3px 7px}
-.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:anywhere;white-space:normal}
+.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:anywhere;white-space:pre-wrap}
 .editor:focus{border-color:var(--or)}
 .editor:empty::before{content:attr(data-ph);color:var(--m)}
 .editor h3,.rich h3{margin:8px 0 4px}
@@ -196,15 +198,16 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .rich{white-space:normal}
 .rich p{margin:0 0 6px}
 
-/* ---------- Pièces jointes ---------- */
+/* ---------- Pièces jointes : liens, boutons, miniatures, aperçu ---------- */
 .atts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 a.att{display:inline-block;max-width:100%;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.35);color:inherit;text-decoration:none;border:.5px solid currentColor;font-size:12px;overflow-wrap:anywhere}
 a.att:hover{background:var(--orb);color:#fff;border-color:var(--orb)}
 button.att{background:rgba(255,255,255,.35);color:inherit;border:.5px solid currentColor;padding:3px 9px;font-size:12px;max-width:100%;text-align:left;overflow-wrap:anywhere}
 button.att:hover:not(:disabled){background:var(--orb);color:#fff;border-color:var(--orb)}
-.att-thumb{display:block;padding:0;margin-top:8px;background:none;border:0;max-width:100%}
+.att-thumb{display:block;padding:0;margin-top:8px;background:none;border:0;max-width:100%;color:inherit}
 .att-thumb:hover:not(:disabled){transform:none;filter:brightness(1.05)}
 .att-thumb img{display:block;max-width:100%;max-height:260px;border-radius:10px;border:.5px solid currentColor}
+.att-cap{display:block;font-size:12px;margin-top:6px;overflow-wrap:anywhere;text-align:left}
 .mbox.preview{max-width:min(980px,96vw);max-height:92vh}
 .prev-body{min-height:0;align-items:stretch}
 .prev-body .t{margin:0}
@@ -306,7 +309,6 @@ summary{cursor:pointer;overflow-wrap:anywhere}
  .mac-list{position:static;max-height:none;flex-direction:row;flex-wrap:wrap}
  .mac-new{flex:1 0 100%}
  .mac-item{width:auto;flex:1 1 200px}
- /* Bouton de fermeture du tiroir : bien visible, en haut à droite du menu */
  .side-head{display:flex!important;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-18px;background:var(--card2);padding:6px 0 8px;z-index:2}
  .side-close{display:inline-flex!important;height:38px;padding:0 14px;font-size:14px;align-items:center;justify-content:center;flex:0 0 auto;background:var(--card);color:var(--br);border:.5px solid var(--br)}
 }
@@ -352,5 +354,3 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 /* En-tête du tiroir : masqué sur ordinateur, où le menu est fixe */
 .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .side-close{display:none}
-
-.att-cap{display:block;font-size:12px;margin-top:6px;overflow-wrap:anywhere;text-align:left}
