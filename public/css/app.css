@@ -352,3 +352,5 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 /* En-tête du tiroir : masqué sur ordinateur, où le menu est fixe */
 .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .side-close{display:none}
+
+.att-cap{display:block;font-size:12px;margin-top:6px;overflow-wrap:anywhere;text-align:left}
