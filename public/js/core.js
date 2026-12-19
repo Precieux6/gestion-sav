@@ -14,6 +14,9 @@ export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
 export const SEND_DELAY=60;
 
+// Durée d’une animation de fermeture, en millisecondes. Nulle si l’utilisateur demande de réduire les animations.
+export const motionMs=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms;
+
 // menu : état du tiroir mobile, conservé d’un rendu à l’autre.
 // themeSid : identifiant de l’espace dont l’apparence est appliquée ; logoUrl : adresse du logo de l’équipe, ou null.
 // counts : derniers compteurs connus (rafraîchis par refresh.js), affichés dès le rendu du menu.
@@ -87,8 +90,8 @@ function idCard(){
 // Cadre de l’application : menu fixe sur ordinateur, tiroir sur tablette et téléphone.
 function shell(body){
  const adm=isOwner();
- // Les entrées « Tickets », « Relances » et « Disponibilité » portent un compteur visible à côté de leur libellé.
- const counted={tickets:badge('open'),relances:badge('reminders'),dispo:''};
+ // Les entrées « Tickets » et « Relances » portent un compteur visible à côté de leur libellé.
+ const counted={tickets:badge('open'),relances:badge('reminders')};
  const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}${counted[v]||''}</button>`).join('');
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
@@ -152,8 +155,22 @@ export async function load(){
 }
 export async function refreshMe(){S.me=await api('auth?action=me')}
 
-export const openModal=h=>{$('#modal').innerHTML=`<div class="overlay">${h}</div>`};
-export const closeModal=()=>{$('#modal').innerHTML=''};
+// Fenêtres : ouverture immédiate ; fermeture animée, puis retrait du DOM après la durée de l’animation.
+let modalTimer=null;
+export const openModal=h=>{
+ // Une fenêtre qui s’ouvre pendant une fermeture remplace celle-ci sans attendre.
+ clearTimeout(modalTimer);modalTimer=null;
+ $('#modal').innerHTML=`<div class="overlay">${h}</div>`;
+};
+export const closeModal=()=>{
+ const ov=$('#modal .overlay');
+ if(!ov){$('#modal').innerHTML='';return}
+ // Fermeture déjà en cours : on ne relance pas l’animation.
+ if(modalTimer)return;
+ ov.classList.add('is-leaving');
+ modalTimer=setTimeout(()=>{modalTimer=null;$('#modal').innerHTML=''},motionMs(160));
+};
+
 export function download(name,text,type='application/json'){
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
