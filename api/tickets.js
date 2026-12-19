@@ -197,12 +197,19 @@ async function detail(sv,t,reveal,who){
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
  const att=(await q('select id,message_id,kind,filename,size,mime from attachments where ticket_id=$1 order by id',[t.id])).rows;
- const messages=(await q('select id,direction,body_text,body_html,author_name,created_at from messages where ticket_id=$1 order by created_at',[t.id])).rows
+ const messages=(await q('select id,direction,body_text,body_html,author_name,created_at,meta from messages where ticket_id=$1 order by created_at',[t.id])).rows
   .map(m=>{
    const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
    const hide=masked&&m.direction==='in';
+   const md=m.meta||{};
    return {id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
-    text:hide?null:m.body_text,html:m.direction==='in'?null:(m.body_html||null),
+    text:hide?null:m.body_text,
+    html:m.direction==='in'?null:(m.body_html||null),
+    // Détails d’envoi des messages reçus (expéditeur, destinataires, transmission, appareil) et citation d’origine.
+    meta:m.direction==='in'&&!hide&&m.meta&&Object.keys(md).length
+     ?{from:md.from||null,to:md.to||null,cc:md.cc||null,forwarded_to:md.forwarded_to||null,device:md.device||null}
+     :null,
+    quote_html:m.direction==='in'&&!hide?(md.quote_html||null):null,
     attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size,mime:a.mime})),
     hidden_att:hide?mine.length:0};
   });
