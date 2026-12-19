@@ -1,4 +1,4 @@
-// Tableau de bord (tous), performance et statistiques (propriétaire).
+// Tableau de bord (tous), comparaison de périodes (tous), performance et statistiques (propriétaire).
 // Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés,
 // présentés comme la liste des tickets (avatar unique, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
@@ -28,6 +28,9 @@ const NOTE={
  delay:'Calcul : pour chaque ticket déjà répondu, on prend l’écart entre la réception du premier message du client et l’envoi de la première réponse. Le délai moyen de la carte est la moyenne de ces écarts sur tous les tickets répondus. Cette fenêtre montre les 5 derniers tickets répondus et leur délai.',
  unchanged:'Calcul : pour chaque ticket déjà répondu, la réponse est « sans modification » si l’agent l’a envoyée telle que le brouillon généré, sans correction. Le pourcentage de la carte est le nombre de ces réponses rapporté au nombre total de réponses envoyées. Cette fenêtre montre les 5 dernières réponses et leur statut.'
 };
+
+// Mode de comparaison affiché : conservé d’un rendu à l’autre.
+let CMP_MODE='week';
 
 const statusClass=s=>({
  'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
@@ -119,9 +122,40 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
+// ---------- Comparaison de périodes ----------
+const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
+const TONE_CLASS={good:'cmp-good',bad:'cmp-bad',neutral:'cmp-neutral'};
+const ARROW={up:'▲',down:'▼',stable:'■',na:'–'};
+const DIR_FR={up:'hausse',down:'baisse',stable:'stable',na:'comparaison impossible'};
+const val=(m,v)=>v==null?'–':m.k==='delay_h'?`${v} h`:m.k==='unchanged_pct'?`${v} %`:String(v);
+const signed=n=>(n>0?'+':'')+String(n).replace('.',',');
+
+function cmpRow(m){
+ const showDelta=m.delta!=null&&m.dir!=='stable'&&m.dir!=='na';
+ return `<div class="kv"><span>${esc(m.label)}</span><span><b>${val(m,m.cur)}</b> <span class="m">· précédent ${val(m,m.prev)}</span> <span class="cmp ${TONE_CLASS[m.tone]}">${ARROW[m.dir]} ${DIR_FR[m.dir]}${showDelta?' ('+signed(m.delta)+')':''}</span></span></div>`;
+}
+
+// Carte de comparaison : choix du mode, dates des deux périodes, une ligne par indicateur.
+function compareCard(c){
+ const desc=c.mode==='week'
+  ?`Du ${fr(c.cur.from)} à aujourd’hui, comparé à la même durée de la semaine précédente.`
+  :`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}, comparé aux 7 jours précédents.`;
+ const modes=[['week','Semaine en cours'],['rolling','7 derniers jours']]
+  .map(([k,l])=>`<button class="pill ${c.mode===k?'on':''}" data-a="cmpMode" data-m="${k}">${l}</button>`).join('');
+ return `<div class="card"><p class="sec">Comparaison de période</p>
+ <div class="tabs">${modes}</div>
+ <p class="m">${desc}</p>
+ ${c.metrics.map(cmpRow).join('')}
+ <p class="hint">La couleur indique si la variation est favorable : vert pour une amélioration, rouge pour une dégradation, gris pour une variation neutre ou stable. Marges de stabilité : 5 % pour les volumes, 0,5 h pour le délai, 2 points pour le taux sans modification.</p>
+</div>`;
+}
+
 reg.views.dash=async()=>{
- const d=await api('admin?view=dash');
- const t=isOwner()?await api('team'):null;
+ const [d,t,cmp]=await Promise.all([
+  api('admin?view=dash'),
+  isOwner()?api('team'):Promise.resolve(null),
+  api('admin?view=compare&mode='+CMP_MODE).catch(()=>null)
+ ]);
  const resolved=d.statuses.find(s=>s.status==='Résolu')?.count||0;
  const open=Math.max(0,d.total-resolved);
  const avg=d.avg_delay_h==null?'–':d.avg_delay_h+' h';
@@ -138,12 +172,16 @@ reg.views.dash=async()=>{
  const fam=d.families.map(f=>{const max=Math.max(1,...d.families.map(x=>x.n));return `<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`}).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
  const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
+ const cmpBlock=cmp?compareCard(cmp):'';
  return `<h1>Tableau de bord</h1>
  <div class="dcards">${kpis}</div>
+ ${cmpBlock}
  ${team}
  <div class="card"><p class="sec">Familles de demandes</p>${fam}</div>
  <div class="card"><p class="sec">Statuts</p>${sts}<p class="m">${esc(d.status_note)}</p></div>`;
 };
+
+reg.act.cmpMode=el=>{CMP_MODE=el.dataset.m==='rolling'?'rolling':'week';return load()};
 
 // Ouvre la fenêtre de la carte cliquée, avec les 5 derniers éléments.
 reg.act.dashCard=async el=>{
