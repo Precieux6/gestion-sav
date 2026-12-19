@@ -127,8 +127,18 @@ export default async function h(req,res){
     sets.push('draft_html=null');
    }
    if(typeof b.greeting==='string'){vals.push(b.greeting.trim().slice(0,80));sets.push(`greeting=$${vals.length}`)}
-   if(sets.length)await q(`update tickets set ${sets.join(',')} where id=$1`,vals);
-   return res.json({ok:true});
+   if(sets.length){
+    if(Number.isInteger(b.base_rev)){
+     // Contrôle de version : l’écriture n’a lieu que si le brouillon est encore à la version connue de l’appareil.
+     vals.push(b.base_rev);
+     const r=await q(`update tickets set ${sets.join(',')} where id=$1 and draft_rev=$${vals.length} returning draft_rev`,vals);
+     if(!r.rowCount)return fail(res,409,'Ce brouillon a été modifié ailleurs.',{code:'rev_conflict'});
+     return res.json({ok:true,draft_rev:r.rows[0].draft_rev});
+    }
+    await q(`update tickets set ${sets.join(',')} where id=$1`,vals);
+   }
+   const cur=(await q('select draft_rev from tickets where id=$1',[t.id])).rows[0];
+   return res.json({ok:true,draft_rev:cur?.draft_rev??null});
   }
   if(req.method!=='POST')return res.status(405).end();
   return await action(act,req,res,sv,actor,who,t,b);
@@ -250,6 +260,8 @@ async function detail(sv,t,reveal,who){
    greeting:t.greeting,category:t.category,procedure:t.procedure,confidence:t.confidence,status:t.status,
    sensitive:t.sensitive,urgent:t.urgent,spam:t.spam,lang:t.lang,tabs:t.tabs,labels:t.labels,checks:t.checks,
    owner_id:t.owner_id,owner:t.owner_id?await ownerName(t.owner_id):null,macro_id:t.macro_id,
+   // Version du brouillon : sert au contrôle de conflit entre appareils (base_rev).
+   draft_rev:t.draft_rev,
    draft:await fillMarkers(sv.id,t.draft),draft_html:await fillMarkers(sv.id,t.draft_html),draft_base:await fillMarkers(sv.id,t.draft_base),
    lb:t.lb,created_at:t.created_at,resolved_at:t.resolved_at,closed:t.status===DONE,
    due_at:dueOf(lastIn?lastIn.at:null,t.status,sv)},
