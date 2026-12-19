@@ -285,8 +285,62 @@ async function fire(tid,pid){
  return load();
 }
 
-// ---------- Liste, pagination et archives ----------
-const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}${dueTag(x.due_at)}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
+// ---------- Liste enrichie, pagination et archives ----------
+// Couleur stable par client (à partir de son nom), pour l’avatar aux initiales.
+const AVATAR_COLORS=['#E8702A','#2E7D32','#1565C0','#6A1B9A','#B3261E','#00838F','#AD6A00','#5D4037'];
+const hashOf=s=>[...String(s||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
+const initialsOf=name=>{
+ const parts=String(name||'?').trim().split(/\s+/).filter(Boolean);
+ const a=(parts[0]||'?')[0],b=parts.length>1?parts[parts.length-1][0]:'';
+ return (a+b).toUpperCase();
+};
+// Libellé relatif : « il y a 5 min », « il y a 3 h », « il y a 2 j ».
+const relTime=iso=>{
+ if(!iso)return '';
+ const diff=Math.max(0,Date.now()-new Date(iso).getTime());
+ const m=Math.floor(diff/60000);
+ if(m<1)return 'à l’instant';
+ if(m<60)return `il y a ${m} min`;
+ const h=Math.floor(m/60);
+ if(h<24)return `il y a ${h} h`;
+ const d=Math.floor(h/24);
+ return d<30?`il y a ${d} j`:fmtDate(iso);
+};
+// Classe visuelle du statut : couleur distincte selon l’état du ticket.
+const statusClass=s=>({
+ 'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
+})[s]||'st-new';
+
+const ticketRow=x=>{
+ const seed=x.customer_name||x.customer_email||String(x.number);
+ const hue=AVATAR_COLORS[hashOf(seed)%AVATAR_COLORS.length];
+ const when=x.status==='Résolu'&&x.resolved_at?x.resolved_at:x.updated_at;
+ const preview=x.sensitive?'Aperçu masqué (ticket sensible)':(x.preview||'Aucun aperçu');
+ const tags=[
+  x.sensitive?'<span class="rt-tag rt-warn">Sensible</span>':'',
+  x.urgent?'<span class="rt-tag rt-urgent">Urgent</span>':'',
+  x.spam?'<span class="rt-tag">Spam</span>':'',
+  x.owner?`<span class="rt-tag rt-owner">${esc(x.owner)}</span>`:'',
+  ...(x.labels||[]).map(lb=>`<span class="rt-tag">${esc(lb)}</span>`)
+ ].join('');
+ return `<button class="rt" data-a="open" data-id="${x.id}">
+  <span class="rt-av" style="background:${hue}" aria-hidden="true">${esc(initialsOf(x.customer_name||x.customer_email))}</span>
+  <span class="rt-body">
+   <span class="rt-head">
+    <span class="rt-name">${esc(x.customer_name||x.customer_email||'Client')}</span>
+    <span class="rt-num">#${x.number}</span>
+    <span class="rt-cat">${esc(x.category)}</span>
+   </span>
+   <span class="rt-preview">${esc(preview)}</span>
+   <span class="rt-meta">
+    <span class="rt-when" title="${esc(fmtDate(when))}">${esc(relTime(when))}</span>
+    ${dueTag(x.due_at)}
+    ${tags}
+   </span>
+  </span>
+  <span class="rt-status ${statusClass(x.status)}">${esc(x.status)}</span>
+ </button>`;
+};
 
 // Barre de pages : flèche gauche, numéros, flèche droite. Affichée seulement s’il y a plusieurs pages.
 // Les numéros affichés sont limités autour de la page courante, pour rester lisibles.
@@ -325,13 +379,13 @@ reg.views.tickets=async()=>{
  const owners=`<option value="">Tous les tickets</option><option value="me" ${S.owner==='me'?'selected':''}>Mes tickets</option><option value="none" ${S.owner==='none'?'selected':''}>Non assignés</option>`+
  t.members.filter(m=>m.id!==S.me.id).map(m=>`<option value="${m.id}" ${S.owner===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
  const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
- const rows=l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket pour ces critères.</p>';
- const count=l.total?`<p class="hint">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>`:'';
+ const rows=l.items.map(ticketRow).join('')||'<div class="rt-empty"><p class="t">Aucun ticket pour ces critères.</p><p class="m">Modifiez le filtre ou la recherche pour élargir la liste.</p></div>';
+ const count=l.total?`<p class="rt-count">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>`:'';
  return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
 <div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
 <p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
 ${count}
-<div class="card">${rows}</div>
+<div class="rt-list">${rows}</div>
 ${pager(l.page,l.pages,'tPage')}`;
 };
 reg.act.tPage=el=>{TPAGE=Number(el.dataset.p)||1;return load()};
@@ -347,8 +401,8 @@ reg.views.archives=async()=>{
  APAGE=l.page;
  return `<h1>Archives · ${esc(ymLabel(S.archive))}</h1>
 <div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button>${isOwner()?`<a class="btn g" href="/api/admin?view=csv&scope=archives&month=${esc(S.archive)}">Exporter ce mois (CSV)</a>`:''}</div>
-<p class="hint">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>
-<div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>
+<p class="rt-count">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>
+<div class="rt-list">${l.items.map(ticketRow).join('')||'<div class="rt-empty"><p class="m">Aucun ticket ce mois-ci.</p></div>'}</div>
 ${pager(l.page,l.pages,'aPage')}`;
 };
 reg.act.arcMonth=el=>{S.archive=el.dataset.m;APAGE=1;return load()};
