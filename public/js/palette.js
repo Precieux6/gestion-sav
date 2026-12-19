@@ -1,8 +1,9 @@
 // Palette Ctrl+K : recherche rapide de tickets, clients, macros et pages, navigation au clavier.
 // Aucun contenu de message n’est affiché ni recherché : seulement le numéro, le nom, l’adresse, l’objet et le nom des macros.
-import {esc,S,api,reg,go,isOwner,NAV} from './core.js';
+import {esc,S,api,reg,go,isOwner,NAV,motionMs} from './core.js';
 
 const DEBOUNCE=150;
+const LEAVE=160; // durée de la fermeture animée, en millisecondes
 const EMPTY={tickets:[],clients:[],macros:[]};
 
 // Styles de la palette : ajoutés une seule fois, avec les variables du thème.
@@ -10,13 +11,15 @@ const css=document.createElement('style');
 css.textContent=`
 .pal-root{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px 16px}
 .pal-root[hidden]{display:none}
-.pal-back{position:absolute;inset:0;background:rgba(59,42,32,.35)}
+.pal-back{position:absolute;inset:0;background:rgba(59,42,32,.35);animation:palFade .18s ease both}
 .pal-box{position:relative;width:min(640px,100%);max-height:70vh;display:flex;flex-direction:column;background:var(--card);border:.5px solid var(--line);border-radius:14px;box-shadow:0 24px 60px -20px rgba(59,42,32,.6);overflow:hidden;animation:palIn .18s ease both}
+.pal-root.is-leaving .pal-back{animation:palFadeOut ${LEAVE}ms ease both}
+.pal-root.is-leaving .pal-box{animation:palOut ${LEAVE}ms ease both}
 .pal-in{width:100%;border:0;border-bottom:.5px solid var(--line);border-radius:0;padding:14px 16px;font-size:16px;background:transparent}
 .pal-in:focus{outline:none}
 .pal-list{overflow:auto;padding:6px;min-height:0}
 .pal-group{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--m);padding:10px 10px 4px}
-.pal-item{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:transparent;color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:9px 10px;cursor:pointer;white-space:normal}
+.pal-item{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:transparent;color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:9px 10px;cursor:pointer;white-space:normal;transition:background .15s ease,border-color .15s ease}
 .pal-item:hover:not(:disabled){transform:none;filter:none;background:var(--card2)}
 .pal-item.on{background:var(--card2);border-color:var(--or)}
 .pal-sub{font-size:12px;color:var(--m);overflow-wrap:anywhere}
@@ -24,13 +27,17 @@ css.textContent=`
 .pal-foot{margin:0;padding:8px 14px;font-size:11px;color:var(--m);border-top:.5px solid var(--line)}
 .pal-root kbd{font:inherit;font-size:11px;border:.5px solid var(--line);border-radius:4px;padding:0 4px;background:var(--card2)}
 @keyframes palIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.pal-box{animation:none}}
+@keyframes palOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-6px)}}
+@keyframes palFade{from{opacity:0}to{opacity:1}}
+@keyframes palFadeOut{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.pal-box,.pal-back{animation:none!important}}
 `;
 document.head.appendChild(css);
 
 let root=null,input=null,list=null,opener=null;
 let term='',timer=null,seq=0,loading=false,remote=EMPTY;
 let items=[],active=0;
+let leaveT=null; // minuterie de la fermeture animée ; null hors fermeture
 
 // Pages accessibles au rôle courant, filtrées par le libellé saisi.
 function pagesMatching(t){
@@ -91,7 +98,14 @@ function move(d){
  render();
 }
 
-const isOpen=()=>!!root&&!root.hidden;
+// Ouverte et non en cours de fermeture.
+const isOpen=()=>!!root&&!root.hidden&&leaveT===null;
+
+// Retire la palette du rendu, sans animation (utilisé en fin de fermeture ou pour une réouverture immédiate).
+function finish(){
+ clearTimeout(leaveT);leaveT=null;
+ if(root){root.hidden=true;root.classList.remove('is-leaving')}
+}
 
 function ensure(){
  if(root)return;
@@ -129,6 +143,8 @@ function ensure(){
 
 function open(){
  ensure();
+ // Réouverture pendant la fermeture : on termine la fermeture d’abord, puis on ouvre normalement.
+ if(leaveT!==null)finish();
  if(isOpen())return;
  opener=document.activeElement;
  root.hidden=false;
@@ -137,12 +153,14 @@ function open(){
  input.focus();
 }
 
+// Fermeture animée : la palette reste dans le rendu le temps de l’animation, puis se retire.
 function close(){
  if(!isOpen())return;
- root.hidden=true;
  clearTimeout(timer);
  seq++;
  loading=false;
+ root.classList.add('is-leaving');
+ leaveT=setTimeout(finish,motionMs(LEAVE));
  if(opener?.isConnected)opener.focus();
 }
 
