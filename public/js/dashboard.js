@@ -1,5 +1,6 @@
 // Tableau de bord (tous), performance et statistiques (propriétaire).
-// Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés.
+// Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés,
+// puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
 
 const TITLE={
@@ -9,6 +10,16 @@ const TITLE={
  archived:'Archivés',
  delay:'Délai moyen de réponse',
  unchanged:'Envoyés sans modification'
+};
+
+// Bouton de bas de fenêtre : ouvre la vue complète correspondant à la carte.
+const FULL={
+ open:{label:'Ouvrir les tickets en cours',view:'tickets',filter:()=>{S.status='Tous';S.owner='';S.q='';S.tab=''}},
+ waiting:{label:'Ouvrir les messages en attente de vous',view:'tickets',filter:()=>{S.status='Brouillon prêt';S.owner='';S.q='';S.tab=''}},
+ reminders:{label:'Ouvrir les relances',view:'relances',filter:()=>{}},
+ archived:{label:'Ouvrir les tickets archivés',view:'archives',filter:()=>{S.archive=''}},
+ delay:{label:'Ouvrir les tickets répondus',view:'tickets',filter:()=>{S.status='Envoyé';S.owner='';S.q='';S.tab=''}},
+ unchanged:{label:'Ouvrir les réponses envoyées',view:'tickets',filter:()=>{S.status='Envoyé';S.owner='';S.q='';S.tab=''}}
 };
 
 // Explication affichée en bas de fenêtre pour les deux indicateurs calculés.
@@ -57,9 +68,11 @@ function listHtml(k,d){
 
 function modalHtml(k,d){
  const note=NOTE[k]?`<p class="hint dash-foot">${esc(NOTE[k])}</p>`:'';
+ const full=FULL[k]?`<div class="dash-more"><button data-a="dashFull" data-k="${k}">${esc(FULL[k].label)}</button></div>`:'';
  return `<div class="mbox dash-modal"><div class="mbody">
 <p class="sec">${esc(TITLE[k]||'')}</p>
 ${listHtml(k,d)}
+${full}
 ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
@@ -101,6 +114,15 @@ reg.act.dashCard=async el=>{
 
 // Ouvre la fiche du ticket, la fenêtre se ferme.
 reg.act.dashOpen=el=>{closeModal();return go('ticket',{tid:+el.dataset.id})};
+
+// Ouvre la vue complète correspondant à la carte, avec son filtre.
+reg.act.dashFull=el=>{
+ const k=el.dataset.k,cfg=FULL[k];
+ if(!cfg)return;
+ closeModal();
+ cfg.filter();
+ return go(cfg.view);
+};
 
 // Réponse depuis la fenêtre : même file d’envoi que la fiche (60 secondes, annulable).
 reg.act.dashReply=async el=>{
