@@ -63,33 +63,33 @@ const LIST=5;
 const preview=s=>String(s??'').replace(/\s+/g,' ').trim().slice(0,160);
 async function dashList(sv,kind){
  if(kind==='open'){
-  const items=(await q(`select id,number,customer_name,category,status,sensitive,updated_at from tickets
+  const items=(await q(`select id,number,customer_name,customer_email,category,status,sensitive,updated_at from tickets
    where service_id=$1 and status<>$2 order by updated_at desc limit ${LIST}`,[sv.id,DONE])).rows;
   return {items};
  }
  if(kind==='waiting'){
-  const items=(await q(`select t.id,t.number,t.customer_name,t.category,t.sensitive,t.updated_at,
+  const items=(await q(`select t.id,t.number,t.customer_name,t.customer_email,t.category,t.sensitive,t.updated_at,
     (select m.body_text from messages m where m.ticket_id=t.id and m.direction='in' order by m.created_at desc limit 1) last_in
    from tickets t where t.service_id=$1 and t.status=$2 order by t.updated_at desc limit ${LIST}`,[sv.id,DRAFT])).rows
-   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,category:r.category,sensitive:r.sensitive,
+   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,customer_email:r.customer_email,category:r.category,sensitive:r.sensitive,
     updated_at:r.updated_at,preview:r.sensitive?null:preview(r.last_in)}));
   return {items};
  }
  if(kind==='archived'){
-  const items=(await q(`select id,number,customer_name,category,resolved_at from tickets
+  const items=(await q(`select id,number,customer_name,customer_email,category,resolved_at from tickets
    where service_id=$1 and status=$2 order by resolved_at desc nulls last limit ${LIST}`,[sv.id,DONE])).rows;
   return {items};
  }
  if(kind==='delay'){
-  const items=(await q(`select id,number,customer_name,created_at,first_reply_at,
+  const items=(await q(`select id,number,customer_name,customer_email,created_at,first_reply_at,
     round((extract(epoch from (first_reply_at-created_at))/3600)::numeric,1) h
    from tickets where service_id=$1 and first_reply_at is not null order by first_reply_at desc limit ${LIST}`,[sv.id])).rows
-   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,created_at:r.created_at,
+   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,customer_email:r.customer_email,created_at:r.created_at,
     first_reply_at:r.first_reply_at,h:r.h==null?null:Number(r.h)}));
   return {items};
  }
  if(kind==='unchanged'){
-  const items=(await q(`select t.id,t.number,t.customer_name,t.first_reply_at,
+  const items=(await q(`select t.id,t.number,t.customer_name,t.customer_email,t.first_reply_at,
     exists(select 1 from corrections c where c.ticket_id=t.id) corrected
    from tickets t where t.service_id=$1 and t.first_reply_at is not null order by t.first_reply_at desc limit ${LIST}`,[sv.id])).rows;
   return {items};
