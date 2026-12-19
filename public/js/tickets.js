@@ -1,6 +1,7 @@
-// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon.
+// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 import {avatarSvg} from './avatar.js';
+import * as offline from './offline.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -204,19 +205,23 @@ const fillClient=(body,who)=>String(body).split('{p}').join(who).replace(/\[([^\
 // Volet de l’historique du client : ouvert au clic, fermé par Fermer, un clic à côté ou Échap.
 let HIST_OPEN=false,LAST_TID=null;
 
-// ---------- Brouillon : enregistrement automatique de l’éditeur ----------
+// ---------- Brouillon : enregistrement local à chaque frappe, puis synchronisation (module offline.js) ----------
 let dirty=false,timer=null,pending=Promise.resolve();
-const stamp=()=>{const s=$('#saved');if(s)s.textContent='Brouillon enregistré à '+hhmm(Date.now())+' · visible par vous seul'};
+// Envoie le brouillon local vers le serveur. Ne lève jamais d’erreur : l’état est affiché par offline.js.
 function flush(){
  clearTimeout(timer);
  const ed=$('#dr');
  if(!dirty||!ed)return pending;
  dirty=false;
- const id=ed.dataset.tid,html=ed.innerHTML;
- pending=api(`tickets?id=${id}`,{method:'PATCH',body:{draft_html:html}}).then(stamp).catch(()=>{dirty=true});
+ pending=offline.pushDraft(Number(ed.dataset.tid));
  return pending;
 }
-const touched=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,800)};
+// Chaque frappe est copiée localement (chiffrée) avant tout envoi ; l’envoi serveur suit après une courte pause.
+const touched=()=>{
+ const ed=$('#dr');
+ if(ed)offline.saveLocal(Number(ed.dataset.tid),ed.innerHTML,S.ticket?.draft_rev);
+ dirty=true;clearTimeout(timer);timer=setTimeout(flush,800);
+};
 const inEd=t=>t&&t.closest&&t.closest('#dr');
 document.addEventListener('input',e=>{if(inEd(e.target))touched()});
 document.addEventListener('focusout',e=>{if(inEd(e.target))flush()});
@@ -403,7 +408,7 @@ reg.act.aPage=el=>{APAGE=Number(el.dataset.p)||1;return load()};
 
 // ---------- Fiche ticket ----------
 reg.views.ticket=async()=>{
- await flush(); // enregistre le brouillon en cours avant tout rechargement de la fiche
+ await flush(); // envoie le brouillon en cours avant tout rechargement de la fiche
  // Changer de ticket referme le volet de l’historique.
  if(LAST_TID!==S.tid){HIST_OPEN=false;LAST_TID=S.tid}
  const me=S.me;
@@ -495,8 +500,12 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
 </div>
 <p class="hint">Une fois la réponse envoyée, « Marquer résolu et archiver » clôt le ticket et le range dans les archives du mois. Si le client écrit de nouveau, le ticket revient automatiquement dans Tickets.</p>`;
 
- // Éditeur : le brouillon vient du HTML enregistré, ou du texte de la macro converti en HTML.
- const draftHtml=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
+ // Brouillon : la copie locale (si elle est plus récente) est affichée ; un conflit est signalé, jamais résolu en silence.
+ const serverDraft=tk.draft_html!=null?tk.draft_html:toHtml(tk.draft||'');
+ const local=closed?null:await offline.reconcile({id:tk.id,draft_rev:tk.draft_rev,serverHtml:serverDraft});
+ const draftHtml=local?local.html:serverDraft;
+ // Brouillon local non synchronisé et versions concordantes : il est envoyé dès l’affichage.
+ if(local?.push)setTimeout(()=>offline.pushDraft(tk.id),0);
  const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
 
  const queuedBox=d.queued
@@ -507,6 +516,7 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
 
  const editor=`
 <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
+${local?offline.conflictBox(local):''}
 <div class="tools">
 <button class="g rnd" data-a="fmtToggle" title="Mise en forme du texte">T</button>
 <button class="g rnd" data-a="emoToggle" title="Emojis">😊</button>
@@ -519,7 +529,7 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
 <div class="acts" id="atl">${pend}</div>
 <p class="fld">Votre réponse, à partir du brouillon généré</p>
 <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
-<p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>
+${local?offline.indicator(local):'<p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>'}
 <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
@@ -739,6 +749,8 @@ reg.act.send=async()=>{
   dirty=true;await flush();
   const r=await queueSend({html,note,read_confirmed:read});
   if(r.note){say('Note interne ajoutée.');return load()}
+  // Le message est pris en charge par le serveur : la copie locale du brouillon n’a plus d’objet.
+  await offline.clear(id);
   armUndo(id,r.id,r.send_at);
   say('');
   return load();
