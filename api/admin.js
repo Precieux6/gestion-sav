@@ -34,6 +34,16 @@ async function relances(sv,me){
  return out;
 }
 
+// Compteurs légers pour le rafraîchissement : nombres seulement, aucun contenu ni nom.
+async function counts(sv,me){
+ const [open,waiting]=await Promise.all([
+  q('select count(*)::int n from tickets where service_id=$1 and status<>$2',[sv.id,DONE]),
+  q('select count(*)::int n from tickets where service_id=$1 and status=$2',[sv.id,DRAFT])
+ ]);
+ const rem=await relances(sv,me);
+ return {open:open.rows[0].n,waiting:waiting.rows[0].n,reminders:rem.length};
+}
+
 async function dashboard(sv,me){
  const [tot,st,cat,del,rep]=await Promise.all([
   q('select count(*)::int n from tickets where service_id=$1',[sv.id]),
@@ -256,6 +266,8 @@ export default async function h(req,res){
  const owner=me.role==='owner';
  try{
   if(req.method==='GET'){
+   // Compteurs du menu et du tableau de bord : nombres seulement, rafraîchis à intervalle régulier.
+   if(view==='counts')return res.json(await counts(sv,me));
    if(view==='relances')return res.json({items:await relances(sv,me)});
    if(view==='demandes')return res.json({items:await demandes(sv,me)});
    if(view==='dash')return res.json(await dashboard(sv,me));
