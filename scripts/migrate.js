@@ -8,7 +8,8 @@ const FILES=[
  '../db/migrations/0.11.0-safety-queue.sql',
  '../db/migrations/0.12.0-member-signature.sql',
  '../db/migrations/0.13.0-mail-details.sql',
- '../db/migrations/0.14.0-espaces-theme.sql'
+ '../db/migrations/0.14.0-espaces-theme.sql',
+ '../db/migrations/0.14.1-brouillon-version.sql'
 ];
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
