@@ -160,15 +160,18 @@ reg.views.dash=async()=>{
  const open=Math.max(0,d.total-resolved);
  const avg=d.avg_delay_h==null?'–':d.avg_delay_h+' h';
  const unch=d.unchanged_pct==null?'–':d.unchanged_pct+' %';
+
+ // Chaque carte porte un libellé et une valeur. La valeur est déjà du HTML sûr pour les trois compteurs
+ // marqués data-cnt (nombres entiers, mis à jour par refresh.js) ; les autres valeurs sont échappées.
  const cards=[
-  ['open','Tickets en cours',open],
-  ['waiting','En attente de vous',d.waiting],
-  ['reminders','Rappels à traiter',d.reminders],
-  ['archived','Archivés',resolved],
-  ['delay','Délai moyen',avg],
-  ['unchanged','Envoyés sans modification',unch]
+  {k:'open',l:'Tickets en cours',v:`<span data-cnt="open">${open}</span>`},
+  {k:'waiting',l:'En attente de vous',v:`<span data-cnt="waiting">${d.waiting}</span>`},
+  {k:'reminders',l:'Rappels à traiter',v:`<span data-cnt="reminders">${d.reminders}</span>`},
+  {k:'archived',l:'Archivés',v:esc(resolved)},
+  {k:'delay',l:'Délai moyen',v:esc(avg)},
+  {k:'unchanged',l:'Envoyés sans modification',v:esc(unch)}
  ];
- const kpis=cards.map(([k,l,v])=>`<button class="dcard" data-a="dashCard" data-k="${k}"><span>${esc(l)}</span><b>${esc(v)}</b></button>`).join('');
+ const kpis=cards.map(c=>`<button class="dcard" data-a="dashCard" data-k="${c.k}"><span>${esc(c.l)}</span><b>${c.v}</b></button>`).join('');
  const fam=d.families.map(f=>{const max=Math.max(1,...d.families.map(x=>x.n));return `<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`}).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
  const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
