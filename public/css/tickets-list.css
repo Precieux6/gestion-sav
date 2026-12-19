@@ -1,0 +1,54 @@
+/* Liste des tickets enrichie : avatar, titre, aperçu, pastilles de statut, survol. Chargé après app.css. */
+
+.rt-list{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+
+.rt{display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:var(--card);color:var(--tx);
+ border:.5px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;white-space:normal;min-width:0;
+ box-shadow:0 1px 0 rgba(59,42,32,.04);transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.rt:hover:not(:disabled){transform:translateY(-2px);border-color:var(--or);filter:none;
+ box-shadow:0 14px 26px -18px rgba(59,42,32,.45)}
+
+.rt-av{flex:0 0 auto;width:44px;height:44px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;
+ color:#fff;font-weight:600;font-size:15px;letter-spacing:.02em;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
+
+.rt-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
+.rt-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.rt-name{font-weight:600;font-size:15px;color:var(--tx);overflow-wrap:anywhere}
+.rt-num{font-size:12px;color:var(--m);font-variant-numeric:tabular-nums}
+.rt-cat{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--br);background:var(--card2);
+ border-radius:999px;padding:2px 9px;white-space:nowrap}
+
+.rt-preview{font-size:13px;color:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+.rt-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+.rt-when{font-size:12px;color:var(--m)}
+.rt-tag{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--card2);color:var(--br);white-space:nowrap}
+.rt-warn{background:#FBE3C8;color:#8A3D0D}
+.rt-urgent{background:var(--ko);color:#fff}
+.rt-owner{background:var(--cl)}
+
+.rt-status{flex:0 0 auto;align-self:center;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;
+ white-space:nowrap;border:.5px solid transparent}
+.st-new{background:#E3EEFB;color:#1B4F8A}
+.st-draft{background:#FFF0D6;color:#8A5A00}
+.st-sent{background:#E6F2E8;color:#1F5C2A}
+.st-done{background:#EFEAE4;color:#5D4A3C}
+.st-admin{background:#F1E4F7;color:#5B2470}
+
+/* Mode sombre : fond des statuts assombri */
+[data-theme=dark] .st-new{background:#1E2F44;color:#A9CBF2}
+[data-theme=dark] .st-draft{background:#43331A;color:#F4CC8A}
+[data-theme=dark] .st-sent{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .st-done{background:#3A302A;color:#D8C7B6}
+[data-theme=dark] .st-admin{background:#3A2445;color:#D9B6EE}
+[data-theme=dark] .rt-warn{background:#4A3320;color:#F2C9A0}
+
+.rt-count{font-size:12px;color:var(--m);margin:4px 0 2px}
+.rt-empty{padding:28px 18px;text-align:center;background:var(--card);border:.5px dashed var(--line);border-radius:14px}
+
+/* Sur téléphone : le statut passe sous le contenu, l’avatar est plus petit */
+@media (max-width:640px){
+ .rt{padding:12px;gap:10px}
+ .rt-av{width:38px;height:38px;font-size:13px;border-radius:10px}
+ .rt-status{align-self:flex-start;margin-left:48px}
+}
