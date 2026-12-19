@@ -101,7 +101,7 @@ function shell(body){
    <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="${S.menu?'true':'false'}">☰</button>
    <span class="brand">${brandHtml()}</span>
   </header>
-  <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
+  <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<button class="g pal-open" data-a="palette" aria-keyshortcuts="Control+K" title="Recherche rapide (Ctrl+K)">🔍 Rechercher, ouvrir… <kbd>Ctrl K</kbd></button><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
   <div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div>
  </div>
 </div>`;
@@ -211,5 +211,6 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Enter'&&$('#dr')){e.preventDefault();reg.act.send({});return}
  if(e.key==='Enter'&&e.target?.id==='lp'){reg.act.login({});return}
  if(e.key==='Escape'&&menuOpen()){setMenu(false);return}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const g=$('#gs');if(g){e.preventDefault();g.focus()}}
+ // Ctrl+K (ou Cmd+K) : ouvre ou ferme la palette de recherche rapide (défini dans palette.js).
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();reg.act.palette?.({})}
 });
