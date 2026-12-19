@@ -1,4 +1,6 @@
 // Noyau : état, appels API, navigation, rendu et délégation des actions.
+import {cssFor} from './theme.js';
+
 export const $=(s,r=document)=>r.querySelector(s);
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const fmtDate=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
@@ -13,7 +15,8 @@ export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 export const SEND_DELAY=60;
 
 // menu : état du tiroir mobile, conservé d’un rendu à l’autre.
-export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false};
+// themeSid : identifiant de l’espace dont l’apparence est appliquée ; logoUrl : adresse du logo de l’équipe, ou null.
+export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -31,6 +34,32 @@ export async function api(path,o={}){
 export const isOwner=()=>S.me?.role==='owner';
 export const say=(t,ok=true)=>{S.msg=t;S.ok=ok};
 export const kc=(a,attrs,label,v)=>`<button class="kc" data-a="${a}" ${attrs}><span>${label}</span><b>${v}</b></button>`;
+
+// Applique l’apparence de l’équipe : variables CSS (clair et sombre) et logo.
+// Sans réglage, rien n’est ajouté : app.css reste la référence. Sans thème (déconnexion), l’apparence par défaut revient.
+const THEME_EL='team-theme';
+export function applyTheme(theme,logo){
+ let el=document.getElementById(THEME_EL);
+ if(theme?.customized){
+  if(!el){el=document.createElement('style');el.id=THEME_EL;document.head.appendChild(el)}
+  el.textContent=cssFor(theme.values);
+ }else el?.remove();
+ S.logoUrl=logo?`/api/team?view=logo&v=${encodeURIComponent(logo.v)}`:null;
+}
+
+// Charge l’apparence de l’espace courant. Une erreur ne bloque pas l’application : l’apparence par défaut reste en place.
+async function applyLook(){
+ try{
+  const t=await api('team');
+  S.themeSid=S.me.sid;
+  applyTheme(t.theme,t.logo);
+ }catch{}
+}
+
+// En-tête : logo de l’équipe s’il existe, sinon le nom de la plateforme.
+const brandHtml=()=>S.logoUrl
+ ?`<img class="team-logo" src="${esc(S.logoUrl)}" alt="${esc(S.sv?.name||'Logo de l’équipe')}" style="display:block;height:34px;max-width:180px;object-fit:contain">`
+ :'SAV · Votre espace';
 
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
@@ -59,7 +88,7 @@ function shell(body){
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app${S.menu?' menu-open':''}">
  <aside id="side" aria-label="Menu">
-  <div class="side-head"><div class="brand">SAV · Votre espace</div><button class="g side-close" data-a="menuClose" aria-label="Fermer le menu" title="Fermer le menu">✕ Fermer</button></div>
+  <div class="side-head"><div class="brand">${brandHtml()}</div><button class="g side-close" data-a="menuClose" aria-label="Fermer le menu" title="Fermer le menu">✕ Fermer</button></div>
   ${idCard()}
   <nav class="nav">${nav}</nav>
   <div class="grow"></div>
@@ -70,7 +99,7 @@ function shell(body){
  <div class="main">
   <header class="mobbar">
    <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="${S.menu?'true':'false'}">☰</button>
-   <span class="brand">SAV · Votre espace</span>
+   <span class="brand">${brandHtml()}</span>
   </header>
   <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<input id="gs" placeholder="Recherche globale (Ctrl+K)" value="${esc(S.q)}" data-c="gsearch"><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
   <div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div>
@@ -103,8 +132,10 @@ export function back(){
 export function resetHistory(){HIST.length=0}
 
 export async function load(){
- if(!S.me)return reg.toLogin();
+ if(!S.me){applyTheme(null,null);S.themeSid=null;return reg.toLogin()}
  if(!S.ws)S.ws=await api('auth?action=workspaces').catch(()=>null);
+ // L’apparence est rechargée à chaque changement d’espace (identifiant différent).
+ if(S.themeSid!==S.me.sid)await applyLook();
  const view=reg.views[S.view];
  if(!view){S.view=isOwner()?'dash':'tickets';return load()}
  try{draw(await view())}
