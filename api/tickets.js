@@ -17,6 +17,9 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 const SEND_DELAY=60; // doit rester identique à public/js/core.js
 
+// Pagination : 15 tickets par page.
+const PAGE_SIZE=15;
+
 // Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total.
 const MAX_OUT=2.5*1024*1024;
 const MAX_TOTAL=8*1024*1024;
@@ -157,6 +160,7 @@ async function archiveMonths(sv){
  return {months:rows};
 }
 
+// Liste paginée : 15 tickets par page. Renvoie les compteurs par onglet et la pagination.
 async function listTickets(sv,actor,qs){
  const p=[sv.id],w=['t.service_id=$1'];
  const add=(sql,v)=>{p.push(v);w.push(sql.replace('?','$'+p.length))};
@@ -172,13 +176,21 @@ async function listTickets(sv,actor,qs){
   p.push('%'+String(qs.q).trim().slice(0,100)+'%');const i=p.length;
   w.push(`(t.number::text ilike $${i} or t.customer_name ilike $${i} or t.subject ilike $${i} or t.category ilike $${i} or (not t.sensitive and exists(select 1 from messages m where m.ticket_id=t.id and m.body_text ilike $${i})))`);
  }
+ const where=w.join(' and ');
  const ord=archive?'t.resolved_at desc nulls last':'t.updated_at desc';
+
+ // Total et page demandée. La page est bornée au nombre réel de pages.
+ const total=(await q(`select count(*)::int n from tickets t where ${where}`,p)).rows[0].n;
+ const pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+ const page=Math.min(Math.max(1,Number(qs.page)||1),pages);
+ const offset=(page-1)*PAGE_SIZE;
+
  const rows=(await q(`select t.id,t.number,t.subject,t.customer_name,t.customer_email,t.category,t.status,t.sensitive,t.urgent,t.spam,
    t.tabs,t.labels,t.lang,t.owner_id,t.updated_at,t.resolved_at,o.name oname,o.surname osurname,
    (select m.body_text from messages m where m.ticket_id=t.id and m.direction in ('in','out') order by m.created_at desc limit 1) last_text,
    (select max(m.created_at) from messages m where m.ticket_id=t.id and m.direction='in') last_in
   from tickets t left join users o on o.id=t.owner_id
-  where ${w.join(' and ')} order by ${ord} limit 300`,p)).rows;
+  where ${where} order by ${ord} limit ${PAGE_SIZE} offset ${offset}`,p)).rows;
  const items=rows.map(r=>({
   id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
@@ -190,7 +202,7 @@ async function listTickets(sv,actor,qs){
  }));
  const cr=(await q("select x tab,count(*)::int n from tickets t, unnest(t.tabs) x where t.service_id=$1 and t.status<>'Résolu' group by x",[sv.id])).rows;
  const counts=Object.fromEntries(TABS.map(k=>[k,0]));cr.forEach(r=>{counts[r.tab]=r.n});
- return {items,counts};
+ return {items,counts,total,page,pages,page_size:PAGE_SIZE};
 }
 
 async function detail(sv,t,reveal,who){
