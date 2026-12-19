@@ -1,4 +1,4 @@
-/* Tableau de bord et pagination : cartes en grille 3 × 2, fenêtres de détail, barre de pages. Chargé après app.css. */
+/* Tableau de bord, comparaison de périodes et pagination : cartes en grille 3 × 2, fenêtres de détail, barre de pages. Chargé après app.css. */
 
 /* Grille des six cartes : 3 par ligne, 2 lignes */
 .dcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
@@ -9,6 +9,14 @@
 @media (max-width:640px){
  .dcards{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Comparaison de périodes : variation colorée selon qu’elle est favorable ou non */
+.cmp{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;margin-left:4px}
+.cmp-good{background:#E6F2E8;color:#1F5C2A}
+.cmp-bad{background:#F9E1DE;color:#8A1F17}
+.cmp-neutral{background:var(--card2);color:var(--m)}
+[data-theme=dark] .cmp-good{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .cmp-bad{background:#432220;color:#F2B8B1}
 
 /* Fenêtre de détail */
 .mbox.dash-modal{max-width:660px}
