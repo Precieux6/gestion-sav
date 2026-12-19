@@ -4,6 +4,7 @@ import {sendSystem} from '../lib/mail.js';
 import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
 import {flushDue} from '../lib/outbox.js';
 import {compare,mondayOf,TZ} from '../lib/metrics.js';
+import {dueSurveys,sendSurvey} from '../lib/survey.js';
 
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
@@ -110,6 +111,21 @@ async function weeklyReport(sv){
  return owners.length;
 }
 
+// Enquêtes de satisfaction : envoyées au plus 5 minutes après la clôture (passage du cron), seulement si l’option est active.
+// Un échec ou une limite d’envoi atteinte reste en attente jusqu’au passage suivant, pendant 24 heures.
+async function surveys(sv){
+ if(!sv.csat_enabled||!sv.csat_since)return 0;
+ let sent=0;
+ for(const t of await dueSurveys(sv)){
+  const r=await sendSurvey(sv,t);
+  if(r.status==='sent'){
+   sent++;
+   await q("insert into events(service_id,ticket_id,actor,label) values($1,$2,'Système',$3)",[sv.id,t.id,'Enquête de satisfaction envoyée']);
+  }
+ }
+ return sent;
+}
+
 // Conservation : seuls les tickets clôturés sont supprimés, après la durée choisie, à partir de leur date de résolution.
 // Les fichiers des tickets supprimés sont retirés de R2 après la suppression en base.
 async function purgeClosed(sv){
@@ -146,6 +162,8 @@ async function housekeeping(){
  await q("delete from login_fail where at<now()-interval '1 day'");
  await q("delete from signup_log where at<now()-interval '2 days'");
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
+ // Enquêtes dont le lien a expiré sans réponse : seule la ligne (jeton haché) est retirée.
+ await q("delete from surveys where answered_at is null and expires_at<now()-interval '1 day'");
 
  // Pièces jointes téléversées mais jamais envoyées : objets R2 puis lignes.
  const stale=(await q("select storage_key from attachments where kind='out' and message_id is null and stored_in='r2' and created_at<now()-interval '1 day'")).rows.map(r=>r.storage_key);
@@ -175,7 +193,7 @@ async function housekeeping(){
 export default async function h(req,res){
  const secret=process.env.CRON_SECRET;
  if(!secret||req.headers.authorization!==`Bearer ${secret}`)return res.status(401).end();
- const report={sent_overdue:0,late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0};
+ const report={sent_overdue:0,late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0,surveys:0};
  try{
   const services=(await q("select * from services where status='active'")).rows;
   for(const sv of services){
@@ -185,6 +203,7 @@ export default async function h(req,res){
    report.absent_alerts+=await absentAlerts(sv);
    report.purged+=await purgeClosed(sv);
    report.weekly_reports+=await weeklyReport(sv);
+   report.surveys+=await surveys(sv);
   }
   report.migrated=await migrateAttachments();
   report.accounts_deleted=await housekeeping();
