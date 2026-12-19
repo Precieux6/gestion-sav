@@ -1,5 +1,6 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
+import {findDuplicate,whenLabel} from '../lib/duplicates.js';
 
 // Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
 const rich=()=>import('../lib/rich.js');
@@ -252,7 +253,10 @@ async function detail(sv,t,reveal,who){
  const history=past.map(h=>({id:h.id,number:h.number,subject:h.subject,category:h.category,status:h.status,sensitive:!!h.sensitive,created_at:h.created_at,
   messages:h.sensitive?null:hm.filter(m=>String(m.ticket_id)===String(h.id)).map(m=>({direction:m.direction,author:m.author_name,at:m.created_at,text:m.txt}))}));
 
- const duplicates=t.status===DONE?[]:(await q('select id,number,category from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4',[sv.id,t.customer_email,t.id,DONE])).rows;
+ // Tickets ouverts du même client (hors démarchage) : date d’ouverture, pour le signalement « ticket ouvert depuis… ».
+ const duplicates=t.status===DONE?[]:(await q(
+  'select id,number,category,created_at from tickets where service_id=$1 and customer_email=$2 and id<>$3 and status<>$4 and spam=false order by created_at',
+  [sv.id,t.customer_email,t.id,DONE])).rows;
 
  const lastIn=messages.filter(m=>m.direction==='in').pop();
  return {
@@ -322,6 +326,18 @@ async function action(act,req,res,sv,actor,who,t,b){
   const ph=text.match(/\[[^\]]+\]/);
   if(ph)return fail(res,400,'Le message contient encore un marqueur à compléter : '+ph[0]+'.');
   if(t.sensitive&&!b.read_confirmed)return fail(res,400,'Pour un ticket sensible, confirmez que vous avez relu le message complet.');
+
+  // Doublon d’envoi : même texte déjà envoyé ou en attente. Contrôlé avant la file et avant « envoi déjà en attente ».
+  // Le message ne contient ni le texte du client ni le texte envoyé : seulement la date d’un envoi passé.
+  const dup=await findDuplicate(sid,t,text);
+  if(dup){
+   await ev(sid,t.id,who,'Doublon d’envoi refusé : texte identique déjà envoyé ou en attente');
+   const msg=dup.kind==='pending'
+    ?'Un envoi identique est déjà en attente pour ce client. Envoi annulé, votre texte est conservé.'
+    :`Ce texte a déjà été envoyé à ce client le ${whenLabel(dup.at)}. Envoi annulé, votre texte est conservé.`;
+   return fail(res,409,msg,{code:'duplicate'});
+  }
+
   const limit=await quota(sv);
   if(limit)return fail(res,429,limit);
   const busy=(await q('select 1 from pending_sends where ticket_id=$1',[t.id])).rowCount;
