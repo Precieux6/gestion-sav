@@ -1,4 +1,4 @@
-// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon.
+// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
@@ -13,6 +13,8 @@ const ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.png,.jp
 const MAX_FILE=2.5*1024*1024;
 const MAX_TOTAL=8*1024*1024;
 const MAX_PENDING=8;
+// Nombre de tickets par page : doit rester identique à api/tickets.js.
+const PAGE_SIZE=15;
 
 const toHtml=t=>esc(t).replace(/\r?\n/g,'<br>');
 const fmtSize=n=>n<1024?n+' o':n<1048576?Math.round(n/1024)+' Ko':(n/1048576).toFixed(1)+' Mo';
@@ -283,8 +285,32 @@ async function fire(tid,pid){
  return load();
 }
 
-// ---------- Liste et archives ----------
+// ---------- Liste, pagination et archives ----------
 const ticketRow=x=>`<button class="row" data-a="open" data-id="${x.id}"><div class="grow0"><p class="t">${esc(x.customer_name||'Client')} · #${x.number}</p><p class="m">${esc(x.category)} · ${x.sensitive?'Aperçu masqué':esc(x.preview||'')}${x.status==='Résolu'&&x.resolved_at?' · résolu le '+fmtDate(x.resolved_at):''}</p></div><div class="tags">${x.sensitive?'<span class="tag o">Sensible</span>':''}${dueTag(x.due_at)}<span class="tag">${esc(x.status)}</span>${x.urgent?'<span class="tag o">Urgent</span>':''}${x.spam?'<span class="tag">Spam</span>':''}${x.owner?`<span class="tag">${esc(x.owner)}</span>`:''}${(x.labels||[]).map(lb=>`<span class="tag">${esc(lb)}</span>`).join('')}</div></button>`;
+
+// Barre de pages : flèche gauche, numéros, flèche droite. Affichée seulement s’il y a plusieurs pages.
+// Les numéros affichés sont limités autour de la page courante, pour rester lisibles.
+function pager(page,pages,action,extra=''){
+ if(pages<=1)return '';
+ const nums=[];
+ for(let i=1;i<=pages;i++){
+  if(i===1||i===pages||Math.abs(i-page)<=2)nums.push(i);
+  else if(nums[nums.length-1]!=='…')nums.push('…');
+ }
+ const btns=nums.map(n=>n==='…'
+  ?'<span class="pg-gap">…</span>'
+  :`<button class="pg-num${n===page?' on':''}" data-a="${action}" data-p="${n}" ${extra}${n===page?' disabled':''}>${n}</button>`).join('');
+ return `<nav class="pager" aria-label="Pages">
+  <button class="pg-arrow" data-a="${action}" data-p="${page-1}" ${extra}${page<=1?' disabled':''} aria-label="Page précédente">←</button>
+  ${btns}
+  <button class="pg-arrow" data-a="${action}" data-p="${page+1}" ${extra}${page>=pages?' disabled':''} aria-label="Page suivante">→</button>
+ </nav>`;
+}
+
+// Page courante de la liste des tickets (remise à 1 à chaque changement de filtre ou d’onglet).
+let TPAGE=1;
+let APAGE=1;
+const resetPages=()=>{TPAGE=1;APAGE=1};
 
 reg.views.tickets=async()=>{
  const p=new URLSearchParams();
@@ -292,17 +318,23 @@ reg.views.tickets=async()=>{
  if(S.owner)p.set('owner',S.owner);
  if(S.tab)p.set('tab',S.tab);
  if(S.q)p.set('q',S.q);
+ p.set('page',String(TPAGE));
  const [l,t]=await Promise.all([api('tickets?'+p),api('team')]);
+ TPAGE=l.page;
  const tabs=TABS.map(([k,n])=>`<button class="pill ${S.tab===k?'on':''}" data-a="tab" data-k="${k}">${n} (${l.counts[k]||0})</button>`).join('');
  const owners=`<option value="">Tous les tickets</option><option value="me" ${S.owner==='me'?'selected':''}>Mes tickets</option><option value="none" ${S.owner==='none'?'selected':''}>Non assignés</option>`+
  t.members.filter(m=>m.id!==S.me.id).map(m=>`<option value="${m.id}" ${S.owner===m.id?'selected':''}>${esc(m.name)}</option>`).join('');
  const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
  const rows=l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket pour ces critères.</p>';
+ const count=l.total?`<p class="hint">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>`:'';
  return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
 <div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
 <p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
-<div class="card">${rows}</div>`;
+${count}
+<div class="card">${rows}</div>
+${pager(l.page,l.pages,'tPage')}`;
 };
+reg.act.tPage=el=>{TPAGE=Number(el.dataset.p)||1;return load()};
 
 reg.views.archives=async()=>{
  if(!S.archive){
@@ -311,13 +343,17 @@ reg.views.archives=async()=>{
   return `<h1>Archives</h1><div class="card"><p class="m">Les tickets résolus sont classés ici par mois de résolution. Si le client écrit de nouveau, le ticket sort des archives et revient dans Tickets.</p>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=archives">Exporter toutes les archives (CSV)</a></p>':''}</div>
 <div class="card">${rows||'<p class="m">Aucun ticket archivé pour le moment.</p>'}</div>`;
  }
- const l=await api('tickets?archive='+encodeURIComponent(S.archive));
+ const l=await api('tickets?archive='+encodeURIComponent(S.archive)+'&page='+APAGE);
+ APAGE=l.page;
  return `<h1>Archives · ${esc(ymLabel(S.archive))}</h1>
 <div class="acts"><button class="g" data-a="arcBack">← Tous les mois</button>${isOwner()?`<a class="btn g" href="/api/admin?view=csv&scope=archives&month=${esc(S.archive)}">Exporter ce mois (CSV)</a>`:''}</div>
-<div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>`;
+<p class="hint">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>
+<div class="card">${l.items.map(ticketRow).join('')||'<p class="m">Aucun ticket ce mois-ci.</p>'}</div>
+${pager(l.page,l.pages,'aPage')}`;
 };
-reg.act.arcMonth=el=>{S.archive=el.dataset.m;return load()};
-reg.act.arcBack=()=>{S.archive='';return load()};
+reg.act.arcMonth=el=>{S.archive=el.dataset.m;APAGE=1;return load()};
+reg.act.arcBack=()=>{S.archive='';APAGE=1;return load()};
+reg.act.aPage=el=>{APAGE=Number(el.dataset.p)||1;return load()};
 
 // ---------- Fiche ticket ----------
 reg.views.ticket=async()=>{
@@ -521,7 +557,7 @@ async function draftAct(name,body,ok){
 }
 
 reg.act.open=el=>go('ticket',{tid:+el.dataset.id});
-reg.act.tab=el=>{S.tab=el.dataset.k;S.view='tickets';S.tid=null;return load()};
+reg.act.tab=el=>{S.tab=el.dataset.k;S.view='tickets';S.tid=null;resetPages();return load()};
 
 // Volet de l’historique : ouverture et fermeture.
 reg.act.histOpen=()=>{HIST_OPEN=true;return load()};
@@ -727,7 +763,7 @@ reg.chg.macro=el=>draftAct('macro',{macro_id:el.value===''?null:Number(el.value)
 reg.chg.label=el=>{if(el.value)return tact('label',{label:el.value,on:true},'Étiquette ajoutée.')};
 reg.chg.check=el=>tact('check',{index:+el.dataset.i,done:el.checked});
 reg.chg.greet=el=>tact('greeting',{greeting:el.value});
-reg.chg.gsearch=el=>{S.q=el.value.trim();S.tab='';S.status='Tous';S.owner='';go('tickets')};
-reg.chg.q=el=>{S.q=el.value.trim();return load()};
-reg.chg.status=el=>{S.status=el.value;return load()};
-reg.chg.owner=el=>{S.owner=el.value;return load()};
+reg.chg.gsearch=el=>{S.q=el.value.trim();S.tab='';S.status='Tous';S.owner='';resetPages();go('tickets')};
+reg.chg.q=el=>{S.q=el.value.trim();resetPages();return load()};
+reg.chg.status=el=>{S.status=el.value;resetPages();return load()};
+reg.chg.owner=el=>{S.owner=el.value;resetPages();return load()};
