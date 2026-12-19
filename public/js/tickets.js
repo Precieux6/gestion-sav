@@ -76,6 +76,46 @@ export function renderMailText(raw){
 // Conservé sous ce nom pour les notes, l’historique et le brouillon en attente.
 export const linkify=renderMailText;
 
+// Message sortant en HTML : les URL écrites en texte deviennent des liens cliquables.
+// Les liens déjà présents sont conservés ; seul le texte nu est transformé.
+const URL_IN_TEXT=/https?:\/\/[^\s<>"']+/gi;
+function linkifyHtml(html){
+ const doc=new DOMParser().parseFromString(`<body>${String(html??'')}</body>`,'text/html');
+ const walk=node=>{
+  for(const child of [...node.childNodes]){
+   if(child.nodeType===3){
+    const value=child.nodeValue;
+    if(!/https?:\/\//i.test(value))continue;
+    const frag=doc.createDocumentFragment();
+    const re=new RegExp(URL_IN_TEXT.source,'gi');
+    let last=0,m;
+    while((m=re.exec(value))){
+     let url=m[0];
+     const t=url.match(TRAIL);
+     if(t)url=url.slice(0,-t[0].length);
+     const href=safeHttpUrl(url);
+     if(!href)continue;
+     frag.appendChild(doc.createTextNode(value.slice(last,m.index)));
+     const a=doc.createElement('a');
+     a.setAttribute('href',href);
+     a.setAttribute('target','_blank');
+     a.setAttribute('rel','noopener noreferrer');
+     a.textContent=url;
+     frag.appendChild(a);
+     last=m.index+url.length;
+     re.lastIndex=last;
+    }
+    frag.appendChild(doc.createTextNode(value.slice(last)));
+    child.replaceWith(frag);
+   }else if(child.nodeType===1&&child.tagName!=='A'){
+    walk(child);
+   }
+  }
+ };
+ walk(doc.body);
+ return doc.body.innerHTML;
+}
+
 // Nettoyage esthétique des messages entrants en texte (citation repérée par « > » ou « a écrit : »).
 // skipQuote : la citation n’est pas affichée ici, car elle s’affiche avec sa mise en forme d’origine.
 function formatIncoming(raw,skipQuote=false){
@@ -335,14 +375,15 @@ reg.views.ticket=async()=>{
  };
  const thread=d.messages.map(m=>{
   const len=(m.text||'').length;
-  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||renderMailText(m.text||''),len)}${files(m)}</div>`;
+  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html?linkifyHtml(m.html):renderMailText(m.text||''),len)}${files(m)}</div>`;
   // Message reçu : détails d’envoi sous le nom, texte (cité à part si le courriel le permet), citation d’origine.
   if(m.direction==='in'){
    const body=m.text==null?'Message masqué dans cette vue.':(m.html?m.html:formatIncoming(m.text,!!m.quote_html));
    const quote=m.quote_html?quoteFrame(m.quote_html):'';
    return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${mailMeta(m)}${boxed(m.id,body,len)}${quote}${files(m)}</div></div>`;
   }
-  const baseBody=m.html||renderMailText(m.text||'');
+  // Message envoyé par l’équipe : les liens sont rendus cliquables, qu’ils aient été enregistrés comme liens ou non.
+  const baseBody=m.html?linkifyHtml(m.html):renderMailText(m.text||'');
   const hasSig=sigTextPlain&&String(m.text||'').includes(sigTextPlain);
   const withSig=hasSig?baseBody:`${baseBody}<div class="mail-sig">— ${sig}</div>`;
   return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}</div></div>`;
