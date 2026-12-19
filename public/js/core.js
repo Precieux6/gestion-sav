@@ -16,7 +16,8 @@ export const SEND_DELAY=60;
 
 // menu : état du tiroir mobile, conservé d’un rendu à l’autre.
 // themeSid : identifiant de l’espace dont l’apparence est appliquée ; logoUrl : adresse du logo de l’équipe, ou null.
-export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null};
+// counts : derniers compteurs connus (rafraîchis par refresh.js), affichés dès le rendu du menu.
+export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null,counts:{open:'',waiting:'',reminders:''}};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -61,6 +62,9 @@ const brandHtml=()=>S.logoUrl
  ?`<img class="team-logo" src="${esc(S.logoUrl)}" alt="${esc(S.sv?.name||'Logo de l’équipe')}" style="display:block;height:34px;max-width:180px;object-fit:contain">`
  :'SAV · Votre espace';
 
+// Compteur affiché dans le menu : vide tant qu’aucune valeur n’est connue. Le nombre est mis à jour par refresh.js.
+const badge=key=>`<span class="nav-cnt" data-cnt="${key}">${esc(S.counts[key]??'')}</span>`;
+
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
@@ -83,7 +87,9 @@ function idCard(){
 // Cadre de l’application : menu fixe sur ordinateur, tiroir sur tablette et téléphone.
 function shell(body){
  const adm=isOwner();
- const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}</button>`).join('');
+ // Les entrées « Tickets », « Relances » et « Disponibilité » portent un compteur visible à côté de leur libellé.
+ const counted={tickets:badge('open'),relances:badge('reminders'),dispo:''};
+ const nav=NAV.filter(n=>adm||!n[2]).map(([v,l])=>`<button class="${S.view===v||(S.view==='ticket'&&v==='tickets')?'on':''}" data-a="go" data-v="${v}">${l}${counted[v]||''}</button>`).join('');
  const left=S.undo?Math.max(0,Math.ceil((S.undo.until-Date.now())/1000)):0;
  const undo=S.undo?`<div class="notice">Envoi dans <span id="undo-s">${left}</span> s… <button class="g" data-a="undo">Annuler l’envoi et modifier</button></div>`:'';
  return `<div class="app${S.menu?' menu-open':''}">
@@ -184,6 +190,8 @@ reg.chg.workspace=async el=>{
  const t=await api('team');
  S.sv={name:t.service.name};
  S.ws=null;S.view=S.me.role==='owner'?'dash':'tickets';S.tid=null;S.q='';S.menu=false;
+ // Les compteurs de l’ancien espace ne doivent pas rester affichés.
+ S.counts={open:'',waiting:'',reminders:''};
  resetHistory();
  say('Espace : '+t.service.name+'.');
  return load();
