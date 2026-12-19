@@ -1,8 +1,10 @@
-// Connexions (propriétaire), conservation (propriétaire). Stockage des pièces jointes et clés d’intégration.
+// Connexions (propriétaire), conservation (propriétaire). Stockage des pièces jointes, apparence de l’équipe et clés d’intégration.
 import {$,esc,fmtDate,S,api,reg,say,load,NOTIFY,download} from './core.js';
+import {checkTheme,buildVars,declOf,DEFAULT_THEME} from './theme.js';
 
 const ck=(b,label)=>`<div class="kv"><span>${label}</span>${b?'<b class="ok">oui</b>':'<b class="ko">non</b>'}</div>`;
 const mo=n=>n>=1048576?(n/1048576).toFixed(1)+' Mo':Math.max(1,Math.round(n/1024))+' Ko';
+const fmt=n=>n.toFixed(2).replace('.',',');
 
 // Carte de stockage : usage propre à l’équipe, et niveau de capacité de la plateforme (sans détail interne).
 function storageCard(st){
@@ -18,6 +20,30 @@ function storageCard(st){
   <div class="kv"><span>Enregistrés sur Cloudflare R2</span><span>${st.r2_enabled?mo(st.r2_bytes):'R2 non activé'}</span></div>
   <p class="hint">Limites d’envoi : 2,5 Mo par fichier, 8 Mo au total par message.</p>
   ${warn}
+ </div>`;
+}
+
+// Aperçu : deux blocs (clair et sombre) qui reprennent les couleurs saisies, sans enregistrement.
+const PV='flex:1 1 220px;min-width:200px;padding:14px;border-radius:12px;border:.5px solid var(--line);background:var(--bg);color:var(--tx)';
+const PV_INNER=`<p style="margin:0 0 6px;font-weight:500;color:var(--br)">Titre d’exemple</p>
+ <p style="margin:0 0 8px;color:var(--m);font-size:13px">Texte secondaire, date, aide.</p>
+ <div style="background:var(--card);border:.5px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">Message du client, avec <a style="color:var(--or)">un lien</a></div>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="background:var(--orb);color:#fff;border-radius:8px;padding:6px 12px;font-size:13px">Envoyer</span><span style="background:var(--br);color:var(--cr);border-radius:12px;padding:6px 10px;font-size:13px">Réponse</span></div>`;
+const previewBox=(mode,vars)=>`<div data-mode="${mode}" style="${PV};${declOf(vars)}">${PV_INNER}</div>`;
+
+// Carte d’apparence : quatre couleurs, aperçu clair et sombre, logo de l’équipe.
+function appearanceCard(s){
+ const v=s.theme.values,pv=buildVars(v);
+ const col=(k,label)=>`<label class="fld" style="flex:1 1 150px">${label}<input type="color" id="tc-${k}" data-c="theme-col" value="${v[k].toLowerCase()}" style="height:40px;padding:2px"></label>`;
+ return `<div class="card"><p class="sec">Apparence de l’espace</p>
+ <p class="m">Couleurs et logo appliqués à tous les membres de l’équipe. Le mode sombre est calculé automatiquement à partir de ces couleurs. Sans réglage, l’apparence par défaut est conservée.</p>
+ <div class="acts">${col('primary','Couleur principale')}${col('secondary','Couleur secondaire')}${col('bg','Fond')}${col('text','Texte')}</div>
+ <p id="tmsg" class="hint"></p>
+ <div class="acts" id="tpv" style="align-items:stretch">${previewBox('light',pv.light)}${previewBox('dark',pv.dark)}</div>
+ <div class="acts"><button data-a="saveTheme">Enregistrer les couleurs</button>${s.theme.customized?'<button class="g" data-a="resetTheme">Revenir à l’apparence par défaut</button>':''}</div>
+ <p class="sec">Logo de l’espace</p>
+ <p class="m">Remplace le logo de la plateforme dans l’en-tête de l’espace. PNG, JPEG ou WebP, 120 Ko maximum après réduction. Le SVG est refusé.</p>
+ <div class="acts"><input type="file" id="tlogo" accept="image/png,image/jpeg,image/webp"><button data-a="saveLogo">Téléverser le logo</button>${s.has_logo?'<button class="g" data-a="removeLogo">Retirer le logo</button>':''}<span class="tag">${s.has_logo?'Logo présent':'Aucun logo'}</span></div>
  </div>`;
 }
 
@@ -47,6 +73,7 @@ reg.views.connexions=async()=>{
   </details>
  </div>
  ${storageCard(s.storage)}
+ ${appearanceCard(s)}
  <div class="card"><p class="sec">3. Notifications par e-mail</p>${NOTIFY.map(([k,l])=>`<label class="chk"><input type="checkbox" data-c="notify" data-k="${k}" ${s.notify[k]?'checked':''}> ${l}</label>`).join('')}<p class="m">Toutes les notifications partent par e-mail.</p></div>
  <div class="card"><p class="sec">Accès aux formations</p><p class="m">Mode de réinitialisation des accès perdus. Remboursements et litiges de paiement restent toujours manuels.</p>
   <select data-c="access">${s.options.access.map(o=>`<option ${o===s.access_mode?'selected':''}>${esc(o)}</option>`).join('')}</select></div>
@@ -57,6 +84,67 @@ reg.views.connexions=async()=>{
   <select data-c="lbmode">${s.options.lb.map(o=>`<option ${o===s.lb_mode?'selected':''}>${esc(o)}</option>`).join('')}</select>
   <div class="acts"><input id="lk" placeholder="Clé API"><input id="lsec" type="password" placeholder="Clé secrète des webhooks"><button data-a="saveLb">Enregistrer</button><span class="tag">${s.lb_configured?'Configurée':'Non configurée'}</span></div></div>
  <div class="card"><p class="sec">Anti-boucle : courriers ignorés</p><p class="m">Ignorés automatiquement : réponses automatiques et absences, rapports d’échec, adresses « ne-pas-répondre », listes de diffusion, messages venant de votre propre adresse, et tout expéditeur qui écrit plus de 5 fois en 10 minutes. Ils sont conservés 30 jours avec leur motif.</p></div>`;
+};
+
+// Aperçu en direct : chaque changement de couleur recalcule les deux blocs et le contraste, sans rien enregistrer.
+const readColors=()=>({primary:$('#tc-primary').value,secondary:$('#tc-secondary').value,bg:$('#tc-bg').value,text:$('#tc-text').value});
+function refreshPreview(){
+ const box=document.getElementById('tpv');if(!box)return;
+ const c=readColors(),chk=checkTheme(c),pv=buildVars(c);
+ box.querySelector('[data-mode=light]')?.setAttribute('style',`${PV};${declOf(pv.light)}`);
+ box.querySelector('[data-mode=dark]')?.setAttribute('style',`${PV};${declOf(pv.dark)}`);
+ const m=$('#tmsg');
+ m.textContent=chk.ok?`Contraste texte / fond : ${fmt(chk.ratio)}:1. Lisible.`:chk.error;
+ m.className=chk.ok?'hint ok':'hint ko';
+}
+document.addEventListener('input',e=>{if(e.target?.dataset?.c==='theme-col')refreshPreview()});
+
+// Réduction du logo dans le navigateur : 256 px au plus, WebP si possible, sinon PNG. Le serveur contrôle la taille.
+const LOGO_PX=256;
+function reduceLogo(file){
+ return new Promise((ok,ko)=>{
+  const img=new Image();
+  img.onload=()=>{
+   const k=Math.min(1,LOGO_PX/Math.max(img.width,img.height,1));
+   const c=document.createElement('canvas');
+   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+   let url=c.toDataURL('image/webp',0.9);
+   if(!url.startsWith('data:image/webp'))url=c.toDataURL('image/png');
+   ok(url.split(',')[1]||'');
+  };
+  img.onerror=()=>ko(new Error('Image illisible.'));
+  img.src=URL.createObjectURL(file);
+ });
+}
+
+reg.act.saveTheme=async()=>{
+ try{await api('settings?action=theme',{body:readColors()});S.themeSid=null;say('Couleurs enregistrées.')}
+ catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.resetTheme=async()=>{
+ if(!confirm('Revenir à l’apparence par défaut ? Le logo reste en place.'))return load();
+ try{await api('settings?action=theme-reset',{body:{}});S.themeSid=null;say('Apparence par défaut rétablie.')}
+ catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.saveLogo=async()=>{
+ const f=$('#tlogo')?.files?.[0];
+ if(!f){say('Choisissez une image.',false);return load()}
+ if(!/^image\/(png|jpeg|webp)$/.test(f.type)){say('Format : PNG, JPEG ou WebP (le SVG est refusé).',false);return load()}
+ try{
+  const data=await reduceLogo(f);
+  await api('settings?action=logo',{body:{data}});
+  S.themeSid=null;say('Logo enregistré.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
+reg.act.removeLogo=async()=>{
+ if(!confirm('Retirer le logo de l’équipe ?'))return load();
+ try{await api('settings?action=logo-remove',{body:{}});S.themeSid=null;say('Logo retiré.')}
+ catch(e){say(e.message,false)}
+ return load();
 };
 
 reg.act.copy=el=>{navigator.clipboard?.writeText(el.dataset.t);say('Adresse copiée.');return load()};
