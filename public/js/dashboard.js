@@ -235,6 +235,20 @@ const dayLabel=iso=>{
  return new Date(Date.UTC(y,m-1,dd)).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',timeZone:'UTC'});
 };
 
+// Carte de satisfaction : note moyenne, réponses, activation, derniers commentaires (visibles de l’équipe seulement).
+function csatCard(c){
+ const avg=c.average==null?'–':`${String(c.average).replace('.',',')} / 5`;
+ const comments=(c.comments||[]).map(x=>`<div class="note"><small>${x.rating}/5 · ${esc(fmtDate(x.answered_at))}</small>${esc(x.comment)}</div>`).join('')
+  ||'<p class="m">Aucun commentaire pour le moment.</p>';
+ return `<div class="card"><p class="sec">Satisfaction client</p>
+ <div class="kv"><span>Note moyenne</span><b>${avg}</b></div>
+ <div class="kv"><span>Réponses</span><span>${c.responses} sur ${c.sent} enquête(s) envoyée(s)</span></div>
+ <label class="chk"><input type="checkbox" data-c="csat" ${c.enabled?'checked':''}> Envoyer une enquête à la clôture de chaque ticket</label>
+ <p class="hint">L’enquête part au plus 5 minutes après la clôture, seulement si une réponse a été envoyée au client. Les adresses de la liste de suppression ne la reçoivent jamais. Les commentaires ne sont visibles que par l’équipe.</p>
+ <p class="sec">Derniers commentaires</p>${comments}
+</div>`;
+}
+
 reg.views.stats=async()=>{
  const d=await api('admin?view=stats');
  const days=Array.isArray(d.days)?d.days:[];
@@ -243,12 +257,18 @@ reg.views.stats=async()=>{
  const warn=d.warning?`<div class="notice ko">${esc(d.warning)}</div>`:'';
  const bars=days.map(x=>`<div class="barrow"><span>${dayLabel(x.day)}</span><b>${x.n||0}</b></div><div class="bar"><i style="width:${Math.round((x.n||0)/max*100)}%"></i></div>`).join('');
  const motifs=(d.motifs||[]).map(m=>`<div class="kv"><span>${esc(m.category)}</span><span>${m.n} demandes · à clarifier dans la FAQ</span></div>`).join('')||'<p class="m">Aucun motif ne se répète encore.</p>';
- // L’enquête de satisfaction n’est pas encore branchée (ni envoi, ni collecte) : le réglage est désactivé pour ne pas tromper.
  return `<h1>Statistiques</h1>
  ${warn}
  <div class="card"><p class="sec">Tickets reçus sur 7 jours · ${total} au total</p>${bars}</div>
  <div class="card"><p class="sec">Motifs fréquents</p>${motifs}<p class="m">Un motif récurrent signale une page ou une FAQ à clarifier.</p></div>
- <div class="card"><p class="sec">Satisfaction client</p><p class="m">Pas encore de réponses à l’enquête.</p>
- <label class="chk"><input type="checkbox" disabled> Envoyer une enquête à la clôture de chaque ticket</label>
- <p class="hint">Bientôt disponible : l’envoi et la collecte des réponses ne sont pas encore en place.</p></div>`;
+ ${csatCard(d.csat||{enabled:false,sent:0,responses:0,average:null,comments:[]})}`;
+};
+
+// Activation de l’enquête : enregistrée aussitôt. Seuls les tickets résolus après cette activation sont concernés.
+reg.chg.csat=async el=>{
+ try{
+  await api('admin?action=csat',{body:{enabled:el.checked}});
+  say(el.checked?'Enquête activée. Elle concerne les tickets clos à partir de maintenant.':'Enquête désactivée.');
+ }catch(e){say(e.message,false)}
+ return load();
 };
