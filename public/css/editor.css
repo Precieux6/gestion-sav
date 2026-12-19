@@ -1,0 +1,4 @@
+/* Éditeur de réponse : texte rendu tel qu’il est saisi, paragraphes espacés. Chargé après app.css. */
+.editor{white-space:normal;word-break:normal;overflow-wrap:break-word}
+.editor p{margin:0 0 .6em}
+.editor p:last-child{margin-bottom:0}
