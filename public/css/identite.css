@@ -1,6 +1,27 @@
-/* Carte d’identité : nom et adresse sur une seule ligne chacun, sans retour à la ligne. Chargé après workspace.css. */
-.idcard .id-txt{min-width:0;flex:1 1 auto;gap:2px}
-.idcard .id-name,.idcard .id-mail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
-.idcard .id-name{font-family:Georgia,"Times New Roman",serif;font-weight:300;font-size:15px;line-height:1.3;letter-spacing:.04em;text-transform:uppercase;color:var(--br)}
-.idcard .id-mail{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12.5px;line-height:1.3;color:var(--m);text-transform:none;letter-spacing:0}
-.idcard .id-role{margin-top:3px}
+/* Carte d’identité : nom et adresse complets, chacun sur une seule ligne.
+   Chargé après workspace.css et app.css, donc ces règles priment. */
+
+/* Menu un peu plus large pour laisser la place au texte */
+.app{grid-template-columns:300px minmax(0,1fr)}
+
+.idcard{padding:12px}
+.idcard .id-head{gap:10px}
+.idcard .id-av{width:44px;height:44px;border-radius:11px}
+
+.idcard .id-txt{min-width:0;flex:1 1 auto;gap:1px}
+
+/* Nom : taille moyenne, en une seule ligne */
+.idcard .id-name{
+ display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:13.5px;
+ line-height:1.3;letter-spacing:.02em;text-transform:uppercase;color:var(--br)
+}
+
+/* Adresse e-mail : en minuscules, une seule ligne */
+.idcard .id-mail{
+ display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;
+ line-height:1.3;letter-spacing:0;text-transform:none;color:var(--m)
+}
+
+.idcard .id-role{margin-top:2px;font-size:11px}
