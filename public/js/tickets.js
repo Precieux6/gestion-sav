@@ -1,5 +1,6 @@
 // Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
+import {avatarSvg} from './avatar.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -286,14 +287,6 @@ async function fire(tid,pid){
 }
 
 // ---------- Liste enrichie, pagination et archives ----------
-// Couleur stable par client (à partir de son nom), pour l’avatar aux initiales.
-const AVATAR_COLORS=['#E8702A','#2E7D32','#1565C0','#6A1B9A','#B3261E','#00838F','#AD6A00','#5D4037'];
-const hashOf=s=>[...String(s||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
-const initialsOf=name=>{
- const parts=String(name||'?').trim().split(/\s+/).filter(Boolean);
- const a=(parts[0]||'?')[0],b=parts.length>1?parts[parts.length-1][0]:'';
- return (a+b).toUpperCase();
-};
 // Libellé relatif : « il y a 5 min », « il y a 3 h », « il y a 2 j ».
 const relTime=iso=>{
  if(!iso)return '';
@@ -311,9 +304,8 @@ const statusClass=s=>({
  'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
 })[s]||'st-new';
 
+// Ligne de ticket : avatar unique propre à l’adresse du client, nom, numéro, catégorie, aperçu, pastilles, statut.
 const ticketRow=x=>{
- const seed=x.customer_name||x.customer_email||String(x.number);
- const hue=AVATAR_COLORS[hashOf(seed)%AVATAR_COLORS.length];
  const when=x.status==='Résolu'&&x.resolved_at?x.resolved_at:x.updated_at;
  const preview=x.sensitive?'Aperçu masqué (ticket sensible)':(x.preview||'Aucun aperçu');
  const tags=[
@@ -324,7 +316,7 @@ const ticketRow=x=>{
   ...(x.labels||[]).map(lb=>`<span class="rt-tag">${esc(lb)}</span>`)
  ].join('');
  return `<button class="rt" data-a="open" data-id="${x.id}">
-  <span class="rt-av" style="background:${hue}" aria-hidden="true">${esc(initialsOf(x.customer_name||x.customer_email))}</span>
+  <span class="rt-av rt-av-pic" aria-hidden="true">${avatarSvg(x.customer_email,x.customer_name)}</span>
   <span class="rt-body">
    <span class="rt-head">
     <span class="rt-name">${esc(x.customer_name||x.customer_email||'Client')}</span>
