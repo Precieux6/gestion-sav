@@ -76,8 +76,9 @@ export function renderMailText(raw){
 // Conservé sous ce nom pour les notes, l’historique et le brouillon en attente.
 export const linkify=renderMailText;
 
-// Nettoyage esthétique des messages entrants (newsletter citée avec >, [image: trk], liens longs).
-function formatIncoming(raw){
+// Nettoyage esthétique des messages entrants en texte (citation repérée par « > » ou « a écrit : »).
+// skipQuote : la citation n’est pas affichée ici, car elle s’affiche avec sa mise en forme d’origine.
+function formatIncoming(raw,skipQuote=false){
  const s=String(raw??'').replace(/\r\n?/g,'\n');
  const lines=s.split('\n');
  const main=[],quoted=[];
@@ -99,11 +100,29 @@ function formatIncoming(raw){
  const cleanMain=main.join('\n').replace(/\[image:\s*[^\]]*\]/gi,'').trim();
  const cleanQuote=quoted.join('\n').replace(/\n{3,}/g,'\n\n').trim();
  let out=cleanMain?`<div class="mail-main">${renderMailText(cleanMain)}</div>`:'';
- if(cleanQuote){
+ if(cleanQuote&&!skipQuote){
   out+=`<details class="mail-quote"><summary>Afficher le message cité</summary><div class="mail-quote-body">${renderMailText(cleanQuote)}</div></details>`;
  }
  return out||'<span class="m">(Message vide)</span>';
 }
+
+// Citation d’origine : HTML du courriel reçu, affiché dans un cadre isolé (aucun script, pas d’image distante).
+// Le cadre garde les couleurs et la mise en forme d’origine, sans rien emprunter à l’interface.
+const FRAME_DOC=h=>`<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;word-wrap:break-word;overflow-wrap:break-word}body{padding:12px}table{max-width:100%}img{max-width:100%;height:auto}</style></head><body>${h}</body></html>`;
+const quoteFrame=h=>`<details class="mail-quote-html"><summary>Afficher le message cité</summary><iframe class="quote-frame" title="Message cité" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(FRAME_DOC(h))}"></iframe></details>`;
+
+// Hauteur du cadre adaptée à son contenu (au chargement et à l’ouverture de la citation).
+const fitFrame=f=>{try{const d=f.contentDocument;if(!d)return;f.style.height=Math.max(60,d.documentElement.scrollHeight+4)+'px'}catch{}};
+document.addEventListener('load',e=>{if(e.target.classList?.contains('quote-frame'))fitFrame(e.target)},true);
+
+// En-tête d’un message reçu : De et À sous le nom, puis une flèche pour Cc, transmission et appareil.
+const mailMeta=m=>{
+ const md=m.meta;
+ if(!md)return '';
+ const line=(k,v)=>`<div class="mm-line"><span>${k}</span><b>${esc(v)}</b></div>`;
+ const more=[md.cc&&line('Cc',md.cc),md.forwarded_to&&line('Transmis à',md.forwarded_to),md.device&&line('Appareil',md.device)].filter(Boolean).join('');
+ return `<div class="mm">${md.from?line('De',md.from):''}${md.to?line('À',md.to):''}${more?`<details class="mm-more"><summary>Afficher plus <span class="mm-arrow" aria-hidden="true">▾</span></summary><div class="mm-rows">${more}</div></details>`:''}</div>`;
+};
 
 // Messages longs : repliés au-delà de LONG caractères, avec un bouton pour les dérouler.
 const LONG=600;
@@ -197,10 +216,12 @@ document.addEventListener('beforeinput',e=>{
   touched();
  }
 });
-// Mémorise les tickets d’historique dépliés pour qu’ils le restent après un rechargement de la fiche.
+// Mémorise les tickets d’historique dépliés, et ajuste la hauteur des citations à leur ouverture.
 document.addEventListener('toggle',e=>{
  const d=e.target;
- if(d&&d.classList&&d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
+ if(!d||!d.classList)return;
+ if(d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
+ if(d.classList.contains('mail-quote-html')&&d.open)fitFrame(d.querySelector('iframe'));
 },true);
 // Échap ferme le volet de l’historique.
 document.addEventListener('keydown',e=>{
@@ -323,10 +344,11 @@ reg.views.ticket=async()=>{
  const thread=d.messages.map(m=>{
   const len=(m.text||'').length;
   if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html||renderMailText(m.text||''),len)}${files(m)}</div>`;
-  // Message reçu : texte brut (formaté ici) ou HTML ; dans les deux cas, repliage au-delà de LONG caractères.
+  // Message reçu : détails d’envoi sous le nom, texte (cité à part si le courriel le permet), citation d’origine.
   if(m.direction==='in'){
-   const body=m.text==null?'Message masqué dans cette vue.':(m.html?m.html:formatIncoming(m.text));
-   return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${boxed(m.id,body,len)}${files(m)}</div></div>`;
+   const body=m.text==null?'Message masqué dans cette vue.':(m.html?m.html:formatIncoming(m.text,!!m.quote_html));
+   const quote=m.quote_html?quoteFrame(m.quote_html):'';
+   return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${mailMeta(m)}${boxed(m.id,body,len)}${quote}${files(m)}</div></div>`;
   }
   const baseBody=m.html||renderMailText(m.text||'');
   const hasSig=sigTextPlain&&String(m.text||'').includes(sigTextPlain);
