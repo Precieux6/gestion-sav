@@ -21,12 +21,14 @@
 
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/workspace.css">
+<link rel="stylesheet" href="/css/identite.css">
 <link rel="stylesheet" href="/css/mail.css">
 <link rel="stylesheet" href="/css/editor.css">
 <link rel="stylesheet" href="/css/dashboard.css">
 <link rel="stylesheet" href="/css/tickets-list.css">
 <link rel="stylesheet" href="/css/motion.css">
 <link rel="stylesheet" href="/css/availability-picker.css">
+<link rel="stylesheet" href="/css/absences.css">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('sav-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 </head>
 <body>
@@ -44,10 +46,11 @@ import '/js/palette.js';
 import '/js/editor.js';
 import '/js/relances.js';
 import '/js/team.js';
+// Après team.js : la vue Disponibilité de ce module remplace celle de team.js.
+import '/js/absences.js';
 import '/js/macros.js';
 import '/js/settings.js';
 import '/js/profile.js';
-import '/js/availability-integration.js';
 import {start} from '/js/auth.js';
 start();
 </script>
