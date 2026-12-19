@@ -1,4 +1,4 @@
-// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne.
+// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne, doublons.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 import {avatarSvg} from './avatar.js';
 import * as offline from './offline.js';
@@ -25,6 +25,13 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const ymLabel=ym=>{const [y,m]=ym.split('-');return cap(monthName(Date.UTC(+y,+m-1,1)))};
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture du fichier impossible.'));r.readAsDataURL(f)});
 const hhmm=iso=>new Date(iso).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+// Âge d’un ticket : « 35 min », « 2 h », « 3 j ».
+const depuis=iso=>{
+ const m=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000));
+ if(m<60)return `${m} min`;
+ const h=Math.round(m/60);
+ return h<48?`${h} h`:`${Math.round(h/24)} j`;
+};
 
 // ---------- Liens et texte des messages ----------
 // Une URL est reconnue sous trois formes : <url> collée à un libellé, [url] entre crochets (éventuellement coupée
@@ -205,6 +212,9 @@ const fillClient=(body,who)=>String(body).split('{p}').join(who).replace(/\[([^\
 // Volet de l’historique du client : ouvert au clic, fermé par Fermer, un clic à côté ou Échap.
 let HIST_OPEN=false,LAST_TID=null;
 
+// Refus d’envoi pour doublon : message affiché sous l’éditeur du ticket concerné, effacé à la frappe suivante.
+let DUP=null; // { tid, text }
+
 // ---------- Brouillon : enregistrement local à chaque frappe, puis synchronisation (module offline.js) ----------
 let dirty=false,timer=null,pending=Promise.resolve();
 // Envoie le brouillon local vers le serveur. Ne lève jamais d’erreur : l’état est affiché par offline.js.
@@ -219,6 +229,8 @@ function flush(){
 // Chaque frappe est copiée localement (chiffrée) avant tout envoi ; l’envoi serveur suit après une courte pause.
 const touched=()=>{
  const ed=$('#dr');
+ // Une nouvelle frappe efface l’avertissement de doublon : le texte a changé.
+ if(DUP){DUP=null;document.getElementById('dupnote')?.remove()}
  if(ed)offline.saveLocal(Number(ed.dataset.tid),ed.innerHTML,S.ticket?.draft_rev);
  dirty=true;clearTimeout(timer);timer=setTimeout(flush,800);
 };
@@ -486,6 +498,11 @@ reg.views.ticket=async()=>{
  const askForm=!adm&&!closed?`<label class="fld">Situation et décision demandée<textarea id="sit">Situation : ${esc(tk.category)} (#${tk.number}).\nDécision demandée : </textarea></label><div class="acts"><button class="g" data-a="adReq">Transmettre à l’administrateur</button></div>`:'';
  const reqCard=(reqs||askForm)?`<div class="card"><p class="sec">Demandes à l’administrateur</p>${reqs}${askForm}</div>`:'';
  const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
+ // Bandeau de doublon à la réception : le client a un autre ticket ouvert. Affiché seulement tant que ce ticket est ouvert.
+ const firstDup=!closed?d.duplicates[0]:null;
+ const dupBanner=firstDup
+  ?`<div class="notice" role="status"><span>Ce client a un ticket ouvert depuis ${esc(depuis(firstDup.created_at))} : #${firstDup.number}.</span><button class="g" data-a="open" data-id="${firstDup.id}">Ouvrir le ticket #${firstDup.number}</button></div>`
+  :'';
  // Actions de fin de traitement : toutes à la même hauteur. « Marquer résolu » clôt le ticket après la réponse.
  // « Régénérer le brouillon » n’apparaît pas sur un ticket sensible (rédaction manuelle) ni sur un ticket résolu.
  const acts=closed
@@ -514,9 +531,15 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
 <p class="hint">Le message partira à l’heure indiquée. Cliquez sur « Annuler l’envoi et modifier » pour le ramener dans l’éditeur.</p>`
   :'';
 
+ // Avertissement de doublon d’envoi : affiché une seule fois, à l’endroit où l’agent écrit.
+ const dupNote=DUP&&DUP.tid===tk.id
+  ?`<div class="notice" id="dupnote" role="status">${esc(DUP.text)}</div>`
+  :'';
+
  const editor=`
 <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
 ${local?offline.conflictBox(local):''}
+${dupNote}
 <div class="tools">
 <button class="g rnd" data-a="fmtToggle" title="Mise en forme du texte">T</button>
 <button class="g rnd" data-a="emoToggle" title="Emojis">😊</button>
@@ -574,6 +597,7 @@ ${d.queued?queuedBox:`${sensitiveNotice}${editor}`}`;
 </div>
 <div class="acts"><span class="tag">${esc(tk.status)}</span>${closed?'':dueTag(tk.due_at)}${tk.sensitive?'<span class="tag o">Sensible</span>':''}${tk.urgent?'<span class="tag o">Urgent</span>':''}${labs}${addLab}</div>
 <div class="acts">${ownerBtns}<button class="g" data-a="histOpen">Historique du client (${d.history.length})</button></div></div>
+${dupBanner}
 ${acts}
 ${dups?`<div class="card"><p class="sec">Doublons possibles</p>${dups}</div>`:''}
 ${reqCard}
@@ -751,10 +775,15 @@ reg.act.send=async()=>{
   if(r.note){say('Note interne ajoutée.');return load()}
   // Le message est pris en charge par le serveur : la copie locale du brouillon n’a plus d’objet.
   await offline.clear(id);
+  DUP=null;
   armUndo(id,r.id,r.send_at);
   say('');
   return load();
- }catch(e){say(e.message,false);return load()}
+ }catch(e){
+  // Doublon refusé par le serveur : le texte reste dans l’éditeur, avec un avertissement discret. Aucun texte client n’y figure.
+  if(e.code==='duplicate'){DUP={tid:id,text:e.message};return load()}
+  say(e.message,false);return load();
+ }
  finally{BUSY=false}
 };
 let BUSY=false;
