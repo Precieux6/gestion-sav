@@ -6,6 +6,7 @@ import {sha,same} from '../lib/crypto.js';
 import {sendSystem} from '../lib/mail.js';
 import {cleanSlug,slugError} from '../lib/slug.js';
 import {seedMacros} from './macros.js';
+import {submitSurvey,RATING_MIN,RATING_MAX,COMMENT_MAX} from '../lib/survey.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad=(res,c,m)=>res.status(c).json({error:m});
@@ -279,6 +280,21 @@ export default async function h(req,res){
   if(post&&a==='cancel-delete'){
    const me=await activeUser(req,res);if(!me)return;
    await q('update users set delete_at=null where id=$1',[me.id]);
+   return res.json({ok:true});
+  }
+
+  // Réponse à l’enquête de satisfaction : page publique, sans session. Le jeton est à usage unique et expire.
+  // Le lien n’est consommé qu’ici (POST), jamais au chargement de la page.
+  if(post&&a==='survey'){
+   const token=String(b.token||'');
+   if(!/^[0-9a-f]{48}$/.test(token))return bad(res,400,'Lien invalide.');
+   const rating=Number(b.rating);
+   if(!Number.isInteger(rating)||rating<RATING_MIN||rating>RATING_MAX)return bad(res,400,`Choisissez une note de ${RATING_MIN} à ${RATING_MAX}.`);
+   const comment=String(b.comment??'').replace(/\r/g,'').trim().slice(0,COMMENT_MAX);
+   const r=await submitSurvey(token,rating,comment);
+   if(!r)return bad(res,400,'Ce lien n’est plus valable : il a expiré ou a déjà été utilisé.');
+   // Journal sans contenu : seulement la note.
+   await q("insert into events(service_id,ticket_id,actor,label) values($1,$2,'Client',$3)",[r.service_id,r.ticket_id,`Enquête : note ${rating}/5`]);
    return res.json({ok:true});
   }
 
