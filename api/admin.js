@@ -58,6 +58,45 @@ async function dashboard(sv,me){
  };
 }
 
+// Cinq éléments au plus par carte du tableau de bord. « Rappels à traiter » passe par la vue relances.
+const LIST=5;
+const preview=s=>String(s??'').replace(/\s+/g,' ').trim().slice(0,160);
+async function dashList(sv,kind){
+ if(kind==='open'){
+  const items=(await q(`select id,number,customer_name,category,status,sensitive,updated_at from tickets
+   where service_id=$1 and status<>$2 order by updated_at desc limit ${LIST}`,[sv.id,DONE])).rows;
+  return {items};
+ }
+ if(kind==='waiting'){
+  const items=(await q(`select t.id,t.number,t.customer_name,t.category,t.sensitive,t.updated_at,
+    (select m.body_text from messages m where m.ticket_id=t.id and m.direction='in' order by m.created_at desc limit 1) last_in
+   from tickets t where t.service_id=$1 and t.status=$2 order by t.updated_at desc limit ${LIST}`,[sv.id,DRAFT])).rows
+   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,category:r.category,sensitive:r.sensitive,
+    updated_at:r.updated_at,preview:r.sensitive?null:preview(r.last_in)}));
+  return {items};
+ }
+ if(kind==='archived'){
+  const items=(await q(`select id,number,customer_name,category,resolved_at from tickets
+   where service_id=$1 and status=$2 order by resolved_at desc nulls last limit ${LIST}`,[sv.id,DONE])).rows;
+  return {items};
+ }
+ if(kind==='delay'){
+  const items=(await q(`select id,number,customer_name,created_at,first_reply_at,
+    round((extract(epoch from (first_reply_at-created_at))/3600)::numeric,1) h
+   from tickets where service_id=$1 and first_reply_at is not null order by first_reply_at desc limit ${LIST}`,[sv.id])).rows
+   .map(r=>({id:r.id,number:r.number,customer_name:r.customer_name,created_at:r.created_at,
+    first_reply_at:r.first_reply_at,h:r.h==null?null:Number(r.h)}));
+  return {items};
+ }
+ if(kind==='unchanged'){
+  const items=(await q(`select t.id,t.number,t.customer_name,t.first_reply_at,
+    exists(select 1 from corrections c where c.ticket_id=t.id) corrected
+   from tickets t where t.service_id=$1 and t.first_reply_at is not null order by t.first_reply_at desc limit ${LIST}`,[sv.id])).rows;
+  return {items};
+ }
+ return null;
+}
+
 async function demandes(sv,me){
  const own=me.role!=='owner';
  const rows=(await q(`select r.id,r.ticket_id,r.situation,r.answer,r.created_at,r.answered_at,r.reminded_at,
@@ -192,6 +231,10 @@ export default async function h(req,res){
    if(view==='relances')return res.json({items:await relances(sv,me)});
    if(view==='demandes')return res.json({items:await demandes(sv,me)});
    if(view==='dash')return res.json(await dashboard(sv,me));
+   if(view==='dash-list'){
+    const d=await dashList(sv,String(req.query.kind||''));
+    return d?res.json(d):fail(res,400,'Vue inconnue.');
+   }
    if(view==='journal')return journal(sv,res,req.query.format==='csv');
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
    if(view==='csv')return csvExport(sv,me,req.query,res);
