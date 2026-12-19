@@ -1,7 +1,8 @@
 // Tableau de bord (tous), performance et statistiques (propriétaire).
 // Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés,
-// présentés comme la liste des tickets (avatar, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
+// présentés comme la liste des tickets (avatar unique, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
+import {avatarSvg} from './avatar.js';
 
 const TITLE={
  open:'Tickets en cours',
@@ -28,26 +29,16 @@ const NOTE={
  unchanged:'Calcul : pour chaque ticket déjà répondu, la réponse est « sans modification » si l’agent l’a envoyée telle que le brouillon généré, sans correction. Le pourcentage de la carte est le nombre de ces réponses rapporté au nombre total de réponses envoyées. Cette fenêtre montre les 5 dernières réponses et leur statut.'
 };
 
-// Mêmes couleurs que la liste des tickets : une couleur stable par client.
-const AVATAR_COLORS=['#E8702A','#2E7D32','#1565C0','#6A1B9A','#B3261E','#00838F','#AD6A00','#5D4037'];
-const hashOf=s=>[...String(s||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
-const initialsOf=name=>{
- const parts=String(name||'?').trim().split(/\s+/).filter(Boolean);
- const a=(parts[0]||'?')[0],b=parts.length>1?parts[parts.length-1][0]:'';
- return (a+b).toUpperCase();
-};
 const statusClass=s=>({
  'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
 })[s]||'st-new';
 
-// Ligne de ticket identique à la liste des tickets : avatar, nom, numéro, catégorie, aperçu, pastilles.
+// Ligne de ticket identique à la liste des tickets : avatar unique, nom, numéro, catégorie, aperçu, pastilles.
 // « extra » : contenu supplémentaire à droite (délai, statut de réponse), placé à côté du statut.
 function ticketLine(x,{preview='',status=null,meta='',extra='',action=true}={}){
- const seed=x.customer_name||x.customer_email||String(x.number);
- const hue=AVATAR_COLORS[hashOf(seed)%AVATAR_COLORS.length];
  const st=status??x.status;
  return `<div class="rt rt-static">
-  <span class="rt-av" style="background:${hue}" aria-hidden="true">${esc(initialsOf(x.customer_name||x.customer_email))}</span>
+  <span class="rt-av rt-av-pic" aria-hidden="true">${avatarSvg(x.customer_email,x.customer_name)}</span>
   <span class="rt-body">
    <span class="rt-head">
     <span class="rt-name">${esc(x.customer_name||x.customer_email||'Client')}</span>
@@ -84,7 +75,6 @@ function listHtml(k,d){
  const wrap=(rows,empty)=>`<div class="rt-list">${rows.join('')||`<div class="rt-empty"><p class="m">${empty}</p></div>`}</div>`;
 
  if(k==='open')return wrap(d.items.map(x=>ticketLine(x,{
-  preview:x.category?'':'',
   meta:`<span class="rt-when">${esc(fmtDate(x.updated_at))}</span>`
  })),'Aucun ticket en cours.');
 
