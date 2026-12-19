@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Le lien d’enquête ne doit pas partir dans l’en-tête Referer vers un autre site. -->
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Votre avis · SAV</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+.sv{max-width:520px;margin:40px auto;padding:0 18px}
+.sv .stars{display:flex;gap:8px;margin:14px 0}
+.sv .stars label{flex:1;text-align:center;border:.5px solid var(--line);border-radius:10px;padding:12px 0;cursor:pointer;background:var(--card);font-weight:600}
+.sv .stars input{position:absolute;opacity:0;pointer-events:none}
+.sv .stars label:has(input:checked){border-color:var(--or);color:var(--or)}
+.sv .stars label:has(input:focus-visible){outline:2px solid var(--or)}
+.sv textarea{width:100%;min-height:110px;margin-top:8px}
+.sv .msg{margin:10px 0;font-size:14px}
+.sv .msg.ko{color:var(--ko)}
+</style>
+</head>
+<body>
+<main class="sv">
+ <h1>Votre avis sur notre échange</h1>
+ <div id="form">
+  <p class="m">Une note de 1 à 5, puis un commentaire si vous le souhaitez. Votre avis est lu uniquement par l’équipe qui vous a répondu.</p>
+  <fieldset style="border:0;padding:0;margin:0">
+   <legend class="sec">Votre note</legend>
+   <div class="stars">
+    <label><input type="radio" name="rating" value="1">1</label>
+    <label><input type="radio" name="rating" value="2">2</label>
+    <label><input type="radio" name="rating" value="3">3</label>
+    <label><input type="radio" name="rating" value="4">4</label>
+    <label><input type="radio" name="rating" value="5">5</label>
+   </div>
+  </fieldset>
+  <label class="fld">Commentaire (facultatif, 500 caractères maximum)
+   <textarea id="comment" maxlength="500"></textarea>
+  </label>
+  <div class="acts"><button id="send" type="button">Envoyer mon avis</button></div>
+  <p id="msg" class="msg" role="status"></p>
+ </div>
+</main>
+<script>
+// Le jeton est lu dans le fragment (jamais envoyé au serveur par le navigateur), puis retiré de la barre d’adresse.
+// Le chargement de la page ne consomme rien : seule la soumission (POST) utilise le lien.
+const TOKEN=(location.hash||'').slice(1);
+history.replaceState(null,'',location.pathname);
+
+const $=id=>document.getElementById(id);
+const say=(text,bad)=>{const m=$('msg');m.textContent=text;m.className='msg'+(bad?' ko':'')};
+
+if(!/^[0-9a-f]{48}$/.test(TOKEN)){
+ $('form').hidden=true;
+ say('Ce lien est incomplet. Ouvrez le lien reçu dans le courriel.',true);
+}
+
+$('send').addEventListener('click',async()=>{
+ const checked=document.querySelector('input[name=rating]:checked');
+ if(!checked){say('Choisissez une note de 1 à 5.',true);return}
+ const btn=$('send');
+ btn.disabled=true;
+ say('Envoi…');
+ try{
+  const r=await fetch('/api/auth?action=survey',{
+   method:'POST',
+   headers:{'content-type':'application/json'},
+   body:JSON.stringify({token:TOKEN,rating:Number(checked.value),comment:$('comment').value})
+  });
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){say(j.error||'Envoi impossible. Réessayez plus tard.',true);btn.disabled=false;return}
+  $('form').hidden=true;
+  say('Merci, votre avis a bien été transmis.');
+ }catch{
+  say('Connexion impossible. Réessayez plus tard.',true);
+  btn.disabled=false;
+ }
+});
+</script>
+</body>
+</html>
