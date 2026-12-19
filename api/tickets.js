@@ -7,6 +7,7 @@ const outbox=()=>import('../lib/outbox.js');
 const storage=()=>import('../lib/storage.js');
 const library=()=>import('../lib/library.js');
 const notifications=()=>import('../lib/notify.js');
+const regenerate=()=>import('../lib/regenerate.js');
 
 const TABS=['ordinaire','sensible','acces','webinaire','spam'];
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
@@ -331,6 +332,13 @@ async function action(act,req,res,sv,actor,who,t,b){
   await q('update tickets set draft=$2,draft_html=$3,updated_at=now() where id=$1',[t.id,p.body,p.html]);
   await ev(sid,t.id,who,'Envoi annulé : message revenu dans l’éditeur');
   return res.json({ok:true});
+ }
+
+ case 'regenerate':{
+  const {regenerateDraft}=await regenerate();
+  const r=await regenerateDraft(sv,actor,who,t,!!b.force);
+  if(r.error)return fail(res,r.status,r.error,r.extra);
+  return res.json({ok:true,source:r.source});
  }
 
  case 'claim':{
