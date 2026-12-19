@@ -71,15 +71,17 @@ const badge=key=>`<span class="nav-cnt" data-cnt="${key}">${esc(S.counts[key]??'
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
-// Carte d’identité : nom, rôle, espace actif, propriétaire, et sélecteur des espaces de travail.
+// Carte d’identité : nom et prénom sur une ligne, adresse e-mail en minuscules sur une autre, rôle, espace actif et sélecteur.
 function idCard(){
  const ws=S.ws||{current:S.me.sid,items:[]};
  const cur=ws.items.find(i=>i.sid===ws.current)||{name:S.sv?.name||'',owner:''};
  const initials=[S.me.name,S.me.surname].filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)||'?';
  const avatar=S.me.photo?`<img class="id-av" src="${esc(S.me.photo)}" alt="">`:`<span class="id-av id-ini">${esc(initials)}</span>`;
+ const fullName=[S.me.name,S.me.surname].filter(Boolean).join(' ');
+ const mail=String(S.me.email||'').toLowerCase();
  const opts=(ws.items.length?ws.items:[{sid:ws.current,name:cur.name}]).map(i=>`<option value="${esc(i.sid)}" ${i.sid===ws.current?'selected':''}>${esc(i.name)}</option>`).join('');
  return `<div class="idcard">
-  <button class="id-head" data-a="profile">${avatar}<span class="id-txt"><span class="id-name">${esc(S.me.name)} ${esc(S.me.surname||'')}</span><span class="id-role">${isOwner()?'Propriétaire':'Agent SAV'}</span></span></button>
+  <button class="id-head" data-a="profile">${avatar}<span class="id-txt"><span class="id-name" title="${esc(fullName)}">${esc(fullName)}</span><span class="id-mail" title="${esc(mail)}">${esc(mail)}</span><span class="id-role">${isOwner()?'Propriétaire':'Agent SAV'}</span></span></button>
   <p class="id-meta">Espace : <b>${esc(cur.name)}</b></p>
   <p class="id-meta">Propriétaire : <b>${esc(cur.owner||'—')}</b></p>
   <label class="ws-lab" for="wsSel">Espace de travail</label>
