@@ -17,7 +17,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 const SEND_DELAY=60; // doit rester identique à public/js/core.js
 
-// Pagination : 15 tickets par page.
+// Pagination : 15 tickets par page. Doit rester identique à public/js/tickets.js.
 const PAGE_SIZE=15;
 
 // Pièces jointes envoyées par l’agent : 2,5 Mo par fichier, 8 par message, 8 Mo au total.
@@ -192,7 +192,7 @@ async function listTickets(sv,actor,qs){
   from tickets t left join users o on o.id=t.owner_id
   where ${where} order by ${ord} limit ${PAGE_SIZE} offset ${offset}`,p)).rows;
  const items=rows.map(r=>({
-  id:r.id,number:r.number,customer_name:r.customer_name,subject:r.subject,category:r.category,status:r.status,
+  id:r.id,number:r.number,customer_name:r.customer_name,customer_email:r.customer_email,subject:r.subject,category:r.category,status:r.status,
   sensitive:r.sensitive,urgent:r.urgent,spam:r.spam,tabs:r.tabs,labels:r.labels,lang:r.lang,
   owner:r.owner_id?fullName({name:r.oname,surname:r.osurname}):null,owner_id:r.owner_id,
   preview:r.sensitive?null:(r.last_text||'').replace(/\s+/g,' ').slice(0,140),
