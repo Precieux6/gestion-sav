@@ -13,7 +13,8 @@ const FILES=[
  '../db/migrations/0.14.2-doublons.sql',
  '../db/migrations/0.14.3-base-connaissances.sql',
  '../db/migrations/0.14.4-comparaison.sql',
- '../db/migrations/0.15.0-desabonnements.sql'
+ '../db/migrations/0.15.0-desabonnements.sql',
+ '../db/migrations/0.16.1-demandes-absence.sql'
 ];
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
