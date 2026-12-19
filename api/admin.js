@@ -109,6 +109,23 @@ async function demandes(sv,me){
   created_at:r.created_at,answered:!!r.answer,answered_at:r.answered_at,reminded_at:r.reminded_at,minutes_waiting:mins(r.created_at)}));
 }
 
+// Satisfaction : nombre d’enquêtes envoyées, réponses, note moyenne et derniers commentaires (visibles de l’équipe seulement).
+async function csatStats(sv){
+ const s=(await q(`select count(*)::int sent,
+   count(*) filter (where answered_at is not null)::int responses,
+   round(avg(rating) filter (where answered_at is not null)::numeric,2) avg
+  from surveys where service_id=$1`,[sv.id])).rows[0];
+ const comments=(await q(`select rating,comment,answered_at from surveys
+  where service_id=$1 and answered_at is not null and comment<>'' order by answered_at desc limit 10`,[sv.id])).rows;
+ return {
+  enabled:!!sv.csat_enabled,
+  sent:s.sent,
+  responses:s.responses,
+  average:s.avg==null?null:Number(s.avg),
+  comments:comments.map(c=>({rating:c.rating,comment:c.comment,answered_at:c.answered_at}))
+ };
+}
+
 // Statistiques. Les jours sont calculés dans le code (UTC) : la base ne fait que des lectures simples.
 // Chaque partie est isolée : si l’une échoue, les autres restent affichées, avec un avertissement.
 async function stats(sv){
@@ -132,12 +149,15 @@ async function stats(sv){
   motifs=(await q('select category,count(*)::int n from tickets where service_id=$1 group by category having count(*)>1 order by n desc',[sv.id])).rows;
  }catch(e){console.error('admin stats motifs:',e.message);warnings.push('Motifs indisponibles.')}
 
- // Les réponses à l’enquête ne sont pas encore collectées : la moyenne reste vide.
+ let csat={enabled:!!sv.csat_enabled,sent:0,responses:0,average:null,comments:[]};
+ try{csat=await csatStats(sv)}
+ catch(e){console.error('admin stats satisfaction:',e.message);warnings.push('Satisfaction indisponible.')}
+
  return {
   days:days.map(d=>({day:d,n:byDay.get(d)})),
   motifs,
   warning:warnings.join(' ')||null,
-  csat:{enabled:!!sv.csat_enabled,average:null,responses:0}
+  csat
  };
 }
 
@@ -205,6 +225,7 @@ async function exportClient(sv,me,email,res){
 }
 
 // Suppression RGPD : l’adresse doit être recopiée. Les fichiers R2 du client sont retirés après la suppression en base.
+// Les enquêtes et la liste de suppression de ce client disparaissent avec ses tickets et ses adresses.
 async function purge(sv,me,b,res){
  const email=clip(b.email,200).toLowerCase();
  if(!email||clip(b.confirm,200).toLowerCase()!==email)return fail(res,400,'Recopiez l’adresse du client pour confirmer la suppression.');
@@ -215,11 +236,17 @@ async function purge(sv,me,b,res){
  const n=await tx(async c=>{
   const r=await c.query('delete from tickets where service_id=$1 and lower(customer_email)=$2 returning id',[sv.id,email]);
   await c.query('delete from ignored_mail where service_id=$1 and lower(from_email)=$2',[sv.id,email]);
+  await c.query('delete from unsubscribes where service_id=$1 and email=$2',[sv.id,email]);
   await c.query('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Données d’un client supprimées (demande RGPD)']);
   return r.rowCount;
  });
  await Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
  return res.json({ok:true,tickets:n});
+}
+
+// Liste de suppression : lecture et ajout pour tous les membres, retrait réservé au propriétaire.
+async function unsubList(sv){
+ return (await q('select email,added_by,created_at from unsubscribes where service_id=$1 order by created_at desc limit 500',[sv.id])).rows;
 }
 
 export default async function h(req,res){
@@ -241,6 +268,7 @@ export default async function h(req,res){
     const mode=req.query.mode==='rolling'?'rolling':'week';
     return res.json(await compare(sv.id,mode));
    }
+   if(view==='unsubs')return res.json({items:await unsubList(sv)});
    if(view==='journal')return journal(sv,res,req.query.format==='csv');
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
    if(view==='csv')return csvExport(sv,me,req.query,res);
@@ -250,6 +278,16 @@ export default async function h(req,res){
    return fail(res,400,'Vue inconnue.');
   }
   if(req.method!=='POST')return res.status(405).end();
+
+  // Ajout à la liste de suppression : ouvert à tous les membres (un agent peut noter une désinscription confirmée).
+  if(act==='unsub-add'){
+   const email=clip(b.email,200).toLowerCase();
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return fail(res,400,'Adresse e-mail invalide.');
+   await q('insert into unsubscribes(service_id,email,added_by) values($1,$2,$3) on conflict do nothing',[sv.id,email,fullName(me)]);
+   await q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Adresse ajoutée à la liste de suppression']);
+   return res.json({ok:true});
+  }
+
   if(!owner)return fail(res,403,'Réservé au propriétaire.');
   if(act==='retention'){
    const m=Number(b.months);
@@ -257,8 +295,18 @@ export default async function h(req,res){
    await q('update services set retention_months=$2 where id=$1',[sv.id,m]);
    return res.json({ok:true});
   }
+  // Enquête : la date d’activation n’est renouvelée qu’à chaque réactivation. Les tickets résolus avant ne reçoivent rien.
   if(act==='csat'){
-   await q('update services set csat_enabled=$2 where id=$1',[sv.id,!!b.enabled]);
+   await q(`update services set csat_enabled=$2::boolean,
+     csat_since=case when $2::boolean then now() else csat_since end where id=$1`,[sv.id,!!b.enabled]);
+   return res.json({ok:true});
+  }
+  // Retrait d’une adresse de la liste de suppression : réservé au propriétaire.
+  if(act==='unsub-remove'){
+   const email=clip(b.email,200).toLowerCase();
+   const r=await q('delete from unsubscribes where service_id=$1 and email=$2',[sv.id,email]);
+   if(!r.rowCount)return fail(res,404,'Adresse introuvable.');
+   await q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),'Adresse retirée de la liste de suppression']);
    return res.json({ok:true});
   }
   if(act==='purge')return purge(sv,me,b,res);
