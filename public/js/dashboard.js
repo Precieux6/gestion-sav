@@ -1,6 +1,6 @@
 // Tableau de bord (tous), performance et statistiques (propriétaire).
 // Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés,
-// puis un bouton qui ouvre la vue complète.
+// présentés comme la liste des tickets (avatar, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
 
 const TITLE={
@@ -28,49 +28,101 @@ const NOTE={
  unchanged:'Calcul : pour chaque ticket déjà répondu, la réponse est « sans modification » si l’agent l’a envoyée telle que le brouillon généré, sans correction. Le pourcentage de la carte est le nombre de ces réponses rapporté au nombre total de réponses envoyées. Cette fenêtre montre les 5 dernières réponses et leur statut.'
 };
 
-const label=(name,num)=>`${esc(name||'Client')} · #${num}`;
-const openBtn=id=>`<button class="g" data-a="dashOpen" data-id="${id}">Ouvrir</button>`;
-const rowsOr=(rows,empty)=>`<div class="dl-list">${rows.join('')||`<p class="m">${empty}</p>`}</div>`;
-const row=(main,actions='')=>`<div class="dl-row"><div class="dl-main">${main}</div>${actions}</div>`;
+// Mêmes couleurs que la liste des tickets : une couleur stable par client.
+const AVATAR_COLORS=['#E8702A','#2E7D32','#1565C0','#6A1B9A','#B3261E','#00838F','#AD6A00','#5D4037'];
+const hashOf=s=>[...String(s||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
+const initialsOf=name=>{
+ const parts=String(name||'?').trim().split(/\s+/).filter(Boolean);
+ const a=(parts[0]||'?')[0],b=parts.length>1?parts[parts.length-1][0]:'';
+ return (a+b).toUpperCase();
+};
+const statusClass=s=>({
+ 'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
+})[s]||'st-new';
+
+// Ligne de ticket identique à la liste des tickets : avatar, nom, numéro, catégorie, aperçu, pastilles.
+// « extra » : contenu supplémentaire à droite (délai, statut de réponse), placé à côté du statut.
+function ticketLine(x,{preview='',status=null,meta='',extra='',action=true}={}){
+ const seed=x.customer_name||x.customer_email||String(x.number);
+ const hue=AVATAR_COLORS[hashOf(seed)%AVATAR_COLORS.length];
+ const st=status??x.status;
+ return `<div class="rt rt-static">
+  <span class="rt-av" style="background:${hue}" aria-hidden="true">${esc(initialsOf(x.customer_name||x.customer_email))}</span>
+  <span class="rt-body">
+   <span class="rt-head">
+    <span class="rt-name">${esc(x.customer_name||x.customer_email||'Client')}</span>
+    <span class="rt-num">#${x.number}</span>
+    ${x.category?`<span class="rt-cat">${esc(x.category)}</span>`:''}
+   </span>
+   ${preview?`<span class="rt-preview">${esc(preview)}</span>`:''}
+   ${meta?`<span class="rt-meta">${meta}</span>`:''}
+  </span>
+  <span class="rt-side">
+   ${extra}
+   ${st?`<span class="rt-status ${statusClass(st)}">${esc(st)}</span>`:''}
+   ${action?`<button class="g rt-open" data-a="dashOpen" data-id="${x.id}">Ouvrir</button>`:''}
+  </span>
+ </div>`;
+}
+
+// Carte « rappel » : même présentation, sans avatar de client (il s’agit d’une action).
+function reminderLine(i){
+ return `<div class="rt rt-static">
+  <span class="rt-av rt-av-alert" aria-hidden="true">!</span>
+  <span class="rt-body">
+   <span class="rt-head"><span class="rt-name">${esc(i.title)}</span></span>
+   <span class="rt-preview">${esc(i.ref||'')}${i.since_min?' · depuis '+ago(i.since_min):''}</span>
+  </span>
+  <span class="rt-side">
+   ${i.ticket_id?`<button class="g rt-open" data-a="dashOpen" data-id="${i.ticket_id}">Ouvrir</button>`:''}
+  </span>
+ </div>`;
+}
 
 // Contenu de la fenêtre, selon la carte.
 function listHtml(k,d){
- if(k==='open')return rowsOr(d.items.map(x=>row(
-  `<p class="t">${label(x.customer_name,x.number)}</p><p class="m">${esc(x.category)} · ${esc(x.status)} · ${fmtDate(x.updated_at)}</p>`,
-  openBtn(x.id))),'Aucun ticket en cours.');
+ const wrap=(rows,empty)=>`<div class="rt-list">${rows.join('')||`<div class="rt-empty"><p class="m">${empty}</p></div>`}</div>`;
 
- if(k==='waiting')return rowsOr(d.items.map(x=>{
-  const main=`<p class="t">${label(x.customer_name,x.number)}</p><p class="m">${esc(x.category)} · ${fmtDate(x.updated_at)}</p>`+
-   (x.sensitive
-    ?'<p class="m">Ticket sensible : la réponse se rédige dans la fiche du ticket.</p>'
-    :`<p class="m">${esc(x.preview||'')}</p><textarea id="dr-${x.id}" class="dl-reply" placeholder="Votre réponse au client"></textarea><div class="acts"><button data-a="dashReply" data-id="${x.id}">Envoyer la réponse</button></div>`);
-  return row(main,openBtn(x.id));
+ if(k==='open')return wrap(d.items.map(x=>ticketLine(x,{
+  preview:x.category?'':'',
+  meta:`<span class="rt-when">${esc(fmtDate(x.updated_at))}</span>`
+ })),'Aucun ticket en cours.');
+
+ if(k==='waiting')return wrap(d.items.map(x=>{
+  const reply=x.sensitive
+   ?'<p class="rt-note">Ticket sensible : la réponse se rédige dans la fiche du ticket.</p>'
+   :`<div class="rt-reply"><textarea id="dr-${x.id}" class="dl-reply" placeholder="Votre réponse au client"></textarea>
+      <div class="acts"><button data-a="dashReply" data-id="${x.id}">Envoyer la réponse</button></div></div>`;
+  return `<div class="rt-block">${ticketLine(x,{preview:x.preview||'',meta:`<span class="rt-when">${esc(fmtDate(x.updated_at))}</span>`})}${reply}</div>`;
  }),'Aucun message en attente de réponse.');
 
- if(k==='reminders')return rowsOr(d.items.map(i=>row(
-  `<p class="t">${esc(i.title)}</p><p class="m">${esc(i.ref||'')}${i.since_min?' · depuis '+ago(i.since_min):''}</p>`,
-  i.ticket_id?openBtn(i.ticket_id):'')),'Rien à relancer pour le moment.');
+ if(k==='reminders')return wrap(d.items.map(reminderLine),'Rien à relancer pour le moment.');
 
- if(k==='archived')return rowsOr(d.items.map(x=>row(
-  `<p class="t">${label(x.customer_name,x.number)}</p><p class="m">${esc(x.category)} · résolu le ${fmtDate(x.resolved_at)}</p>`,
-  openBtn(x.id))),'Aucun ticket archivé.');
+ if(k==='archived')return wrap(d.items.map(x=>ticketLine(x,{
+  status:'Résolu',
+  meta:`<span class="rt-when">Résolu le ${esc(fmtDate(x.resolved_at))}</span>`
+ })),'Aucun ticket archivé.');
 
- if(k==='delay')return rowsOr(d.items.map(x=>row(
-  `<p class="t">${label(x.customer_name,x.number)}</p><p class="m">Reçu le ${fmtDate(x.created_at)} · répondu le ${fmtDate(x.first_reply_at)}</p>`,
-  `<span class="tag">${x.h==null?'–':x.h+' h'}</span>${openBtn(x.id)}`)),'Aucun ticket répondu pour le moment.');
+ if(k==='delay')return wrap(d.items.map(x=>ticketLine(x,{
+  status:'Envoyé',
+  meta:`<span class="rt-when">Reçu le ${esc(fmtDate(x.created_at))} · répondu le ${esc(fmtDate(x.first_reply_at))}</span>`,
+  extra:`<span class="rt-pill">${x.h==null?'–':x.h+' h'}</span>`
+ })),'Aucun ticket répondu pour le moment.');
 
- if(k==='unchanged')return rowsOr(d.items.map(x=>row(
-  `<p class="t">${label(x.customer_name,x.number)}</p><p class="m">Répondu le ${fmtDate(x.first_reply_at)}</p>`,
-  `<span class="tag ${x.corrected?'':'ok'}">${x.corrected?'Corrigé':'Sans modification'}</span>${openBtn(x.id)}`)),'Aucune réponse envoyée pour le moment.');
+ if(k==='unchanged')return wrap(d.items.map(x=>ticketLine(x,{
+  status:'Envoyé',
+  meta:`<span class="rt-when">Répondu le ${esc(fmtDate(x.first_reply_at))}</span>`,
+  extra:`<span class="rt-pill ${x.corrected?'rt-pill-warn':'rt-pill-ok'}">${x.corrected?'Corrigé':'Sans modification'}</span>`
+ })),'Aucune réponse envoyée pour le moment.');
 
  return '<p class="m">Vue inconnue.</p>';
 }
 
 function modalHtml(k,d){
- const note=NOTE[k]?`<p class="hint dash-foot">${esc(NOTE[k])}</p>`:'';
- const full=FULL[k]?`<div class="dash-more"><button data-a="dashFull" data-k="${k}">${esc(FULL[k].label)}</button></div>`:'';
+ const note=NOTE[k]?`<p class="rt-foot">${esc(NOTE[k])}</p>`:'';
+ const full=FULL[k]?`<button class="dash-full" data-a="dashFull" data-k="${k}">${esc(FULL[k].label)}</button>`:'';
  return `<div class="mbox dash-modal"><div class="mbody">
-<p class="sec">${esc(TITLE[k]||'')}</p>
+<p class="dash-title">${esc(TITLE[k]||'')}</p>
 ${listHtml(k,d)}
 ${full}
 ${note}
