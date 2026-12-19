@@ -1,6 +1,7 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {deleteBytes} from '../lib/storage.js';
+import {compare} from '../lib/metrics.js';
 
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
@@ -234,6 +235,11 @@ export default async function h(req,res){
    if(view==='dash-list'){
     const d=await dashList(sv,String(req.query.kind||''));
     return d?res.json(d):fail(res,400,'Vue inconnue.');
+   }
+   // Comparaison de périodes : semaine en cours ou 7 derniers jours. Chiffres d’équipe uniquement.
+   if(view==='compare'){
+    const mode=req.query.mode==='rolling'?'rolling':'week';
+    return res.json(await compare(sv.id,mode));
    }
    if(view==='journal')return journal(sv,res,req.query.format==='csv');
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
