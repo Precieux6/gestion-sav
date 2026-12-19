@@ -29,6 +29,24 @@ const fail=(res,c,error)=>res.status(c).json({error});
 const MAX_DOCS=5;
 const EXT_MIME={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',txt:'text/plain',md:'text/markdown'};
 
+// Base de connaissances : fiches liées aux macros. Lecture pour tous les membres, écriture pour le propriétaire.
+const KB_MAX=150;
+const KB_TITLE_MAX=120;
+const KB_TEXT_MAX=4000;
+const KB_TEXTS=['case_desc','replies','senders','pitfalls','positioning'];
+const KB_LINKS_MAX=30;
+const kbEvent=(sid,actor,label)=>q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sid,actor,label]);
+
+// Fiches de l’espace, avec les identifiants des macros liées. Les identifiants sont renvoyés en nombres.
+async function kbList(sid){
+ const rows=(await q(`select k.id,k.title,k.case_desc,k.replies,k.senders,k.pitfalls,k.positioning,k.updated_at,
+   coalesce(array_agg(mk.macro_id) filter (where mk.macro_id is not null),'{}') macro_ids
+  from kb_entries k left join macro_kb mk on mk.kb_id=k.id
+  where k.service_id=$1 group by k.id order by lower(k.title)`,[sid])).rows;
+ return rows.map(r=>({id:Number(r.id),title:r.title,case_desc:r.case_desc,replies:r.replies,senders:r.senders,
+  pitfalls:r.pitfalls,positioning:r.positioning,updated_at:r.updated_at,macro_ids:r.macro_ids.map(Number)}));
+}
+
 export default async function h(req,res){
  const s=await session(req,res);if(!s)return;
  const {me,sv}=s;
@@ -37,6 +55,8 @@ export default async function h(req,res){
  const b=req.body||{};
  try{
   if(req.method==='GET'){
+   // Base de connaissances : lecture pour tous les membres.
+   if(req.query.view==='kb')return res.json({entries:await kbList(sv.id),can_edit:me.role==='owner'});
    // Les raccourcis manquants sont générés pour les macros anciennes (propriétaire uniquement, écriture).
    if(me.role==='owner')await ensureShortcuts(sv.id);
    const macros=(await q('select id,name,body,active,shortcut,created_at from macros where service_id=$1 order by id',[sv.id])).rows;
@@ -94,6 +114,56 @@ export default async function h(req,res){
    const r=await q('delete from macro_documents where id=$1 and service_id=$2 returning filename',[did,sv.id]);
    if(!r.rowCount)return fail(res,404,'Document introuvable.');
    await q('insert into events(service_id,ticket_id,actor,label) values($1,null,$2,$3)',[sv.id,fullName(me),`Document de référence retiré : ${r.rows[0].filename}`]);
+   return res.json({ok:true});
+  }
+
+  // Base de connaissances : création ou modification d’une fiche.
+  if(req.method==='POST'&&act==='kb-save'){
+   const title=clip(b.title,KB_TITLE_MAX);
+   if(!title)return fail(res,400,'Le titre est obligatoire.');
+   const texts=KB_TEXTS.map(k=>clip(b[k],KB_TEXT_MAX));
+   const kid=b.id==null||b.id===''?null:Number(b.id);
+   if(kid!==null){
+    if(!Number.isInteger(kid)||kid<=0)return fail(res,400,'Fiche invalide.');
+    const r=await q(
+     'update kb_entries set title=$3,case_desc=$4,replies=$5,senders=$6,pitfalls=$7,positioning=$8,updated_at=now() where id=$1 and service_id=$2',
+     [kid,sv.id,title,...texts]);
+    if(!r.rowCount)return fail(res,404,'Fiche introuvable.');
+    await kbEvent(sv.id,fullName(me),`Fiche de connaissances modifiée : ${title}`);
+    return res.json({ok:true,id:kid});
+   }
+   const n=(await q('select count(*)::int n from kb_entries where service_id=$1',[sv.id])).rows[0].n;
+   if(n>=KB_MAX)return fail(res,400,`${KB_MAX} fiches maximum.`);
+   const r=(await q(
+    'insert into kb_entries(service_id,title,case_desc,replies,senders,pitfalls,positioning) values($1,$2,$3,$4,$5,$6,$7) returning id',
+    [sv.id,title,...texts])).rows[0];
+   await kbEvent(sv.id,fullName(me),`Fiche de connaissances créée : ${title}`);
+   return res.json({ok:true,id:Number(r.id)});
+  }
+  // Base de connaissances : suppression d’une fiche. Les liens avec les macros disparaissent avec elle.
+  if(req.method==='POST'&&act==='kb-delete'){
+   const kid=Number(b.id);
+   if(!Number.isInteger(kid)||kid<=0)return fail(res,400,'Fiche invalide.');
+   const r=await q('delete from kb_entries where id=$1 and service_id=$2 returning title',[kid,sv.id]);
+   if(!r.rowCount)return fail(res,404,'Fiche introuvable.');
+   await kbEvent(sv.id,fullName(me),`Fiche de connaissances supprimée : ${r.rows[0].title}`);
+   return res.json({ok:true});
+  }
+  // Base de connaissances : liste des macros liées à une fiche (remplace la liste précédente).
+  if(req.method==='POST'&&act==='kb-link'){
+   const kid=Number(b.id);
+   if(!Number.isInteger(kid)||kid<=0)return fail(res,400,'Fiche invalide.');
+   const want=[...new Set((Array.isArray(b.macro_ids)?b.macro_ids:[]).map(Number))]
+    .filter(n=>Number.isInteger(n)&&n>0).slice(0,KB_LINKS_MAX);
+   const fiche=(await q('select title from kb_entries where id=$1 and service_id=$2',[kid,sv.id])).rows[0];
+   if(!fiche)return fail(res,404,'Fiche introuvable.');
+   // Seules les macros de cet espace peuvent être liées.
+   const ok=want.length?(await q('select id from macros where service_id=$1 and id=any($2::bigint[])',[sv.id,want])).rows.map(r=>r.id):[];
+   await tx(async c=>{
+    await c.query('delete from macro_kb where kb_id=$1',[kid]);
+    for(const mid of ok)await c.query('insert into macro_kb(macro_id,kb_id) values($1,$2)',[mid,kid]);
+   });
+   await kbEvent(sv.id,fullName(me),`Macros liées à la fiche « ${fiche.title} » : ${ok.length}`);
    return res.json({ok:true});
   }
 
