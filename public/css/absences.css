@@ -1,0 +1,45 @@
+/* Disponibilité : calendrier, demandes, statuts, éditeur enrichi. Chargé après les autres feuilles. */
+
+/* Le calendrier sert à choisir la période ; l’envoi se fait par le bouton de la page. */
+.abs-cal{margin:10px 0 4px}
+.abs-cal .sav-apply-btn{display:none}
+.abs-sec{margin-top:16px}
+
+.abs-card{border-top:.5px solid var(--line);padding:14px 0}
+.abs-card:first-of-type{border-top:0;padding-top:4px}
+.abs-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.abs-status{font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;white-space:nowrap;align-self:flex-start}
+.abs-st-pending{background:#FFF0D6;color:#8A5A00}
+.abs-st-ok{background:#E6F2E8;color:#1F5C2A}
+.abs-st-ko{background:#F9E1DE;color:#8A1F17}
+[data-theme=dark] .abs-st-pending{background:#43331A;color:#F4CC8A}
+[data-theme=dark] .abs-st-ok{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .abs-st-ko{background:#432220;color:#F2B8B1}
+.abs-note-ok{background:#E6F2E8;color:#1F5C2A}
+.abs-note-ko{background:#F9E1DE;color:#8A1F17}
+[data-theme=dark] .abs-note-ok{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .abs-note-ko{background:#432220;color:#F2B8B1}
+.abs-note-ok small,.abs-note-ko small{color:inherit}
+
+.abs-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.abs-up{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.abs-up input[type=file]{flex:1;min-width:180px;width:auto}
+
+/* Éditeur enrichi */
+.rf{border:.5px solid var(--line);border-radius:10px;background:var(--in);overflow:hidden;margin-top:6px}
+.rf-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--card2);border-bottom:.5px solid var(--line)}
+.rf-btn{background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:6px;padding:3px 9px;font-size:13px;min-width:34px;height:auto}
+.rf-btn:hover:not(:disabled){border-color:var(--or);filter:none;transform:none}
+.rf-emo{display:flex;flex-wrap:wrap;gap:2px;padding:8px;background:var(--card2);border-bottom:.5px solid var(--line);max-height:150px;overflow:auto}
+.rf-eb{background:transparent;color:inherit;font-size:18px;padding:2px 6px;border:0;min-width:0;height:auto}
+.rf-eb:hover:not(:disabled){background:var(--card);transform:none;filter:none}
+.rf-edit{min-height:120px;max-height:320px;overflow:auto;padding:10px 12px;line-height:1.6;outline:none;white-space:normal;overflow-wrap:break-word;color:var(--tx)}
+.rf-edit:focus{box-shadow:inset 0 0 0 1px var(--or)}
+.rf-edit:empty::before{content:attr(data-ph);color:var(--m)}
+.rf-edit ul,.rf-edit ol{margin:.4em 0;padding-left:1.4em}
+.rf-edit blockquote{border-left:3px solid var(--or);margin:.4em 0;padding-left:10px;color:var(--m)}
+.rf-edit h3{margin:.4em 0;font-size:16px}
+.rf-files{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px}
+.rf-files:empty{display:none}
+.rf-x{background:transparent;color:inherit;border:0;padding:0 2px;margin-left:4px;height:auto;min-width:0}
+.rf-x:hover:not(:disabled){transform:none;filter:none}
