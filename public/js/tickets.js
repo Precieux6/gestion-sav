@@ -1,4 +1,4 @@
-// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert.
+// Tickets : liste, archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
@@ -179,14 +179,6 @@ document.addEventListener('input',e=>{if(inEd(e.target))touched()});
 document.addEventListener('focusout',e=>{if(inEd(e.target))flush()});
 // Les boutons de l’éditeur ne volent pas le focus : la sélection du texte est conservée.
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.tools,.fmt,.emo,.pal'))e.preventDefault()});
-// Collage en texte brut : les sauts de ligne deviennent des <br>, sinon ils disparaissent à l’affichage et à l’enregistrement.
-document.addEventListener('paste',e=>{
- if(!inEd(e.target))return;
- e.preventDefault();
- const t=(e.clipboardData||window.clipboardData).getData('text/plain');
- ex('insertHTML',toHtml(t));
- touched();
-});
 // Raccourci de réponse : « /remb » suivi d’espace ou d’Entrée insère la macro correspondante.
 document.addEventListener('keydown',e=>{
  if(!inEd(e.target)||(e.key!==' '&&e.key!=='Enter'))return;
@@ -367,10 +359,12 @@ reg.views.ticket=async()=>{
  const reqCard=(reqs||askForm)?`<div class="card"><p class="sec">Demandes à l’administrateur</p>${reqs}${askForm}</div>`:'';
  const dups=d.duplicates.map(x=>`<div class="kv"><span>#${x.number} · ${esc(x.category)}</span><button class="g" data-a="merge" data-from="${x.id}">Fusionner ici</button></div>`).join('');
  // Actions de fin de traitement : toutes à la même hauteur. « Marquer résolu » clôt le ticket après la réponse.
+ // « Régénérer le brouillon » n’apparaît pas sur un ticket sensible (rédaction manuelle) ni sur un ticket résolu.
  const acts=closed
   ?'<div class="acts"><button class="g" data-a="reopen">Rouvrir le ticket</button></div>'
   :`<div class="acts">
 <button class="g" data-a="relance">Relancer</button>
+${tk.sensitive?'':'<button class="g" data-a="regen">Régénérer le brouillon</button>'}
 <button class="g" data-a="urgent">${tk.urgent?'Retirer l’urgence':'Marquer urgent'}</button>
 <a class="btn g" href="${LB_LINK}" target="_blank" rel="noopener">Ouvrir l’administration LearnyBox</a>
 ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':''}
@@ -646,6 +640,27 @@ reg.act.undo=async()=>{
 reg.act.prev=async()=>{dirty=true;await flush();S.prevOpen=!S.prevOpen;return load()};
 reg.act.reveal=()=>{S.reveal=true;return load()};
 reg.act.relance=()=>draftAct('relance',{},'Relance préparée, à valider.');
+
+// Régénération du brouillon. Si l’agent a modifié le brouillon, une confirmation est demandée avant de le remplacer.
+reg.act.regen=async()=>{
+ await flush();
+ const run=body=>api(`tickets?id=${S.tid}&action=regenerate`,{body});
+ try{
+  const r=await run({});
+  say(r.source?`Brouillon régénéré (${r.source}).`:'Brouillon régénéré.');
+ }catch(e){
+  if(e.code==='draft_modified'){
+   if(confirm(e.message)){
+    try{
+     const r=await run({force:true});
+     say(r.source?`Brouillon régénéré (${r.source}).`:'Brouillon régénéré.');
+    }catch(e2){say(e2.message,false)}
+   }else say('Opération annulée.',false);
+  }else say(e.message,false);
+ }
+ return load();
+};
+
 reg.act.claim=()=>tact('claim',{},'Ticket pris en charge.');
 reg.act.transfer=()=>{const to=$('#trs')?.value;if(!to){say('Choisissez un membre.',false);return load()}return tact('transfer',{to},'Ticket transféré.')};
 reg.act.unlabel=el=>tact('label',{label:el.dataset.l,on:false},'Étiquette retirée.');
