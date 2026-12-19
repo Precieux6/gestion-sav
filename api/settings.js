@@ -4,12 +4,14 @@ import {enc,dec} from '../lib/crypto.js';
 import {sendPlain,teamAddress} from '../lib/mail.js';
 import {testKey} from '../lib/ai.js';
 import {storageEnabled} from '../lib/storage.js';
+import {checkTheme,themeInfo,sniffImage,LOGO_MAX_BYTES} from '../lib/theme.js';
 
 const LABEL_MAX=20;
 const NOTIFY_KEYS=['urgent','sensitive','late','absent','created'];
 const ACCESS=['Désactivée','Proposer à l’agent','Automatique'];
 const LB=['Lien direct','Lecture seule','Lecture et actions'];
 const ANTHROPIC_KEY=/^sk-ant-[A-Za-z0-9_\-]{10,}$/;
+const LOGO_B64=/^[A-Za-z0-9+/=]+$/;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
 
@@ -43,6 +45,7 @@ export default async function h(req,res){
    const n=(await q('select count(*)::int n from tickets where service_id=$1',[sv.id])).rows[0].n;
    const s24=(await q("select count(*)::int n from messages mm join tickets t on t.id=mm.ticket_id where t.service_id=$1 and mm.direction='out' and mm.created_at>now()-interval '24 hours'",[sv.id])).rows[0].n;
    const sm=(await q('select from_email,subject,body_text,created_at from setup_messages where service_id=$1 order by created_at desc limit 5',[sv.id])).rows;
+   const logo=(await q('select 1 from team_logos where service_id=$1',[sv.id])).rowCount;
    return res.json({
     name:sv.name,address:teamAddress(sv),support_email:sv.support_email,
     reachable:!!sv.first_inbound_at,tickets:n,custom_smtp:!!sv.smtp_enc,
@@ -53,6 +56,7 @@ export default async function h(req,res){
     lb_configured:!!sv.lb_enc,
     csat_enabled:sv.csat_enabled,retention_months:sv.retention_months,
     storage:await storageInfo(sv),
+    theme:themeInfo(sv),has_logo:!!logo,
     options:{access:ACCESS,lb:LB,alert:[2,4,8],reassign:[0,4,8,24]}
    });
   }
@@ -135,6 +139,37 @@ export default async function h(req,res){
   if(act==='access'){
    if(!ACCESS.includes(b.mode))return fail(res,400,'Mode non autorisé.');
    await q('update services set access_mode=$2 where id=$1',[sv.id,b.mode]);
+   return res.json({ok:true});
+  }
+
+  // Apparence : quatre couleurs, contrôlées ensemble (tout ou rien). Le contraste texte/fond doit atteindre 4,5:1.
+  if(act==='theme'){
+   const r=checkTheme(b);
+   if(!r.ok)return fail(res,400,r.error);
+   await q('update services set theme_primary=$2,theme_secondary=$3,theme_bg=$4,theme_text=$5 where id=$1',
+    [sv.id,r.value.primary,r.value.secondary,r.value.bg,r.value.text]);
+   return res.json({ok:true});
+  }
+  // Retour à l’apparence par défaut de l’application. Le logo n’est pas touché.
+  if(act==='theme-reset'){
+   await q('update services set theme_primary=null,theme_secondary=null,theme_bg=null,theme_text=null where id=$1',[sv.id]);
+   return res.json({ok:true});
+  }
+  // Logo : la signature binaire décide du format, jamais le nom du fichier. Le SVG n’est jamais accepté.
+  if(act==='logo'){
+   const data=String(b.data||'').replace(/^data:[^,]*,/,'').replace(/\s/g,'');
+   if(!data||!LOGO_B64.test(data))return fail(res,400,'Image invalide.');
+   const buf=Buffer.from(data,'base64');
+   if(!buf.length||buf.length>LOGO_MAX_BYTES)return fail(res,400,'Logo trop volumineux : 120 Ko maximum après réduction.');
+   const mime=sniffImage(buf);
+   if(!mime)return fail(res,400,'Format non accepté : PNG, JPEG ou WebP uniquement.');
+   await q(`insert into team_logos(service_id,mime,data) values($1,$2,$3)
+    on conflict(service_id) do update set mime=excluded.mime,data=excluded.data,updated_at=now()`,
+   [sv.id,mime,buf.toString('base64')]);
+   return res.json({ok:true});
+  }
+  if(act==='logo-remove'){
+   await q('delete from team_logos where service_id=$1',[sv.id]);
    return res.json({ok:true});
   }
 
