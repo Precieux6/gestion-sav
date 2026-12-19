@@ -1,6 +1,7 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {themeInfo} from '../lib/theme.js';
+import {paletteSearch} from '../lib/palette.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
@@ -64,6 +65,8 @@ export default async function h(req,res){
     res.setHeader('X-Content-Type-Options','nosniff');
     return res.send(Buffer.from(l.data,'base64'));
    }
+   // Recherche rapide (Ctrl+K) : tickets, clients et macros. Accessible à tous, sans contenu de message.
+   if(req.query.view==='palette')return res.json(await paletteSearch(sv,req.query.q));
    if(req.query.view==='perf'){
     if(!owner)return fail(res,403,'Réservé au propriétaire.');
     return res.json({agents:await perf(sv)});
