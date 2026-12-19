@@ -1,5 +1,6 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
+import {themeInfo} from '../lib/theme.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
@@ -12,8 +13,12 @@ async function overview(sv,me){
   order by (u.role='owner') desc, u.created_at`,[sv.id])).rows;
  const invites=(await q('select email,name,expires_at from invites where service_id=$1 and expires_at>now() order by expires_at',[sv.id])).rows;
  const mine=(await q('select signature from users where id=$1',[me.id])).rows[0];
+ // Logo : seulement son type et une empreinte courte (pour le cache du navigateur), jamais son contenu.
+ const lg=(await q('select mime,md5(data) v from team_logos where service_id=$1',[sv.id])).rows[0];
  return {
   service:{name:sv.name},
+  theme:themeInfo(sv),
+  logo:lg?{mime:lg.mime,v:lg.v.slice(0,12)}:null,
   me:{id:me.id,name:fullName(me),role:me.role,absent:me.absent,absent_msg:me.absent_msg,signature:mine?.signature||''},
   members:members.map(m=>({id:m.id,name:fullName(m),email:m.email,role:m.role,absent:m.absent,absent_msg:m.absent_msg,open_tickets:m.open_tickets})),
   invites
@@ -50,6 +55,15 @@ export default async function h(req,res){
  const act=String(req.query.action||''),b=req.body||{},owner=me.role==='owner';
  try{
   if(req.method==='GET'){
+   // Logo de l’équipe : image servie à tous les membres, avec le type enregistré (jamais celui annoncé par le client).
+   if(req.query.view==='logo'){
+    const l=(await q('select mime,data from team_logos where service_id=$1',[sv.id])).rows[0];
+    if(!l)return fail(res,404,'Aucun logo.');
+    res.setHeader('Content-Type',l.mime);
+    res.setHeader('Cache-Control','private, max-age=86400');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return res.send(Buffer.from(l.data,'base64'));
+   }
    if(req.query.view==='perf'){
     if(!owner)return fail(res,403,'Réservé au propriétaire.');
     return res.json({agents:await perf(sv)});
