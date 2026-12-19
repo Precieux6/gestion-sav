@@ -3,12 +3,11 @@ import {notify} from '../lib/notify.js';
 import {sendSystem} from '../lib/mail.js';
 import {storageEnabled,newKey,putBytes,deleteBytes} from '../lib/storage.js';
 import {flushDue} from '../lib/outbox.js';
+import {compare,mondayOf,TZ} from '../lib/metrics.js';
 
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
 const dropKeys=keys=>Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
-// Fuseau du rapport hebdomadaire (réglable par REPORT_TZ). Le rapport part le lundi à partir de 8 h.
-const REPORT_TZ=()=>process.env.REPORT_TZ||'Africa/Porto-Novo';
 
 // Messages programmés dont l’échéance est dépassée (fermeture du navigateur, téléphone en veille) : envoi de secours.
 async function sendOverdue(sv){
@@ -69,30 +68,37 @@ async function absentAlerts(sv){
  return rows.length;
 }
 
-// Rapport hebdomadaire au propriétaire : le lundi, une fois par semaine et par espace. Aucun contenu de message.
+// Rapport hebdomadaire au propriétaire : le lundi, à partir de 8 h, une fois par semaine civile et par espace.
+// Il compare la semaine précédente (lundi à dimanche) à celle d’avant. Aucun contenu de message.
 function reportDue(){
- const parts=new Intl.DateTimeFormat('en-GB',{timeZone:REPORT_TZ(),weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date());
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:TZ(),weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date());
  const wd=parts.find(p=>p.type==='weekday')?.value;
  const hr=Number(parts.find(p=>p.type==='hour')?.value);
  return wd==='Mon'&&hr>=8;
 }
+
+const TONE_FR={up:'en hausse',down:'en baisse',stable:'stable',na:'pas de comparaison'};
+const fmtVal=(m,v)=>v==null?'–':(m.k==='delay_h'?`${v} h`:m.k==='unchanged_pct'?`${v} %`:`${v}`);
+const dateFr=d=>new Date(d).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:TZ()});
+
 async function weeklyReport(sv){
  if(!reportDue())return 0;
- const sent=(await q("select 1 from events where service_id=$1 and label=$2 and created_at>now()-interval '6 days' limit 1",[sv.id,'Rapport hebdomadaire envoyé'])).rowCount;
+ const now=new Date(),mon=mondayOf(now,TZ());
+ // Une seule fois par semaine civile : l’envoi déjà fait depuis ce lundi bloque les suivants.
+ const sent=(await q('select 1 from events where service_id=$1 and label=$2 and created_at>=$3 limit 1',[sv.id,'Rapport hebdomadaire envoyé',mon])).rowCount;
  if(sent)return 0;
- const [recv,done,open,delay,cats]=await Promise.all([
-  q("select count(*)::int n from tickets where service_id=$1 and created_at>now()-interval '7 days'",[sv.id]),
-  q("select count(*)::int n from tickets where service_id=$1 and status='Résolu' and resolved_at>now()-interval '7 days'",[sv.id]),
+
+ const c=await compare(sv.id,'lastweek',now,TZ());
+ const [open,cats]=await Promise.all([
   q("select count(*)::int n from tickets where service_id=$1 and status in ('Nouveau','Brouillon prêt','Transmis à l’administrateur')",[sv.id]),
-  q("select round(avg(extract(epoch from (first_reply_at-created_at))/3600)::numeric,1) h from tickets where service_id=$1 and first_reply_at>now()-interval '7 days'",[sv.id]),
-  q("select category,count(*)::int n from tickets where service_id=$1 and created_at>now()-interval '7 days' group by category order by n desc limit 3",[sv.id])
+  q('select category,count(*)::int n from tickets where service_id=$1 and created_at>=$2 and created_at<$3 group by category order by n desc limit 3',[sv.id,c.cur.from,c.cur.to])
  ]);
+ const lastDay=new Date(c.cur.to.getTime()-1);
  const lines=[
-  `Tickets reçus cette semaine : ${recv.rows[0].n}.`,
-  `Tickets résolus cette semaine : ${done.rows[0].n}.`,
-  `Tickets en attente de traitement : ${open.rows[0].n}.`,
-  `Délai moyen de première réponse : ${delay.rows[0].h==null?'–':delay.rows[0].h+' h'}.`,
-  cats.rows.length?`Motifs les plus fréquents : ${cats.rows.map(c=>`${c.category} (${c.n})`).join(', ')}.`:'Aucun motif particulier cette semaine.',
+  `Semaine du ${dateFr(c.cur.from)} au ${dateFr(lastDay)}, comparée à la semaine précédente.`,
+  ...c.metrics.map(m=>`${m.label} : ${fmtVal(m,m.cur)} (semaine précédente : ${fmtVal(m,m.prev)}, ${TONE_FR[m.dir]}).`),
+  `Tickets en attente de traitement aujourd’hui : ${open.rows[0].n}.`,
+  cats.rows.length?`Motifs les plus fréquents : ${cats.rows.map(x=>`${x.category} (${x.n})`).join(', ')}.`:'Aucun motif particulier cette semaine.',
   'Le détail est disponible dans le tableau de bord. Le contenu des messages n’est pas inclus dans ce courriel.'
  ];
  const owners=(await q("select email,name from users where service_id=$1 and role='owner' and verified=true and removed_at is null",[sv.id])).rows;
