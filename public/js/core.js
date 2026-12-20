@@ -71,21 +71,26 @@ const badge=key=>`<span class="nav-cnt" data-cnt="${key}">${esc(S.counts[key]??'
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
-// Carte d’identité : nom et prénom sur une ligne, adresse e-mail en minuscules sur une autre, rôle, espace actif et sélecteur.
+// Carte d’identité : nom et prénom sur une ligne, adresse e-mail en minuscules sur une autre, rôle,
+// puis la liste de toutes les équipes du compte. L’équipe active est mise en évidence.
 function idCard(){
  const ws=S.ws||{current:S.me.sid,items:[]};
- const cur=ws.items.find(i=>i.sid===ws.current)||{name:S.sv?.name||'',owner:''};
+ const items=ws.items.length?ws.items:[{sid:ws.current||S.me.sid,name:S.sv?.name||'',owner:'',role:S.me.role}];
+ const cur=items.find(i=>i.sid===ws.current)||items[0];
  const initials=[S.me.name,S.me.surname].filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)||'?';
  const avatar=S.me.photo?`<img class="id-av" src="${esc(S.me.photo)}" alt="">`:`<span class="id-av id-ini">${esc(initials)}</span>`;
  const fullName=[S.me.name,S.me.surname].filter(Boolean).join(' ');
  const mail=String(S.me.email||'').toLowerCase();
- const opts=(ws.items.length?ws.items:[{sid:ws.current,name:cur.name}]).map(i=>`<option value="${esc(i.sid)}" ${i.sid===ws.current?'selected':''}>${esc(i.name)}</option>`).join('');
+ const list=items.map(i=>{
+  const on=i.sid===cur.sid;
+  return `<button class="ws-item${on?' on':''}" data-a="switchWs" data-sid="${esc(i.sid)}"${on?' aria-current="true"':''} title="${esc(i.name)}">
+   <span class="ws-name">${esc(i.name)}</span><span class="ws-role">${i.role==='owner'?'Propriétaire':'Agent'}</span></button>`;
+ }).join('');
  return `<div class="idcard">
   <button class="id-head" data-a="profile">${avatar}<span class="id-txt"><span class="id-name" title="${esc(fullName)}">${esc(fullName)}</span><span class="id-mail" title="${esc(mail)}">${esc(mail)}</span><span class="id-role">${isOwner()?'Propriétaire':'Agent SAV'}</span></span></button>
   <p class="id-meta">Espace : <b>${esc(cur.name)}</b></p>
-  <p class="id-meta">Propriétaire : <b>${esc(cur.owner||'—')}</b></p>
-  <label class="ws-lab" for="wsSel">Espace de travail</label>
-  <select id="wsSel" class="ws-sel" data-c="workspace">${opts}</select>
+  <p class="ws-lab">Vos espaces (${items.length})</p>
+  <div class="ws-list">${list}</div>
  </div>`;
 }
 
@@ -144,7 +149,9 @@ export function resetHistory(){HIST.length=0}
 
 export async function load(){
  if(!S.me){applyTheme(null,null);S.themeSid=null;return reg.toLogin()}
- if(!S.ws)S.ws=await api('auth?action=workspaces').catch(()=>null);
+ // La liste des espaces est relue à chaque affichage : une équipe ajoutée apparaît sans recharger la page.
+ // En cas d’échec du réseau, la dernière liste connue reste affichée.
+ S.ws=await api('auth?action=workspaces').catch(()=>S.ws||null);
  // L’apparence est rechargée à chaque changement d’espace (identifiant différent).
  if(S.themeSid!==S.me.sid)await applyLook();
  const view=reg.views[S.view];
@@ -202,9 +209,12 @@ reg.act.menuClose=()=>{setMenu(false);};
 reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
-reg.chg.workspace=async el=>{
+// Changement d’équipe depuis la liste « Vos espaces ».
+reg.act.switchWs=async el=>{
+ const sid=el.dataset.sid;
+ if(!sid||sid===S.me.sid){setMenu(false);return load()}
  if(S.undo){say('Un envoi est en attente : attendez la fin avant de changer d’espace.',false);return load()}
- await api('auth?action=switch',{body:{sid:el.value}});
+ await api('auth?action=switch',{body:{sid}});
  S.me=await api('auth?action=me');
  const t=await api('team');
  S.sv={name:t.service.name};
