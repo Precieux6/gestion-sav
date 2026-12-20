@@ -29,9 +29,6 @@ const NOTE={
  unchanged:'Calcul : pour chaque ticket déjà répondu, la réponse est « sans modification » si l’agent l’a envoyée telle que le brouillon généré, sans correction. Le pourcentage de la carte est le nombre de ces réponses rapporté au nombre total de réponses envoyées. Cette fenêtre montre les 5 dernières réponses et leur statut.'
 };
 
-// La tendance porte toujours sur deux semaines : la semaine précédente complète et la semaine en cours.
-const TREND_MODE='week';
-
 const statusClass=s=>({
  'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
 })[s]||'st-new';
@@ -122,57 +119,86 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
-// ---------- Tendance des deux dernières semaines ----------
-const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
-// Fin de période : le serveur renvoie des dates ISO (texte). On convertit d’abord, puis on retire 1 ms pour obtenir le dernier jour inclus.
-const frEnd=iso=>fr(new Date(iso).getTime()-1);
+// ---------- Tendance des deux dernières semaines : courbes par jour ----------
+// Dates ISO (AAAA-MM-JJ) affichées en JJ/MM/AAAA.
+const dfr=k=>k?String(k).split('-').reverse().join('/'):'';
+const DAYS_FR=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
-// Les quatre indicateurs, dans le même ordre et avec la même couleur sur les deux histogrammes.
-// La couleur identifie l’indicateur, elle n’indique pas une bonne ou mauvaise valeur.
+// Les quatre indicateurs. Chaque couleur identifie un indicateur ; elle n’indique pas une bonne ou mauvaise valeur.
 const VARS=[
- {k:'received',label:'Tickets reçus',cls:'cmp-c-green',
-  meaning:'Nombre de demandes arrivées pendant la période. Plus la barre est haute, plus il y a eu de demandes.'},
- {k:'resolved',label:'Tickets résolus',cls:'cmp-c-yellow',
-  meaning:'Nombre de tickets clôturés pendant la période. Une barre résolue proche de la barre reçue signale un traitement à jour.'},
- {k:'delay_h',label:'Délai moyen de première réponse',cls:'cmp-c-orange',
-  meaning:'Temps moyen avant la première réponse, en heures. Ici, une barre plus basse est meilleure : le client attend moins.'},
- {k:'unchanged_pct',label:'Réponses sans modification',cls:'cmp-c-brown',
-  meaning:'Part des réponses envoyées telles que proposées par le brouillon, sans correction. Une barre plus haute est meilleure.'}
+ {k:'received',label:'Tickets reçus',cls:'cmp-c-green',line:'cmp-line-green',dot:'cmp-dot-green',volume:true,
+  meaning:'Nombre de demandes arrivées ce jour-là. Plus la courbe est haute, plus il y a eu de demandes.'},
+ {k:'resolved',label:'Tickets résolus',cls:'cmp-c-yellow',line:'cmp-line-yellow',dot:'cmp-dot-yellow',volume:true,
+  meaning:'Nombre de tickets clôturés ce jour-là. Une courbe résolue qui suit la courbe reçue signale un traitement à jour.'},
+ {k:'delay_h',label:'Délai moyen de première réponse',cls:'cmp-c-orange',line:'cmp-line-orange',dot:'cmp-dot-orange',volume:false,
+  meaning:'Délai moyen avant la première réponse, en heures. Courbe ramenée à son maximum de la période : une courbe plus basse est meilleure.'},
+ {k:'unchanged_pct',label:'Réponses sans modification',cls:'cmp-c-brown',line:'cmp-line-brown',dot:'cmp-dot-brown',volume:false,
+  meaning:'Part des réponses envoyées telles que proposées, sans correction. Courbe ramenée à son maximum de la période : une courbe plus haute est meilleure.'}
 ];
-
-// Hauteur d’une barre proportionnelle au maximum des deux périodes pour cet indicateur.
-// Ainsi, une même barre a la même hauteur dans les deux histogrammes : la comparaison est fidèle.
-function barHeight(v,max){
- if(v==null||!max)return 0;
- return Math.max(v>0?4:0,Math.round(v/max*100));
-}
 
 const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h`:k==='unchanged_pct'?`${v} %`:`${v}`;
 
-// Un histogramme : une colonne par indicateur, pour la période choisie (actuelle ou précédente).
-function histogram(c,which){
- const title=which==='cur'?'Semaine en cours':'Semaine précédente';
- const sub=which==='cur'
-  ?`Du ${fr(c.cur.from)} au ${frEnd(c.cur.to)}`
-  :`Du ${fr(c.prev.from)} au ${frEnd(c.prev.to)}`;
- const cols=VARS.map(v=>{
-  const m=c.metrics.find(x=>x.k===v.k)||{};
-  const max=Math.max(0,m.cur??0,m.prev??0);
-  const val=m[which];
-  const delta=which==='cur'&&m.delta!=null&&m.dir!=='na'
-   ?`<span class="cmp-delta">${m.delta>0?'+':''}${String(m.delta).replace('.',',')} vs précédente</span>`
-   :'';
-  return `<div class="cmp-col" title="${esc(v.label)} : ${esc(fmtVal(v.k,val))}">
-    <div class="cmp-track"><div class="cmp-bar ${v.cls}" style="height:${barHeight(val,max)}%"></div></div>
-    <span class="cmp-val">${esc(fmtVal(v.k,val))}</span>
-    ${delta}
-    <span class="cmp-lab">${esc(v.label)}</span>
-   </div>`;
+// Géométrie du diagramme (viewBox en unités SVG).
+const W=320,H=200,PL=34,PR=10,PT=14,PB=26,IW=W-PL-PR,IH=H-PT-PB;
+const round1=x=>Number(x.toFixed(1));
+
+// Maximum « rond » de l’axe vertical : quatre graduations égales, à partir d’un pas lisible (1, 2, 5 × 10^n).
+function niceMax(v){
+ if(!v||v<=0)return 4;
+ const raw=v/4,mag=Math.pow(10,Math.floor(Math.log10(raw)));
+ const step=[1,2,5,10].map(m=>m*mag).find(s=>s>=raw);
+ return step*4;
+}
+
+// Échelles communes aux deux semaines : même axe et même maximum pour la comparaison.
+// Les tickets reçus et résolus partagent l’axe des nombres. Le délai et le taux sont ramenés à leur maximum de la période.
+function scales(data){
+ const vols=[...data.prev.series.received,...data.prev.series.resolved,...data.cur.series.received,...data.cur.series.resolved].filter(v=>v!=null);
+ const volMax=niceMax(Math.max(0,...vols));
+ const q={};
+ for(const k of ['delay_h','unchanged_pct']){
+  const all=[...data.prev.series[k],...data.cur.series[k]].filter(v=>v!=null);
+  q[k]=Math.max(0,...all)||1;
+ }
+ return {volMax,q};
+}
+
+// Position verticale d’un point (en unités SVG).
+function yOf(k,v,sc){
+ const frac=k in sc.q?v/sc.q[k]:v/sc.volMax;
+ return PT+IH*(1-Math.min(1,Math.max(0,frac)));
+}
+
+// Un diagramme en courbes : quatre courbes sur sept jours, de lundi à dimanche.
+// Les jours à venir (semaine en cours) ne sont pas tracés.
+function lineChart(week,sc,title){
+ const x=i=>PL+IW*i/6;
+ const grid=[0,1,2,3,4].map(t=>{
+  const y=PT+IH*(1-t/4);
+  return `<line class="cmp-grid" x1="${PL}" x2="${W-PR}" y1="${y}" y2="${y}"/>`+
+   `<text class="cmp-axis-lab" x="${PL-6}" y="${y+3}" text-anchor="end">${round1(sc.volMax*t/4)}</text>`;
  }).join('');
+ const axisName=`<text class="cmp-axis-lab" x="2" y="${PT-4}">Nombre</text>`;
+ const xs=DAYS_FR.map((d,i)=>`<text class="cmp-x-lab" x="${x(i)}" y="${H-8}" text-anchor="middle">${d}</text>`).join('');
+ const lines=VARS.map(v=>{
+  const pts=week.series[v.k].map((val,i)=>val==null?null:{px:x(i),py:yOf(v.k,val,sc),val,i}).filter(Boolean);
+  if(!pts.length)return '';
+  const path=`<polyline class="cmp-line ${v.line}" points="${pts.map(p=>`${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(' ')}"/>`;
+  const dots=pts.map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="3.2">`+
+   `<title>${esc(v.label)} · ${esc(DAYS_FR[p.i])} ${dfr(week.days[p.i])} : ${esc(fmtVal(v.k,p.val))}</title></circle>`).join('');
+  return path+dots;
+ }).join('');
+ return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${axisName}${xs}${lines}</svg>`;
+}
+
+// Un diagramme avec son titre et ses dates.
+function trendHist(data,sc,which){
+ const wk=data[which];
+ const title=which==='cur'?'Semaine en cours':'Semaine précédente';
  return `<div class="cmp-hist">
   <p class="cmp-hist-title">${title}</p>
-  <p class="cmp-hist-sub">${sub}</p>
-  <div class="cmp-cols">${cols}</div>
+  <p class="cmp-hist-sub">Du ${dfr(wk.days[0])} au ${dfr(wk.days[6])}</p>
+  ${lineChart(wk,sc,title)}
  </div>`;
 }
 
@@ -184,37 +210,36 @@ const legend=`<div class="cmp-legend" role="list" aria-label="Légende des coule
  </div>`).join('')}
 </div>`;
 
-// Petits tests de lecture : questions et réponses pour vérifier la compréhension de l’histogramme.
+// Petits tests de lecture : questions et réponses pour vérifier la compréhension des courbes.
 const quiz=`<details class="cmp-quiz">
- <summary>Vérifier votre lecture des histogrammes</summary>
+ <summary>Vérifier votre lecture des courbes</summary>
  <ol>
-  <li>Une barre « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
-  <li>Deux barres de même couleur sont-elles comparables entre les deux histogrammes ? <b>Oui.</b> Même couleur signifie même indicateur, et la hauteur est calculée sur le même maximum.</li>
-  <li>« 37 % » signifie-t-il 37 réponses ? <b>Non.</b> C’est 37 % des réponses envoyées sur la période.</li>
-  <li>Le petit texte « +26 vs précédente » sous une barre, que veut-il dire ? <b>C’est l’écart entre la période actuelle et la précédente, en valeur absolue.</b></li>
+  <li>Une courbe « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
+  <li>Deux courbes de même couleur sont-elles comparables entre les deux semaines ? <b>Oui.</b> Même couleur signifie même indicateur, et elles partagent le même axe.</li>
+  <li>Le point du mardi sur la courbe « Tickets reçus » est à 10 : que veut-il dire ? <b>Dix demandes sont arrivées ce mardi-là.</b></li>
+  <li>Les courbes « Délai » et « Sans modification » se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez un point pour lire la valeur réelle.</li>
  </ol>
 </details>`;
 
-function trendCard(c){
- const desc=`Semaine précédente : du ${fr(c.prev.from)} au ${frEnd(c.prev.to)}. Semaine en cours : du ${fr(c.cur.from)} à aujourd’hui.`;
- const na=c.metrics.some(m=>m.cur!=null&&m.prev==null);
+function trendCard(data){
+ const sc=scales(data);
+ const desc=`Semaine précédente : du ${dfr(data.prev.days[0])} au ${dfr(data.prev.days[6])}. Semaine en cours : du ${dfr(data.cur.days[0])} au ${dfr(data.cur.days[6])}, jusqu’à aujourd’hui.`;
  return `<div class="card"><p class="sec">Tendance des 2 dernières semaines</p>
  <p class="m">${desc}</p>
- <div class="cmp-hists">${histogram(c,'prev')}${histogram(c,'cur')}</div>
- ${na?'<p class="hint">Certaines valeurs de la semaine précédente ne sont pas disponibles : la comparaison est impossible pour ces indicateurs (–).</p>':''}
+ <div class="cmp-hists">${trendHist(data,sc,'prev')}${trendHist(data,sc,'cur')}</div>
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : chaque barre est proportionnelle à la plus grande valeur de son indicateur sur les deux semaines. Une barre basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux sont ramenés à leur maximum de la période ; leurs valeurs réelles s’affichent au survol. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
   ${quiz}
  </div>
 </div>`;
 }
 
 reg.views.dash=async()=>{
- const [d,t,cmp]=await Promise.all([
+ const [d,t,daily]=await Promise.all([
   api('admin?view=dash'),
   isOwner()?api('team'):Promise.resolve(null),
-  api('admin?view=compare&mode='+TREND_MODE).catch(()=>null)
+  api('admin?view=daily').catch(()=>null)
  ]);
  const resolved=d.statuses.find(s=>s.status==='Résolu')?.count||0;
  const open=Math.max(0,d.total-resolved);
@@ -235,7 +260,7 @@ reg.views.dash=async()=>{
  const fam=d.families.map(f=>{const max=Math.max(1,...d.families.map(x=>x.n));return `<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`}).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
  const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
- const trend=cmp?trendCard(cmp):'';
+ const trend=daily?trendCard(daily):'<div class="card"><p class="m">La tendance n’est pas disponible pour le moment.</p></div>';
  return `<h1>Tableau de bord</h1>
  <div class="dcards">${kpis}</div>
  ${trend}
