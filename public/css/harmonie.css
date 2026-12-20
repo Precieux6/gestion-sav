@@ -1,0 +1,63 @@
+/* Harmonie de la mise en page : ordinateur, écran divisé (tablette) et téléphone.
+   Chargé en dernier. Ne modifie ni les couleurs ni le contenu. */
+
+/* ---------- Base : contenu centré, largeur maîtrisée, marges régulières ---------- */
+.main{min-width:0}
+.wrap{padding:22px 26px;max-width:1120px;margin:0 auto;width:100%}
+.wrap.wide{max-width:1280px}
+.top{padding:12px 26px;gap:8px}
+.card{padding:16px 18px;margin-bottom:14px}
+h1{margin-bottom:16px}
+
+/* Onglets : une ligne de pastilles, défilable horizontalement sur téléphone */
+.tabs{gap:8px;margin-bottom:14px}
+.pill{white-space:nowrap}
+
+/* Barre de recherche et filtres de la liste des tickets : alignés, sans empilement inutile */
+.bar2{gap:10px;align-items:center;margin-bottom:10px}
+.bar2 input{flex:1 1 240px}
+.bar2 select{flex:0 1 200px}
+
+/* ---------- Ordinateur (menu fixe à gauche, 300 px) ---------- */
+@media (min-width:1100px){
+ .app{grid-template-columns:300px minmax(0,1fr)}
+}
+
+/* ---------- Tablette et écran divisé : une colonne, menu en tiroir ---------- */
+@media (max-width:1099px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ .main{grid-column:1;grid-row:1}
+ .wrap{padding:20px 22px;max-width:960px}
+ .top{padding:12px 22px}
+}
+
+/* Écran divisé étroit (environ 640 à 900 px) : grilles en deux colonnes */
+@media (max-width:900px){
+ .dcards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .bar2 input{flex:1 1 100%}
+ .bar2 select{flex:1 1 calc(50% - 5px)}
+}
+
+/* ---------- Téléphone ---------- */
+@media (max-width:640px){
+ .wrap{padding:14px 12px}
+ .top{padding:10px 12px}
+ .card{padding:14px;border-radius:12px;margin-bottom:12px}
+ h1{font-size:18px;margin-bottom:12px}
+
+ /* Onglets : une seule ligne qui défile, plutôt qu’un empilement vertical */
+ .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin-left:-2px;margin-right:-2px}
+ .tabs::-webkit-scrollbar{display:none}
+ .tabs .pill{flex:0 0 auto}
+
+ /* Filtres : pleine largeur, une ligne par champ */
+ .bar2{flex-direction:column;align-items:stretch}
+ .bar2 input,.bar2 select{width:100%;flex:none}
+
+ .dcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rt{padding:12px;gap:10px}
+}
