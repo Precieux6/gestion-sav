@@ -1,4 +1,5 @@
-/* Tableau de bord, comparaison de périodes et pagination : cartes en grille 3 × 2, fenêtres de détail, barre de pages. Chargé après app.css. */
+/* Tableau de bord : cartes en grille 3 × 2, fenêtres de détail, barre de pages, tendance des deux dernières semaines.
+   Chargé après app.css. */
 
 /* Grille des six cartes : 3 par ligne, 2 lignes */
 .dcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
@@ -10,16 +11,11 @@
  .dcards{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
-/* Comparaison de périodes : variation colorée selon qu’elle est favorable ou non */
-.cmp{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;margin-left:4px}
-.cmp-good{background:#E6F2E8;color:#1F5C2A}
-.cmp-bad{background:#F9E1DE;color:#8A1F17}
-.cmp-neutral{background:var(--card2);color:var(--m)}
-[data-theme=dark] .cmp-good{background:#1F3A26;color:#A6DDB2}
-[data-theme=dark] .cmp-bad{background:#432220;color:#F2B8B1}
-
 /* Fenêtre de détail */
 .mbox.dash-modal{max-width:660px}
+.dash-title{font-size:15px;font-weight:600;color:var(--br);margin:0 0 10px}
+.rt-foot{font-size:12px;color:var(--m);margin:12px 0 0}
+.rt-note{font-size:12px;color:var(--m);margin:6px 0}
 .dl-list{display:flex;flex-direction:column}
 .dl-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-top:.5px solid var(--line);flex-wrap:wrap}
 .dl-row:first-child{border-top:0}
@@ -29,6 +25,7 @@
 .dash-more{margin-top:14px;padding-top:12px;border-top:.5px solid var(--line)}
 .dash-more button{width:100%}
 .dash-foot{margin-top:12px}
+.dash-full{width:100%;margin-top:12px}
 
 /* Barre de pages : flèches et numéros */
 .pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:16px 0 8px}
@@ -61,45 +58,47 @@
 /* Bouton « Ouvrir » : même hauteur que la pastille, largeur fixe */
 .rt-open{min-width:96px;height:34px;padding:0 14px;margin:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
 
-/* Deux histogrammes côte à côte (actuelle, précédente), quatre colonnes chacun. */
+/* Tendance : deux diagrammes côte à côte (semaine précédente, semaine en cours) */
 .cmp-hists{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 @media (max-width:640px){.cmp-hists{grid-template-columns:1fr}}
 .cmp-hist{background:var(--card2);border-radius:12px;padding:12px;min-width:0}
 .cmp-hist-title{font-size:14px;font-weight:600;color:var(--br);margin:0}
-.cmp-hist-sub{font-size:12px;color:var(--m);margin:2px 0 10px}
-.cmp-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;height:240px}
-.cmp-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;height:100%}
-.cmp-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;min-height:0}
-.cmp-bar{width:68%;max-width:44px;border-radius:8px 8px 3px 3px;transition:height .4s ease}
-.cmp-val{font-size:12px;font-weight:600;color:var(--tx);margin-top:6px;white-space:nowrap}
-.cmp-delta{font-size:10px;color:var(--m);white-space:nowrap}
-.cmp-lab{font-size:11px;color:var(--m);text-align:center;line-height:1.2;min-height:2.4em;margin-top:2px;overflow-wrap:anywhere}
+.cmp-hist-sub{font-size:12px;color:var(--m);margin:2px 0 4px}
 
-/* Couleurs fixes par indicateur (même couleur sur les deux histogrammes) */
-.cmp-c-green{background:#2E7D32}
-.cmp-c-yellow{background:#C9A227}
-.cmp-c-orange{background:#E8702A}
-.cmp-c-brown{background:#6B4A36}
-[data-theme=dark] .cmp-c-green{background:#4CAF50}
-[data-theme=dark] .cmp-c-yellow{background:#E6C15A}
-[data-theme=dark] .cmp-c-orange{background:#F08A4B}
-[data-theme=dark] .cmp-c-brown{background:#A87B5C}
+/* Diagrammes en courbes : quatre courbes par semaine, axe horizontal lundi à dimanche */
+.cmp-svg{width:100%;height:auto;display:block;margin-top:8px;overflow:visible}
+.cmp-grid{stroke:var(--line);stroke-width:.6}
+.cmp-axis-lab{font-size:9px;fill:var(--m)}
+.cmp-x-lab{font-size:9px;fill:var(--m)}
+.cmp-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.cmp-dot{stroke:var(--card2);stroke-width:1}
+.cmp-line-green{stroke:#2E7D32}.cmp-dot-green{fill:#2E7D32}
+.cmp-line-yellow{stroke:#C9A227}.cmp-dot-yellow{fill:#C9A227}
+.cmp-line-orange{stroke:#E8702A}.cmp-dot-orange{fill:#E8702A}
+.cmp-line-brown{stroke:#6B4A36}.cmp-dot-brown{fill:#6B4A36}
+[data-theme=dark] .cmp-line-green{stroke:#4CAF50}[data-theme=dark] .cmp-dot-green{fill:#4CAF50}
+[data-theme=dark] .cmp-line-yellow{stroke:#E6C15A}[data-theme=dark] .cmp-dot-yellow{fill:#E6C15A}
+[data-theme=dark] .cmp-line-orange{stroke:#F08A4B}[data-theme=dark] .cmp-dot-orange{fill:#F08A4B}
+[data-theme=dark] .cmp-line-brown{stroke:#A87B5C}[data-theme=dark] .cmp-dot-brown{fill:#A87B5C}
 
-/* Légende : pictogramme coloré et signification */
-.cmp-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 16px;margin-top:14px}
+/* Légende : pictogramme coloré et signification, grille 2 × 2 (une colonne sur téléphone) */
+.cmp-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:14px}
+@media (max-width:640px){.cmp-legend{grid-template-columns:1fr}}
 .cmp-key{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--tx);line-height:1.4}
 .cmp-swatch{width:14px;height:14px;border-radius:4px;flex:0 0 auto;margin-top:2px}
+.cmp-swatch.cmp-c-green{background:#2E7D32}
+.cmp-swatch.cmp-c-yellow{background:#C9A227}
+.cmp-swatch.cmp-c-orange{background:#E8702A}
+.cmp-swatch.cmp-c-brown{background:#6B4A36}
+[data-theme=dark] .cmp-swatch.cmp-c-green{background:#4CAF50}
+[data-theme=dark] .cmp-swatch.cmp-c-yellow{background:#E6C15A}
+[data-theme=dark] .cmp-swatch.cmp-c-orange{background:#F08A4B}
+[data-theme=dark] .cmp-swatch.cmp-c-brown{background:#A87B5C}
 
-/* Aide à la lecture et petits tests */
+/* Aide à la lecture et petits tests (questions en grille 2 × 2, une colonne sur téléphone) */
 .cmp-guide{margin-top:10px}
 .cmp-quiz{margin-top:10px;border:.5px solid var(--line);border-radius:10px;padding:8px 12px}
 .cmp-quiz summary{cursor:pointer;color:var(--br);font-weight:600;font-size:13px}
-.cmp-quiz ol{margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
-.cmp-quiz li{margin:6px 0}
-@media (prefers-reduced-motion:reduce){.cmp-bar{transition:none}}
-
-/* Légende et petits tests de lecture : grille 2 × 2 (une colonne sur téléphone). */
-.cmp-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:14px}
-@media (max-width:640px){.cmp-legend{grid-template-columns:1fr}}
-.cmp-quiz ol{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:8px 0 2px;padding-left:20px}
+.cmp-quiz ol{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
 @media (max-width:640px){.cmp-quiz ol{grid-template-columns:1fr}}
+.cmp-quiz li{margin:0}
