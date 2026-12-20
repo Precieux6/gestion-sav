@@ -51,24 +51,23 @@ h1{margin-bottom:16px}
 .sw-track.on .sw-knob{transform:translateX(20px)}
 .sw-label{font-size:11px;color:var(--m);line-height:1;white-space:nowrap}
 
-/* ---------- Menu latéral : hauteur de l’écran, défilement interne uniquement ---------- */
-/* Le bloc d’identité et le pied restent visibles ; seule la liste des rubriques défile. */
+/* ---------- Ordinateur : menu fixe, hauteur exacte de la fenêtre, défilement interne ---------- */
 @media (min-width:1100px){
- .app{grid-template-columns:320px minmax(0,1fr);align-items:stretch}
+ .app{display:block;grid-template-columns:none}
  .app aside#side{
-  position:sticky;top:0;align-self:start;
-  height:100vh;height:100dvh;
+  position:fixed;top:0;left:0;bottom:0;
+  width:320px;height:100vh;height:100dvh;
+  z-index:20;box-sizing:border-box;
   display:flex;flex-direction:column;gap:10px;
-  overflow:hidden;box-sizing:border-box;padding:18px 14px;min-width:0
+  overflow:hidden;padding:18px 14px;min-width:0
  }
+ .app .main{margin-left:320px;min-width:0}
+ .app .scrim{display:none}
 }
 
+/* Contenu du menu : l’identité et le pied restent fixes, la liste des rubriques défile */
 .app aside#side > *{flex:0 0 auto;min-width:0}
-.app aside#side .side-head{flex:0 0 auto}
-.app aside#side .idcard{flex:0 0 auto}
 .app aside#side .grow{display:none}
-
-/* La liste des rubriques occupe l’espace restant et défile si nécessaire */
 .app aside#side .nav{
  flex:1 1 auto;min-height:0;
  display:flex;flex-direction:column;gap:2px;
@@ -79,8 +78,6 @@ h1{margin-bottom:16px}
 .app aside#side .nav button{
  flex:0 0 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left
 }
-
-/* Pied du menu : information et déconnexion, toujours visibles */
 .app aside#side .fine{margin:6px 0 0;font-size:12px;color:var(--m);overflow-wrap:anywhere}
 .app aside#side > button.g{margin-top:4px}
 
@@ -97,18 +94,12 @@ h1{margin-bottom:16px}
 .mfoot{flex:0 0 auto;flex-wrap:wrap}
 .prev-frame{max-width:100%}
 
-/* ---------- Ordinateur (menu fixe à gauche) ---------- */
-@media (min-width:1100px){
- .app{grid-template-columns:320px minmax(0,1fr)}
-}
-
 /* ---------- Tablette et écran divisé : une colonne, menu en tiroir ---------- */
 @media (max-width:1099px){
  .app{grid-template-columns:minmax(0,1fr)}
- .main{grid-column:1;grid-row:1}
+ .main{grid-column:1;grid-row:1;margin-left:0}
  .wrap{padding:20px 22px;max-width:960px}
  .top{padding:12px 22px}
- /* Le tiroir occupe toute la hauteur de la fenêtre ; seule la liste défile */
  .app aside#side{
   height:100vh;height:100dvh;
   display:flex;flex-direction:column;gap:10px;
@@ -136,7 +127,7 @@ h1{margin-bottom:16px}
  .mbox{max-height:calc(100dvh - 24px);max-width:calc(100vw - 24px)}
  .overlay{padding:12px}
 
- /* Onglets : une seule ligne qui défile, plutôt qu’un empilement vertical */
+ /* Onglets : une seule ligne qui défile */
  .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin-left:-2px;margin-right:-2px}
  .tabs::-webkit-scrollbar{display:none}
  .tabs .pill{flex:0 0 auto}
