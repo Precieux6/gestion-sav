@@ -61,23 +61,39 @@
 /* Bouton « Ouvrir » : même hauteur que la pastille, largeur fixe */
 .rt-open{min-width:96px;height:34px;padding:0 14px;margin:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
 
-/* Histogrammes de comparaison : deux barres par indicateur (actuelle, précédente). */
-.cmp-chart{margin-top:14px}
-.cmp-title{font-size:13px;font-weight:600;color:var(--br);margin:0 0 10px}
-.cmp-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.cmp-group{background:var(--card2);border-radius:12px;padding:12px}
-.cmp-metric{font-size:13px;color:var(--tx);margin:0 0 8px}
-.cmp-na{font-size:11px;color:var(--m);font-weight:400}
-.cmp-pair{display:flex;align-items:flex-end;justify-content:space-around;gap:16px;height:150px}
-.cmp-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;height:100%;min-width:0}
-.cmp-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
-.cmp-bar{width:55%;max-width:56px;min-height:0;border-radius:8px 8px 4px 4px;transition:height .4s ease}
-.cmp-bar-good{background:#2E7D32}
-.cmp-bar-bad{background:#B3261E}
-.cmp-bar-neutral{background:var(--br)}
-.cmp-bar-prev{background:var(--cl)}
-.cmp-val{font-size:13px;font-weight:600;color:var(--tx);margin-top:6px;white-space:nowrap}
-.cmp-lab{font-size:11px;color:var(--m);margin-top:2px}
-[data-theme=dark] .cmp-bar-good{background:#4CAF50}
-[data-theme=dark] .cmp-bar-bad{background:#E57373}
+/* Deux histogrammes côte à côte (actuelle, précédente), quatre colonnes chacun. */
+.cmp-hists{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media (max-width:640px){.cmp-hists{grid-template-columns:1fr}}
+.cmp-hist{background:var(--card2);border-radius:12px;padding:12px;min-width:0}
+.cmp-hist-title{font-size:14px;font-weight:600;color:var(--br);margin:0}
+.cmp-hist-sub{font-size:12px;color:var(--m);margin:2px 0 10px}
+.cmp-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;height:240px}
+.cmp-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;height:100%}
+.cmp-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;min-height:0}
+.cmp-bar{width:68%;max-width:44px;border-radius:8px 8px 3px 3px;transition:height .4s ease}
+.cmp-val{font-size:12px;font-weight:600;color:var(--tx);margin-top:6px;white-space:nowrap}
+.cmp-delta{font-size:10px;color:var(--m);white-space:nowrap}
+.cmp-lab{font-size:11px;color:var(--m);text-align:center;line-height:1.2;min-height:2.4em;margin-top:2px;overflow-wrap:anywhere}
+
+/* Couleurs fixes par indicateur (même couleur sur les deux histogrammes) */
+.cmp-c-green{background:#2E7D32}
+.cmp-c-yellow{background:#C9A227}
+.cmp-c-orange{background:#E8702A}
+.cmp-c-brown{background:#6B4A36}
+[data-theme=dark] .cmp-c-green{background:#4CAF50}
+[data-theme=dark] .cmp-c-yellow{background:#E6C15A}
+[data-theme=dark] .cmp-c-orange{background:#F08A4B}
+[data-theme=dark] .cmp-c-brown{background:#A87B5C}
+
+/* Légende : pictogramme coloré et signification */
+.cmp-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 16px;margin-top:14px}
+.cmp-key{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--tx);line-height:1.4}
+.cmp-swatch{width:14px;height:14px;border-radius:4px;flex:0 0 auto;margin-top:2px}
+
+/* Aide à la lecture et petits tests */
+.cmp-guide{margin-top:10px}
+.cmp-quiz{margin-top:10px;border:.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.cmp-quiz summary{cursor:pointer;color:var(--br);font-weight:600;font-size:13px}
+.cmp-quiz ol{margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
+.cmp-quiz li{margin:6px 0}
 @media (prefers-reduced-motion:reduce){.cmp-bar{transition:none}}
