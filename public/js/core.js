@@ -103,6 +103,26 @@ function idCard(){
  </div>`;
 }
 
+// Interrupteur du mode sombre : l’état reflète le thème courant. Le libellé est placé sous l’interrupteur.
+function themeSwitch(){
+ const dark=document.documentElement.dataset.theme==='dark';
+ return `<div class="theme-switch">
+  <button type="button" class="sw-track${dark?' on':''}" role="switch" aria-checked="${dark}" data-a="theme" aria-label="Mode sombre">
+   <span class="sw-knob" aria-hidden="true"></span>
+  </button>
+  <span class="sw-label">Mode sombre</span>
+ </div>`;
+}
+
+// Barre du haut : retour, recherche (occupe la largeur disponible) et interrupteur du mode sombre.
+function topBar(){
+ return `<div class="top">
+  ${HIST.length?'<button class="g top-back" data-a="back">← Retour</button>':''}
+  <button class="g pal-open" data-a="palette" aria-keyshortcuts="Control+K" title="Recherche rapide (Ctrl+K)">🔍 <span class="pal-txt">Rechercher, ouvrir…</span> <kbd>Ctrl K</kbd></button>
+  ${themeSwitch()}
+ </div>`;
+}
+
 // Cadre de l’application : menu fixe sur ordinateur, tiroir sur tablette et téléphone.
 function shell(body){
  const adm=isOwner();
@@ -126,7 +146,7 @@ function shell(body){
    <button class="g menu-btn" data-a="menu" aria-label="Ouvrir le menu" aria-expanded="${S.menu?'true':'false'}">☰</button>
    <span class="brand">${brandHtml()}</span>
   </header>
-  <div class="top">${HIST.length?'<button class="g" data-a="back">← Retour</button>':''}<button class="g pal-open" data-a="palette" aria-keyshortcuts="Control+K" title="Recherche rapide (Ctrl+K)">🔍 Rechercher, ouvrir… <kbd>Ctrl K</kbd></button><button class="g" data-a="theme" title="Mode sombre / clair">🌓</button></div>
+  ${topBar()}
   <div class="wrap${S.view==='ticket'?' wide':''}">${undo}${body}</div>
  </div>
 </div>`;
@@ -215,7 +235,15 @@ reg.act.go=el=>{setMenu(false);return go(el.dataset.v)};
 reg.act.back=()=>back();
 reg.act.menu=()=>{setMenu(!menuOpen());};
 reg.act.menuClose=()=>{setMenu(false);};
-reg.act.theme=()=>{const r=document.documentElement,dark=r.dataset.theme!=='dark';r.dataset.theme=dark?'dark':'light';try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}};
+
+// Bascule le mode sombre. Le nouvel état est mémorisé et l’interrupteur est mis à jour sur place.
+reg.act.theme=()=>{
+ const r=document.documentElement,dark=r.dataset.theme!=='dark';
+ r.dataset.theme=dark?'dark':'light';
+ try{localStorage.setItem('sav-theme',r.dataset.theme)}catch{}
+ const sw=document.querySelector('.sw-track');
+ if(sw){sw.classList.toggle('on',dark);sw.setAttribute('aria-checked',String(dark))}
+};
 reg.act.info=el=>{S.info=S.info===el.dataset.k?'':el.dataset.k;return load()};
 
 // Changement d’espace de travail depuis le sélecteur.
