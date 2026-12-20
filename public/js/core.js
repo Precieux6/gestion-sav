@@ -81,7 +81,7 @@ function displayName(){
  return n.toLowerCase().split(/\s+/).includes(s.toLowerCase())?n:`${n} ${s}`;
 }
 
-// Carte d’identité : Nom, Mail et Rôle sur une ligne chacun, puis le sélecteur d’espace de travail.
+// Carte d’identité : Nom, Mail et Rôle sur une ligne chacun, puis le sélecteur d’espace.
 function idCard(){
  const ws=S.ws||{current:S.me.sid,items:[]};
  const items=ws.items.length?ws.items:[{sid:ws.current||S.me.sid,name:S.sv?.name||''}];
@@ -170,7 +170,8 @@ export function go(v,o={}){
 export function back(){
  const p=HIST.pop();
  S.menu=false;
- if(!p)return go(isOwner()?'dash':'tickets',{noPush:true});
+ // Sans historique, le retour ramène au tableau de bord (vue par défaut).
+ if(!p)return go('dash',{noPush:true});
  S.view=p.view;S.tid=p.tid;S.msg='';S.reveal=false;S.prevOpen=false;
  return load();
 }
@@ -184,7 +185,7 @@ export async function load(){
  // L’apparence est rechargée à chaque changement d’espace (identifiant différent).
  if(S.themeSid!==S.me.sid)await applyLook();
  const view=reg.views[S.view];
- if(!view){S.view=isOwner()?'dash':'tickets';return load()}
+ if(!view){S.view='dash';return load()}
  try{draw(await view())}
  catch(e){
   if(e.status===401){S.me=null;S.ws=null;return reg.toLogin()}
@@ -255,7 +256,7 @@ reg.chg.workspace=async el=>{
  S.me=await api('auth?action=me');
  const t=await api('team');
  S.sv={name:t.service.name};
- S.ws=null;S.view=S.me.role==='owner'?'dash':'tickets';S.tid=null;S.q='';S.menu=false;
+ S.ws=null;S.view='dash';S.tid=null;S.q='';S.menu=false;
  // Les compteurs de l’ancien espace ne doivent pas rester affichés.
  S.counts={open:'',waiting:'',reminders:''};
  resetHistory();
