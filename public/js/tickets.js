@@ -463,20 +463,22 @@ reg.views.ticket=async()=>{
   }).join('');
   return (l?`<div class="atts">${l}</div>`:'')+(m.hidden_att?`<div class="atts"><span class="sz">${m.hidden_att} pièce(s) jointe(s) masquée(s) dans cette vue.</span></div>`:'');
  };
+ // Avatar d’un message : celui du client, ou celui du membre de l’équipe.
+ const av=(email,name)=>`<span class="msg-av" aria-hidden="true">${avatarSvg(email||'',name||'Support')}</span>`;
  const thread=d.messages.map(m=>{
   const len=(m.text||'').length;
   if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html?linkifyHtml(m.html):renderMailText(m.text||''),len)}${files(m)}</div>`;
-  // Message reçu : détails d’envoi sous le nom, texte (cité à part si le courriel le permet), citation d’origine.
+  // Message reçu : avatar du client à droite, bulle à gauche.
   if(m.direction==='in'){
    const body=m.text==null?'Message masqué dans cette vue.':(m.html?m.html:formatIncoming(m.text,!!m.quote_html));
    const quote=m.quote_html?quoteFrame(m.quote_html):'';
-   return `<div class="rw r"><div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${mailMeta(m)}${boxed(m.id,body,len)}${quote}${files(m)}</div></div>`;
+   return `<div class="rw r">${av(tk.customer_email,tk.customer_name)}<div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${mailMeta(m)}${boxed(m.id,body,len)}${quote}${files(m)}</div></div>`;
   }
-  // Message envoyé par l’équipe : les liens sont rendus cliquables, qu’ils aient été enregistrés comme liens ou non.
+  // Message envoyé par l’équipe : avatar du membre à gauche, bulle à droite de l’avatar.
   const baseBody=m.html?linkifyHtml(m.html):renderMailText(m.text||'');
   const hasSig=sigTextPlain&&String(m.text||'').includes(sigTextPlain);
   const withSig=hasSig?baseBody:`${baseBody}<div class="mail-sig">— ${sig}</div>`;
-  return `<div class="rw l"><div class="bub bt${m.html?' rich':''}"><small>Support · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}</div></div>`;
+  return `<div class="rw l">${av('',m.author||me.name)}<div class="bub bt${m.html?' rich':''}"><small>${esc(m.author||'Support')} · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}</div></div>`;
  }).join('');
  const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
 
