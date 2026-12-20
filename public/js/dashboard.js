@@ -1,4 +1,4 @@
-// Tableau de bord (tous), comparaison de périodes (tous), performance et statistiques (propriétaire).
+// Tableau de bord (tous), tendance des deux dernières semaines (tous), performance et statistiques (propriétaire).
 // Les six cartes sont cliquables : chaque carte ouvre une fenêtre avec les 5 derniers éléments concernés,
 // présentés comme la liste des tickets (avatar unique, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
@@ -29,8 +29,8 @@ const NOTE={
  unchanged:'Calcul : pour chaque ticket déjà répondu, la réponse est « sans modification » si l’agent l’a envoyée telle que le brouillon généré, sans correction. Le pourcentage de la carte est le nombre de ces réponses rapporté au nombre total de réponses envoyées. Cette fenêtre montre les 5 dernières réponses et leur statut.'
 };
 
-// Mode de comparaison affiché : conservé d’un rendu à l’autre.
-let CMP_MODE='week';
+// La tendance porte toujours sur deux semaines : la semaine précédente complète et la semaine en cours.
+const TREND_MODE='week';
 
 const statusClass=s=>({
  'Nouveau':'st-new','Brouillon prêt':'st-draft','Envoyé':'st-sent','Résolu':'st-done','Transmis à l’administrateur':'st-admin'
@@ -122,7 +122,7 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
-// ---------- Comparaison de périodes : deux histogrammes côte à côte ----------
+// ---------- Tendance des deux dernières semaines ----------
 const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
 // Fin de période : le serveur renvoie des dates ISO (texte). On convertit d’abord, puis on retire 1 ms pour obtenir le dernier jour inclus.
 const frEnd=iso=>fr(new Date(iso).getTime()-1);
@@ -151,7 +151,7 @@ const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h
 
 // Un histogramme : une colonne par indicateur, pour la période choisie (actuelle ou précédente).
 function histogram(c,which){
- const title=which==='cur'?'Période actuelle':'Période précédente';
+ const title=which==='cur'?'Semaine en cours':'Semaine précédente';
  const sub=which==='cur'
   ?`Du ${fr(c.cur.from)} au ${frEnd(c.cur.to)}`
   :`Du ${fr(c.prev.from)} au ${frEnd(c.prev.to)}`;
@@ -195,21 +195,16 @@ const quiz=`<details class="cmp-quiz">
  </ol>
 </details>`;
 
-function compareCard(c){
- const desc=c.mode==='week'
-  ?`Du ${fr(c.cur.from)} à aujourd’hui, comparé à la même durée de la semaine précédente.`
-  :`Du ${fr(c.cur.from)} au ${frEnd(c.cur.to)}, comparé aux 7 jours précédents.`;
- const modes=[['week','Semaine en cours'],['rolling','7 derniers jours']]
-  .map(([k,l])=>`<button class="pill ${c.mode===k?'on':''}" data-a="cmpMode" data-m="${k}">${l}</button>`).join('');
+function trendCard(c){
+ const desc=`Semaine précédente : du ${fr(c.prev.from)} au ${frEnd(c.prev.to)}. Semaine en cours : du ${fr(c.cur.from)} à aujourd’hui.`;
  const na=c.metrics.some(m=>m.cur!=null&&m.prev==null);
- return `<div class="card"><p class="sec">Comparaison de période</p>
- <div class="tabs">${modes}</div>
+ return `<div class="card"><p class="sec">Tendance des 2 dernières semaines</p>
  <p class="m">${desc}</p>
- <div class="cmp-hists">${histogram(c,'cur')}${histogram(c,'prev')}</div>
- ${na?'<p class="hint">Certaines valeurs de la période précédente ne sont pas disponibles : la comparaison est impossible pour ces indicateurs (–).</p>':''}
+ <div class="cmp-hists">${histogram(c,'prev')}${histogram(c,'cur')}</div>
+ ${na?'<p class="hint">Certaines valeurs de la semaine précédente ne sont pas disponibles : la comparaison est impossible pour ces indicateurs (–).</p>':''}
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : chaque barre est proportionnelle à la plus grande valeur de son indicateur sur les deux périodes. Une barre basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  <p class="hint">Lecture : chaque barre est proportionnelle à la plus grande valeur de son indicateur sur les deux semaines. Une barre basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
   ${quiz}
  </div>
 </div>`;
@@ -219,7 +214,7 @@ reg.views.dash=async()=>{
  const [d,t,cmp]=await Promise.all([
   api('admin?view=dash'),
   isOwner()?api('team'):Promise.resolve(null),
-  api('admin?view=compare&mode='+CMP_MODE).catch(()=>null)
+  api('admin?view=compare&mode='+TREND_MODE).catch(()=>null)
  ]);
  const resolved=d.statuses.find(s=>s.status==='Résolu')?.count||0;
  const open=Math.max(0,d.total-resolved);
@@ -240,16 +235,14 @@ reg.views.dash=async()=>{
  const fam=d.families.map(f=>{const max=Math.max(1,...d.families.map(x=>x.n));return `<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`}).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
  const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
- const cmpBlock=cmp?compareCard(cmp):'';
+ const trend=cmp?trendCard(cmp):'';
  return `<h1>Tableau de bord</h1>
  <div class="dcards">${kpis}</div>
- ${cmpBlock}
+ ${trend}
  ${team}
  <div class="card"><p class="sec">Familles de demandes</p>${fam}</div>
  <div class="card"><p class="sec">Statuts</p>${sts}<p class="m">${esc(d.status_note)}</p></div>`;
 };
-
-reg.act.cmpMode=el=>{CMP_MODE=el.dataset.m==='rolling'?'rolling':'week';return load()};
 
 // Ouvre la fenêtre de la carte cliquée, avec les 5 derniers éléments.
 reg.act.dashCard=async el=>{
