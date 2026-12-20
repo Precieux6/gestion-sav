@@ -5,22 +5,55 @@
 .main{min-width:0}
 .wrap{padding:22px 26px;max-width:1120px;margin:0 auto;width:100%}
 .wrap.wide{max-width:1280px}
-.top{padding:12px 26px;gap:8px}
 .card{padding:16px 18px;margin-bottom:14px}
 h1{margin-bottom:16px}
 
-/* Onglets : une ligne de pastilles, défilable horizontalement sur téléphone */
+/* Onglets : une ligne de pastilles */
 .tabs{gap:8px;margin-bottom:14px}
 .pill{white-space:nowrap}
 
-/* Barre de recherche et filtres de la liste des tickets : alignés, sans empilement inutile */
+/* Barre de recherche et filtres de la liste des tickets : alignés */
 .bar2{gap:10px;align-items:center;margin-bottom:10px}
 .bar2 input{flex:1 1 240px}
 .bar2 select{flex:0 1 200px}
 
-/* ---------- Ordinateur (menu fixe à gauche, 300 px) ---------- */
+/* ---------- Barre du haut : recherche élargie et interrupteur du mode sombre ---------- */
+.top{
+ display:flex;align-items:center;gap:12px;flex-wrap:nowrap;
+ padding:12px 26px;
+}
+.top .top-back{flex:0 0 auto}
+
+/* La recherche occupe toute la largeur restante */
+.top .pal-open{
+ flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-start;
+ gap:8px;text-align:left;padding:9px 14px;white-space:nowrap;overflow:hidden
+}
+.top .pal-open .pal-txt{overflow:hidden;text-overflow:ellipsis;color:var(--m)}
+.top .pal-open kbd{margin-left:auto;flex:0 0 auto}
+
+/* Interrupteur du mode sombre, libellé en dessous */
+.theme-switch{
+ display:flex;flex-direction:column;align-items:center;gap:3px;flex:0 0 auto
+}
+.sw-track{
+ position:relative;width:46px;height:26px;border-radius:999px;padding:0;
+ background:var(--card2);border:1px solid var(--line);cursor:pointer;
+ transition:background .2s ease,border-color .2s ease
+}
+.sw-track:hover:not(:disabled){transform:none;filter:none;border-color:var(--or)}
+.sw-track.on{background:var(--or);border-color:var(--or)}
+.sw-knob{
+ position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+ background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.25);
+ transition:transform .2s ease
+}
+.sw-track.on .sw-knob{transform:translateX(20px)}
+.sw-label{font-size:11px;color:var(--m);line-height:1;white-space:nowrap}
+
+/* ---------- Ordinateur (menu fixe à gauche) ---------- */
 @media (min-width:1100px){
- .app{grid-template-columns:300px minmax(0,1fr)}
+ .app{grid-template-columns:320px minmax(0,1fr)}
 }
 
 /* ---------- Tablette et écran divisé : une colonne, menu en tiroir ---------- */
@@ -43,7 +76,9 @@ h1{margin-bottom:16px}
 /* ---------- Téléphone ---------- */
 @media (max-width:640px){
  .wrap{padding:14px 12px}
- .top{padding:10px 12px}
+ .top{gap:8px;padding:10px 12px}
+ .top .pal-open{padding:8px 10px}
+ .top .pal-open kbd{display:none}
  .card{padding:14px;border-radius:12px;margin-bottom:12px}
  h1{font-size:18px;margin-bottom:12px}
 
