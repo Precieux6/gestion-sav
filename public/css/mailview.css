@@ -1,20 +1,19 @@
-/* Messages reçus : bulle élargie, citation qui garde sa largeur, pièces jointes lisibles.
+/* Messages reçus : bulle élargie par défaut, citation à largeur naturelle, pièces jointes lisibles.
    Chargé en dernier : ces règles priment sur app.css, harmonie.css et mail.css. */
 
-/* Bulles : plus de place pour les courriels larges */
-.rw .bub{max-width:min(94%,960px);min-width:0}
+/* Bulles : 97 % de la conversation sur ordinateur, 100 % sur téléphone */
+.rw .bub{max-width:min(97%,1200px);min-width:0}
 @media (max-width:900px){
- .rw .bub{max-width:97%}
+ .rw .bub{max-width:98%}
 }
 @media (max-width:640px){
  .rw .bub{max-width:100%}
 }
 
-/* Citation : la zone défile horizontalement si le courriel est plus large que la bulle.
-   Le cadre lui-même n’est jamais compressé : sa largeur est fixée par le script (mailview.js). */
+/* Citation : largeur naturelle du courriel. Seule la zone défile si le courriel dépasse la bulle. */
 .bub .mail-quote-html{margin-top:10px;width:100%}
 .bub .mail-quote-html>summary{margin-bottom:0}
-.bub .quote-slot{width:100%;margin-top:8px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+.bub .quote-slot{width:100%;margin-top:8px;overflow-x:auto;overflow-y:hidden}
 .bub .quote-frame{display:block;min-height:40px;margin:0;border:.5px solid var(--line);border-radius:10px;background:#fff;color-scheme:light}
 
 /* Pièces jointes : listes lisibles, miniatures larges */
