@@ -39,24 +39,24 @@
 .pager button:disabled{opacity:.35;cursor:not-allowed}
 .pg-gap{color:var(--m);padding:0 4px}
 
-/* Lignes de la fenêtre de détail du tableau de bord : même mise en page que la liste des tickets. */
+/* Lignes de la fenêtre de détail : même mise en page que la liste des tickets */
 .rt-static{display:flex;align-items:center;gap:14px;width:100%;background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;min-width:0}
 
 /* Avatar : cadre arrondi, sans débordement */
-.rt-av-pic{overflow:hidden;padding:0}
+.rt-av-pic{overflow:hidden;padding:0;border-radius:10px}
 .rt-av-pic svg{display:block;width:100%;height:100%}
 
-/* Zone de droite : statut et bouton dans une colonne, alignés à droite */
-.rt-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;flex:0 0 auto;min-width:120px}
+/* Zone de droite : statut et bouton sur une même ligne, centrés verticalement */
+.rt-side{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px;flex:0 0 auto;margin-left:auto}
 
-/* Pastilles de statut et de réponse : même hauteur et même largeur minimale */
+/* Pastille de statut et pastilles de réponse : même hauteur */
 .rt-side .rt-status,
-.rt-pill{display:inline-flex;align-items:center;justify-content:center;min-width:110px;height:30px;padding:0 12px;margin:0;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.rt-pill{display:inline-flex;align-items:center;justify-content:center;min-width:96px;height:34px;padding:0 14px;margin:0;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
 .rt-pill{background:var(--card2);color:var(--br)}
 .rt-pill-ok{background:#E6F2E8;color:#1F5C2A}
 .rt-pill-warn{background:#FBE3C8;color:#8A3D0D}
 [data-theme=dark] .rt-pill-ok{background:#1F3A26;color:#A6DDB2}
 [data-theme=dark] .rt-pill-warn{background:#4A3320;color:#F2C9A0}
 
-/* Bouton « Ouvrir » : même largeur que les pastilles, hauteur fixe */
-.rt-open{min-width:110px;height:34px;padding:0 14px;margin:0;display:inline-flex;align-items:center;justify-content:center}
+/* Bouton « Ouvrir » : même hauteur que la pastille, largeur fixe */
+.rt-open{min-width:96px;height:34px;padding:0 14px;margin:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
