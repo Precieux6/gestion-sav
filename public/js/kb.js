@@ -1,6 +1,5 @@
-// Base de connaissances liée aux macros : fiches lisibles par tous les membres, modifiables par le propriétaire.
-// Chaque fiche décrit un cas, les types de réponses, les expéditeurs, les erreurs à éviter et la consigne de positionnement.
-// Le texte est affiché échappé, sans HTML. Aucune donnée de client n’est demandée ni affichée ici.
+// Base de connaissances : téléversement de documents (macros extraites automatiquement), fiches lisibles par tous,
+// modification réservée au propriétaire. Le texte est affiché échappé.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -14,37 +13,73 @@ const FIELDS=[
  ['pitfalls','Erreurs fréquentes à éviter','Ce qui revient souvent mal fait ou mal compris.'],
  ['positioning','Consignes de positionnement','Le ton, les engagements à tenir ou à ne pas prendre.']
 ];
+const IMPORT_ACCEPT='.pdf,.docx,.xlsx,.csv,.txt,.md';
+const IMPORT_MAX=2.5*1024*1024;
+const IMPORT_STATE={
+ pending:['En attente','abs-st-pending'],
+ processing:['Traitement en cours','abs-st-pending'],
+ done:['Terminé','abs-st-ok'],
+ failed:['Échec','abs-st-ko']
+};
 
-// Styles des formulaires et des sections : ajoutés une seule fois.
 const css=document.createElement('style');
-css.textContent='.kb-form textarea{min-height:110px}.kb-links{display:flex;flex-direction:column;gap:6px;margin:6px 0}.kb-sec{margin-top:10px}.kb-sec .note{margin-top:4px}';
+css.textContent='.kb-form textarea{min-height:110px}.kb-links{display:flex;flex-direction:column;gap:6px;margin:6px 0}.kb-sec{margin-top:10px}.kb-sec .note{margin-top:4px}.kb-imp{border-top:.5px solid var(--line);padding:10px 0}.kb-imp:first-of-type{border-top:0}';
 document.head.appendChild(css);
 
 // État de la vue : fiche à faire défiler, fiche en édition ('new' pour une création), filtre, fiches dépliées.
 let FOCUS=null,EDIT=null,QUERY='';
 const OPEN=new Set();
-// Texte affiché tel quel : échappé, retours à la ligne conservés.
+let POLL=null;
 const txt=s=>s?esc(s).replace(/\n/g,'<br>'):'<span class="m">—</span>';
+const frDT=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture impossible.'));r.readAsDataURL(f)});
+
+// Pendant qu’un document est en attente ou en traitement, la page se rafraîchit seule (sans interrompre une saisie).
+function poll(active){
+ if(active&&!POLL){
+  POLL=setInterval(()=>{
+   if(S.view!=='connaissance'||document.hidden)return;
+   const a=document.activeElement;
+   if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable))return;
+   load();
+  },20000);
+ }
+ if(!active&&POLL){clearInterval(POLL);POLL=null}
+}
+
+const importRow=i=>{
+ const [label,cls]=IMPORT_STATE[i.status]||IMPORT_STATE.pending;
+ const detail=i.status==='done'
+  ?`${i.result_count} macro(s) créée(s) ou mise(s) à jour · méthode : ${esc(i.method||'')}`
+  :i.status==='failed'?esc(i.error||'Erreur'):'Les macros apparaîtront ici après traitement.';
+ return `<div class="kb-imp"><div class="row static"><div class="grow0"><p class="t">${esc(i.filename)}</p>
+  <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · traité le '+frDT(i.finished_at):''}</p>
+  <p class="m">${detail}</p></div><span class="abs-status ${cls}">${label}</span></div></div>`;
+};
 
 const formHtml=(e,macros)=>{
  const linked=new Set(e?e.macro_ids.map(Number):[]);
- // Macros proposées : les actives, plus celles déjà liées à cette fiche même si elles sont désactivées.
  const opts=[...macros.values()].filter(m=>m.active||linked.has(Number(m.id)));
  return `<div class="card kb-form"${e?` id="kb-${e.id}"`:''}>
   <p class="sec">${e?'Modifier la fiche':'Nouvelle fiche'}</p>
   <label class="fld">Titre<input id="kb-title" maxlength="120" value="${esc(e?.title||'')}" placeholder="Ex. Remboursement dans les 14 jours"></label>
   ${FIELDS.map(([k,l,h])=>`<label class="fld">${l}<span class="hint">${h}</span><textarea id="kb-${k}" maxlength="4000">${esc(e?.[k]||'')}</textarea></label>`).join('')}
   <p class="sec">Macros liées</p>
-  <div class="kb-links">${opts.map(m=>`<label class="chk"><input type="checkbox" class="kb-mac" value="${m.id}" ${linked.has(Number(m.id))?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p class="m">Aucune macro. Créez-en dans Macros.</p>'}</div>
+  <div class="kb-links">${opts.map(m=>`<label class="chk"><input type="checkbox" class="kb-mac" value="${m.id}" ${linked.has(Number(m.id))?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p class="m">Aucune macro. Importez un document ou créez-en une dans Macros.</p>'}</div>
   <div class="acts"><button data-a="kbSave" data-id="${e?e.id:''}">Enregistrer la fiche</button><button class="g" data-a="kbCancel">Annuler</button>${e?`<button class="danger" data-a="kbDel" data-id="${e.id}">Supprimer</button>`:''}</div>
  </div>`;
 };
 
-// Vue : liste des fiches, recherche, détail déplié. Le propriétaire voit en plus les boutons de modification.
 reg.views.connaissance=async()=>{
- const [kb,mac]=await Promise.all([api('macros?view=kb'),api('macros')]);
+ const [kb,mac,imp]=await Promise.all([
+  api('macros?view=kb'),
+  api('macros'),
+  api('team?module=kb-import&view=imports')
+ ]);
  const macros=new Map(mac.macros.map(m=>[Number(m.id),m]));
  const owner=isOwner();
+ poll(imp.pending);
+
  // Fiche demandée depuis un ticket : dépliée, puis amenée à l’écran après le rendu.
  const scrollTo=FOCUS;
  if(FOCUS!=null){OPEN.add(FOCUS);FOCUS=null}
@@ -70,15 +105,23 @@ reg.views.connaissance=async()=>{
 
  const empty=kb.entries.length
   ?'Aucune fiche ne correspond à la recherche.'
-  :(owner?'Aucune fiche pour le moment. Créez-en une pour les macros qui demandent des précisions.':'La base est vide pour le moment.');
+  :'Aucune fiche pour le moment. Téléversez un document de macros ci-dessus.';
 
  return `<h1>Base de connaissances</h1>
  <div class="card">
   <p class="m">Chaque macro est un modèle de réponse. Une fiche explique dans quel cas l’utiliser, comment l’adapter et ce qu’il faut éviter. Toute l’équipe peut la consulter.</p>
-  ${owner?'<p class="hint">Ne notez ici aucune donnée personnelle de client : ni nom, ni adresse, ni message reçu.</p>':''}
-  <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans la base" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
  </div>
+
+ <div class="card">
+  <p class="sec">Importer des macros depuis un document</p>
+  <p class="m">Déposez un document qui contient vos modèles de réponse (PDF, Word .docx, Excel, CSV, TXT ou MD). Le système extrait chaque macro, la crée ou la met à jour, puis la fiche apparaît dans la base après traitement, en quelques minutes.</p>
+  <div class="abs-up"><input type="file" id="kb-file" accept="${IMPORT_ACCEPT}"><button data-a="kbImport">Téléverser le document</button></div>
+  <p class="hint">2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’IA lit le document quelle que soit sa mise en page. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc doit d’abord être enregistré en .docx.</p>
+  ${imp.items.length?`<p class="sec abs-sec">Documents téléversés</p>${imp.items.map(importRow).join('')}`:''}
+ </div>
+
  ${owner&&EDIT==='new'?formHtml(null,macros):''}
+ <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans la base" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
  ${list.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}`;
 };
 
@@ -99,6 +142,18 @@ reg.views.ticket=async()=>{
  const anchor='<div class="card"><p class="sec">Journal du ticket</p>';
  // Fonction de remplacement : un « $ » dans un titre de fiche ne doit pas être interprété.
  return card&&html.includes(anchor)?html.replace(anchor,()=>card+anchor):html;
+};
+
+reg.act.kbImport=async()=>{
+ const f=document.getElementById('kb-file')?.files?.[0];
+ if(!f){say('Choisissez un document.',false);return}
+ if(f.size>IMPORT_MAX){say('Fichier trop volumineux : 2,5 Mo maximum.',false);return}
+ try{
+  const data=await readB64(f);
+  await api('team?module=kb-import&action=upload',{body:{filename:f.name,data}});
+  say('Document reçu. Les macros apparaîtront ici après traitement.');
+ }catch(e){say(e.message,false)}
+ return load();
 };
 
 reg.act.kbOpen=el=>{FOCUS=Number(el.dataset.id);EDIT=null;return go('connaissance')};
