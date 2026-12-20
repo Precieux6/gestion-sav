@@ -78,7 +78,8 @@ export async function start(){
   S.me=await api('auth?action=me');
   const t=await api('team');
   S.sv={name:t.service.name};
-  S.view=S.me.role==='owner'?'dash':'tickets';S.tid=null;resetHistory();
+  // Vue d’accueil : le tableau de bord, pour le propriétaire comme pour les agents.
+  S.view='dash';S.tid=null;resetHistory();
   return load();
  }catch{return toLogin()}
 }
