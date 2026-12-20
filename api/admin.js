@@ -1,7 +1,7 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {deleteBytes} from '../lib/storage.js';
-import {compare} from '../lib/metrics.js';
+import {compare,weeklyDaily} from '../lib/metrics.js';
 
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
@@ -291,6 +291,8 @@ export default async function h(req,res){
     const mode=req.query.mode==='rolling'?'rolling':'week';
     return res.json(await compare(sv.id,mode));
    }
+   // Tendance par jour : semaine précédente et semaine en cours, lundi à dimanche.
+   if(view==='daily')return res.json(await weeklyDaily(sv.id));
    if(view==='unsubs')return res.json({items:await unsubList(sv)});
    if(view==='journal')return journal(sv,req,res);
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
