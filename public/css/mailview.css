@@ -1,0 +1,35 @@
+/* Messages reçus : bulle élargie, citation et pièces jointes à largeur de lecture.
+   Chargé en dernier : ces règles priment sur app.css, harmonie.css et mail.css. */
+
+/* Bulles : plus de place pour les courriels larges (reçus, tableaux) */
+.rw .bub{max-width:min(94%,960px);min-width:0}
+@media (max-width:900px){
+ .rw .bub{max-width:97%}
+}
+@media (max-width:640px){
+ .rw .bub{max-width:100%}
+}
+
+/* Citation d’origine : pleine largeur de la bulle */
+.bub .mail-quote-html{margin-top:10px;width:100%}
+.bub .mail-quote-html>summary{margin-bottom:0}
+.bub .quote-slot{width:100%;margin-top:8px}
+.bub .quote-frame{display:block;width:100%;min-height:40px;margin:0;border:.5px solid var(--line);border-radius:10px;background:#fff;color-scheme:light}
+
+/* Pièces jointes : listes lisibles, miniatures larges */
+.bub .atts{gap:8px;margin-top:10px}
+.bub a.att{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6px 12px;font-size:13px;line-height:1.3}
+.bub button.att{padding:6px 12px;font-size:13px;line-height:1.3}
+.bub .att-thumb{display:block;width:min(100%,520px);margin-top:10px;padding:0;background:none;border:0}
+.bub .att-thumb img{display:block;width:100%;height:auto;max-height:520px;object-fit:contain;background:#fff;border-radius:10px;border:.5px solid currentColor}
+.bub .att-cap{display:block;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+
+/* Aperçu d’une pièce jointe : image ou PDF occupent la fenêtre */
+.prev-img img{max-width:100%;height:auto;max-height:78vh;object-fit:contain}
+.prev-frame{width:100%;height:78vh;min-height:420px}
+
+@media (max-width:640px){
+ .bub .att-thumb{width:100%}
+ .bub .quote-frame{border-radius:8px}
+ .prev-frame{height:70vh;min-height:300px}
+}
