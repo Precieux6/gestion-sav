@@ -1,5 +1,5 @@
 // Base de connaissances : sous-onglets « Fiches » et « Macros » (macros issues d’un document ou saisies),
-// import de documents avec progression, suivi de l’enregistrement d’une fiche étape par étape.
+// import de documents avec progression, retrait des téléversements échoués, suivi de l’enregistrement d’une fiche.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -29,6 +29,11 @@ css.textContent=[
  '.kb-links{display:flex;flex-direction:column;gap:6px;margin:6px 0}',
  '.kb-sec{margin-top:10px}.kb-sec .note{margin-top:4px}',
  '.kb-imp{border-top:.5px solid var(--line);padding:12px 0}.kb-imp:first-of-type{border-top:0}',
+ '.kb-imp-head{display:flex;align-items:flex-start;gap:10px}',
+ '.kb-imp-head .grow0{min-width:0}',
+ '.kb-imp-side{display:flex;align-items:center;gap:8px;flex:0 0 auto}',
+ '.kb-x{width:32px;height:32px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;color:var(--ko);border:.5px solid var(--ko);background:transparent}',
+ '.kb-x:hover:not(:disabled){background:var(--ko);color:#fff;transform:none;filter:none}',
  '.kb-prog{height:10px;background:var(--card2);border-radius:6px;overflow:hidden;margin:8px 0 6px}',
  '.kb-prog i{display:block;height:100%;width:0;background:var(--or);transition:width .4s ease}',
  '.kb-prog.ok i{background:var(--ok)}.kb-prog.fail i{background:var(--ko)}',
@@ -69,7 +74,7 @@ function poll(active){
  if(!active&&POLL){clearInterval(POLL);POLL=null}
 }
 
-// Un document : nom, état, barre de progression, étape en cours, journal horodaté.
+// Un document : nom, état, barre de progression, étape en cours, journal horodaté, et « × » s’il a échoué.
 const importRow=i=>{
  const [label,cls]=IMPORT_STATE[i.status]||IMPORT_STATE.pending;
  const pct=Math.max(0,Math.min(100,Number(i.progress)||0));
@@ -78,10 +83,16 @@ const importRow=i=>{
   ?`${i.result_count} macro(s) créée(s) ou mise(s) à jour · méthode : ${esc(i.method||'')}`
   :(i.status==='failed'?esc(i.error||'Erreur'):esc(i.stage||'En attente de traitement'));
  const log=(i.log||[]).slice(-80).map(e=>`<li class="lg-${esc(e.level)}"><b>${hhmmss(e.t)}</b> · ${esc(e.stage)} · ${esc(e.msg)}</li>`).join('');
+ const removable=i.status==='failed'&&i.can_delete;
+ const x=removable
+  ?`<button class="kb-x" data-a="impDel" data-id="${i.id}" title="Retirer ce téléversement échoué" aria-label="Retirer ce téléversement">×</button>`
+  :'';
  return `<div class="kb-imp">
-  <div class="row static"><div class="grow0"><p class="t">${esc(i.filename)}</p>
-   <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · terminé le '+frDT(i.finished_at):''}</p></div>
-   <span class="abs-status ${cls}">${label} · ${pct} %</span></div>
+  <div class="kb-imp-head">
+   <div class="grow0 row static" style="padding:0;border:0"><div class="grow0"><p class="t">${esc(i.filename)}</p>
+    <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · terminé le '+frDT(i.finished_at):''}</p></div></div>
+   <div class="kb-imp-side"><span class="abs-status ${cls}">${label} · ${pct} %</span>${x}</div>
+  </div>
   <div class="kb-prog${barCls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
   <p class="m"><b>${esc(i.stage||'')}</b> — ${summary}</p>
   ${log?`<details ${i.status==='done'?'':'open'}><summary>Journal de l’extraction (${(i.log||[]).length} étape(s))</summary><ol class="kb-log">${log}</ol></details>`:''}
@@ -247,6 +258,15 @@ reg.act.kbMFilter=el=>{MFILTER=el.dataset.k;return load()};
 reg.act.macToggle=el=>{const id=Number(el.dataset.id);MOPEN.has(id)?MOPEN.delete(id):MOPEN.add(id);return load()};
 reg.act.kbGoMacros=()=>go('macros');
 reg.act.jobClose=()=>{SAVEJOB=null;return load()};
+
+// Retrait d’un téléversement échoué : la ligne disparaît de l’interface. Les macros déjà créées restent.
+reg.act.impDel=async el=>{
+ try{
+  await api('team?module=kb-import&action=delete',{body:{id:Number(el.dataset.id)}});
+  say('Téléversement retiré.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
 
 reg.act.kbImport=async()=>{
  const f=document.getElementById('kb-file')?.files?.[0];
