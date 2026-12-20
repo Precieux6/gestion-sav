@@ -122,44 +122,76 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
-// ---------- Comparaison de périodes : histogrammes ----------
+// ---------- Comparaison de périodes : deux histogrammes côte à côte ----------
 const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
 
-// Hauteur d’une barre proportionnelle à la plus grande valeur du groupe (au moins 4 % pour rester visible si la valeur est non nulle).
+// Les quatre indicateurs, dans le même ordre et avec la même couleur sur les deux histogrammes.
+// La couleur identifie l’indicateur, elle n’indique pas une bonne ou mauvaise valeur.
+const VARS=[
+ {k:'received',label:'Tickets reçus',cls:'cmp-c-green',
+  meaning:'Nombre de demandes arrivées pendant la période. Plus la barre est haute, plus il y a eu de demandes.'},
+ {k:'resolved',label:'Tickets résolus',cls:'cmp-c-yellow',
+  meaning:'Nombre de tickets clôturés pendant la période. Une barre résolue proche de la barre reçue signale un traitement à jour.'},
+ {k:'delay_h',label:'Délai moyen de première réponse',cls:'cmp-c-orange',
+  meaning:'Temps moyen avant la première réponse, en heures. Ici, une barre plus basse est meilleure : le client attend moins.'},
+ {k:'unchanged_pct',label:'Réponses sans modification',cls:'cmp-c-brown',
+  meaning:'Part des réponses envoyées telles que proposées par le brouillon, sans correction. Une barre plus haute est meilleure.'}
+];
+
+// Hauteur d’une barre proportionnelle au maximum des deux périodes pour cet indicateur.
+// Ainsi, une même barre a la même hauteur dans les deux histogrammes : la comparaison est fidèle.
 function barHeight(v,max){
  if(v==null||!max)return 0;
  return Math.max(v>0?4:0,Math.round(v/max*100));
 }
 
-// Un histogramme : deux barres (période courante, période précédente) par indicateur.
-// Chaque indicateur est traité à part, car les échelles diffèrent (volumes, durées, pourcentages).
-function chartBlock(title,metrics,unitOf){
- return `<div class="cmp-chart">
-  <p class="cmp-title">${esc(title)}</p>
-  <div class="cmp-groups">
-   ${metrics.map(m=>{
-    const vals=[m.cur,m.prev].filter(v=>v!=null);
-    const max=Math.max(0,...vals);
-    const na=m.cur==null||m.prev==null;
-    const colCur=m.tone==='good'?'cmp-bar-good':m.tone==='bad'?'cmp-bar-bad':'cmp-bar-neutral';
-    const bar=(v,cls,label)=>`<div class="cmp-col">
-      <div class="cmp-track"><div class="cmp-bar ${cls}" style="height:${barHeight(v,max)}%"></div></div>
-      <span class="cmp-val">${v==null?'–':esc(unitOf(m,v))}</span>
-      <span class="cmp-lab">${label}</span>
-     </div>`;
-    return `<div class="cmp-group">
-      <p class="cmp-metric">${esc(m.label)}${na?' <span class="cmp-na">comparaison impossible</span>':''}</p>
-      <div class="cmp-pair">
-       ${bar(m.cur,colCur,'Actuelle')}
-       ${bar(m.prev,'cmp-bar-prev','Précédente')}
-      </div>
-     </div>`;
-   }).join('')}
-  </div>
+const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h`:k==='unchanged_pct'?`${v} %`:`${v}`;
+
+// Un histogramme : une colonne par indicateur, pour la période choisie (actuelle ou précédente).
+function histogram(c,which){
+ const title=which==='cur'?'Période actuelle':'Période précédente';
+ const sub=which==='cur'
+  ?`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}`
+  :`Du ${fr(c.prev.from)} au ${fr(new Date(c.prev.to-1))}`;
+ const cols=VARS.map(v=>{
+  const m=c.metrics.find(x=>x.k===v.k)||{};
+  const max=Math.max(0,m.cur??0,m.prev??0);
+  const val=m[which];
+  const delta=which==='cur'&&m.delta!=null&&m.dir!=='na'
+   ?`<span class="cmp-delta">${m.delta>0?'+':''}${String(m.delta).replace('.',',')} vs précédente</span>`
+   :'';
+  return `<div class="cmp-col" title="${esc(v.label)} : ${esc(fmtVal(v.k,val))}">
+    <div class="cmp-track"><div class="cmp-bar ${v.cls}" style="height:${barHeight(val,max)}%"></div></div>
+    <span class="cmp-val">${esc(fmtVal(v.k,val))}</span>
+    ${delta}
+    <span class="cmp-lab">${esc(v.label)}</span>
+   </div>`;
+ }).join('');
+ return `<div class="cmp-hist">
+  <p class="cmp-hist-title">${title}</p>
+  <p class="cmp-hist-sub">${sub}</p>
+  <div class="cmp-cols">${cols}</div>
  </div>`;
 }
 
-const fmtNum=(m,v)=>m.k==='delay_h'?`${String(v).replace('.',',')} h`:m.k==='unchanged_pct'?`${v} %`:`${v}`;
+// Légende : un pictogramme coloré par indicateur, avec sa signification pour un lecteur qui découvre l’outil.
+const legend=`<div class="cmp-legend" role="list" aria-label="Légende des couleurs">
+ ${VARS.map(v=>`<div class="cmp-key" role="listitem">
+  <span class="cmp-swatch ${v.cls}" aria-hidden="true"></span>
+  <span><b>${esc(v.label)}</b> : ${esc(v.meaning)}</span>
+ </div>`).join('')}
+</div>`;
+
+// Petits tests de lecture : questions et réponses pour vérifier la compréhension de l’histogramme.
+const quiz=`<details class="cmp-quiz">
+ <summary>Vérifier votre lecture des histogrammes</summary>
+ <ol>
+  <li>Une barre « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
+  <li>Deux barres de même couleur sont-elles comparables entre les deux histogrammes ? <b>Oui.</b> Même couleur signifie même indicateur, et la hauteur est calculée sur le même maximum.</li>
+  <li>« 37 % » signifie-t-il 37 réponses ? <b>Non.</b> C’est 37 % des réponses envoyées sur la période.</li>
+  <li>Le petit texte « +26 vs précédente » sous une barre, que veut-il dire ? <b>C’est l’écart entre la période actuelle et la précédente, en valeur absolue.</b></li>
+ </ol>
+</details>`;
 
 function compareCard(c){
  const desc=c.mode==='week'
@@ -167,15 +199,17 @@ function compareCard(c){
   :`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}, comparé aux 7 jours précédents.`;
  const modes=[['week','Semaine en cours'],['rolling','7 derniers jours']]
   .map(([k,l])=>`<button class="pill ${c.mode===k?'on':''}" data-a="cmpMode" data-m="${k}">${l}</button>`).join('');
- const byKey=k=>c.metrics.find(m=>m.k===k);
- const volumes=['received','resolved'].map(byKey).filter(Boolean);
- const quality=['delay_h','unchanged_pct'].map(byKey).filter(Boolean);
+ const na=c.metrics.some(m=>m.cur!=null&&m.prev==null);
  return `<div class="card"><p class="sec">Comparaison de période</p>
  <div class="tabs">${modes}</div>
  <p class="m">${desc}</p>
- ${chartBlock('Volumes de tickets',volumes,fmtNum)}
- ${chartBlock('Qualité du suivi',quality,fmtNum)}
- <p class="hint">Vert : variation favorable. Rouge : variation défavorable. Gris : variation neutre ou stable. Marges de stabilité : 5 % pour les volumes, 0,5 h pour le délai, 2 points pour le taux sans modification.</p>
+ <div class="cmp-hists">${histogram(c,'cur')}${histogram(c,'prev')}</div>
+ ${na?'<p class="hint">Certaines valeurs de la période précédente ne sont pas disponibles : la comparaison est impossible pour ces indicateurs (–).</p>':''}
+ ${legend}
+ <div class="cmp-guide">
+  <p class="hint">Lecture : chaque barre est proportionnelle à la plus grande valeur de son indicateur sur les deux périodes. Une barre basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  ${quiz}
+ </div>
 </div>`;
 }
 
