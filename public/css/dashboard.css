@@ -60,3 +60,24 @@
 
 /* Bouton « Ouvrir » : même hauteur que la pastille, largeur fixe */
 .rt-open{min-width:96px;height:34px;padding:0 14px;margin:0;display:inline-flex;align-items:center;justify-content:center;border-radius:10px}
+
+/* Histogrammes de comparaison : deux barres par indicateur (actuelle, précédente). */
+.cmp-chart{margin-top:14px}
+.cmp-title{font-size:13px;font-weight:600;color:var(--br);margin:0 0 10px}
+.cmp-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.cmp-group{background:var(--card2);border-radius:12px;padding:12px}
+.cmp-metric{font-size:13px;color:var(--tx);margin:0 0 8px}
+.cmp-na{font-size:11px;color:var(--m);font-weight:400}
+.cmp-pair{display:flex;align-items:flex-end;justify-content:space-around;gap:16px;height:150px}
+.cmp-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;height:100%;min-width:0}
+.cmp-track{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.cmp-bar{width:55%;max-width:56px;min-height:0;border-radius:8px 8px 4px 4px;transition:height .4s ease}
+.cmp-bar-good{background:#2E7D32}
+.cmp-bar-bad{background:#B3261E}
+.cmp-bar-neutral{background:var(--br)}
+.cmp-bar-prev{background:var(--cl)}
+.cmp-val{font-size:13px;font-weight:600;color:var(--tx);margin-top:6px;white-space:nowrap}
+.cmp-lab{font-size:11px;color:var(--m);margin-top:2px}
+[data-theme=dark] .cmp-bar-good{background:#4CAF50}
+[data-theme=dark] .cmp-bar-bad{background:#E57373}
+@media (prefers-reduced-motion:reduce){.cmp-bar{transition:none}}
