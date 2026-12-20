@@ -2,6 +2,7 @@
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
 import {avatarSvg} from './avatar.js';
 import * as offline from './offline.js';
+import {quoteFrame} from './mailview.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -157,15 +158,6 @@ function formatIncoming(raw,skipQuote=false){
  return out||'<span class="m">(Message vide)</span>';
 }
 
-// Citation d’origine : HTML du courriel reçu, affiché dans un cadre isolé (aucun script, pas d’image distante).
-// Le cadre garde les couleurs et la mise en forme d’origine, sans rien emprunter à l’interface.
-const FRAME_DOC=h=>`<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;word-wrap:break-word;overflow-wrap:break-word}body{padding:12px}table{max-width:100%}img{max-width:100%;height:auto}</style></head><body>${h}</body></html>`;
-const quoteFrame=h=>`<details class="mail-quote-html"><summary>Afficher le message cité</summary><iframe class="quote-frame" title="Message cité" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(FRAME_DOC(h))}"></iframe></details>`;
-
-// Hauteur du cadre adaptée à son contenu (au chargement et à l’ouverture de la citation).
-const fitFrame=f=>{try{const d=f.contentDocument;if(!d)return;f.style.height=Math.max(60,d.documentElement.scrollHeight+4)+'px'}catch{}};
-document.addEventListener('load',e=>{if(e.target.classList?.contains('quote-frame'))fitFrame(e.target)},true);
-
 // En-tête d’un message reçu : De et À sous le nom, puis une flèche pour Cc, transmission et appareil.
 const mailMeta=m=>{
  const md=m.meta;
@@ -268,12 +260,11 @@ document.addEventListener('beforeinput',e=>{
   touched();
  }
 });
-// Mémorise les tickets d’historique dépliés, et ajuste la hauteur des citations à leur ouverture.
+// Mémorise les tickets d’historique dépliés.
 document.addEventListener('toggle',e=>{
  const d=e.target;
  if(!d||!d.classList)return;
  if(d.classList.contains('hx')){S.hopen=S.hopen||{};S.hopen[d.dataset.hid]=d.open}
- if(d.classList.contains('mail-quote-html')&&d.open)fitFrame(d.querySelector('iframe'));
 },true);
 // Échap ferme le volet de l’historique.
 document.addEventListener('keydown',e=>{
