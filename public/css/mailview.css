@@ -1,37 +1,45 @@
-/* Messages reçus et envoyés : bulles à largeur mesurée, identique pour les deux côtés,
-   avatar sur le bord extérieur, pointe vers l’avatar. Citation à largeur naturelle, pièces jointes lisibles.
+/* Messages : équipe à gauche (avatar à gauche), clients à droite (avatar à droite).
+   Bulle arrondie, avec deux petites bulles de pensée en retrait qui descendent vers l’avatar.
    Chargé en dernier : ces règles priment sur app.css, harmonie.css et mail.css. */
 
-/* Ligne de message : avatar et bulle côte à côte */
-.rw{display:flex;align-items:flex-end;gap:10px;margin:10px 0;min-width:0;width:100%}
-.rw.r{justify-content:flex-end;flex-direction:row-reverse}
-.rw.l{justify-content:flex-start}
+/* Ligne de message : avatar et bulle côte à côte, alignés en bas */
+.rw{display:flex;align-items:flex-end;gap:20px;margin:10px 0 22px;min-width:0;width:100%}
+/* Équipe : tout à gauche, avatar à gauche de la bulle */
+.rw.l{justify-content:flex-start;flex-direction:row}
+/* Client : tout à droite. Avec row-reverse, flex-start place les éléments à droite. */
+.rw.r{justify-content:flex-start;flex-direction:row-reverse}
 
-/* Avatar rond, à l’extérieur de la bulle */
+/* Avatar rond */
 .msg-av{flex:0 0 40px;width:40px;height:40px;border-radius:50%;overflow:hidden;display:inline-block;box-shadow:0 2px 6px rgba(59,42,32,.18)}
 .msg-av svg{display:block;width:100%;height:100%}
 
-/* Bulles : largeur mesurée, identique pour les deux côtés, quelle que soit la longueur du message */
+/* Bulle : largeur mesurée, identique pour les deux côtés */
 .rw .bub{
  position:relative;
  flex:0 0 auto;
- width:min(calc(100% - 56px),680px);
+ width:min(calc(100% - 70px),680px);
  max-width:none;
  min-width:0;
+ border-radius:18px;
  overflow-wrap:anywhere;
 }
 
-/* Pointe vers l’avatar : à droite pour le client, à gauche pour l’équipe */
+/* Bulles de pensée : deux cercles en retrait, qui descendent vers l’avatar */
+.rw.l .bub::before,
+.rw.l .bub::after,
+.rw.r .bub::before,
 .rw.r .bub::after{
- content:"";position:absolute;top:16px;right:-9px;
- border-style:solid;border-width:7px 0 7px 9px;
- border-color:transparent transparent transparent var(--cl)
+ content:"";
+ position:absolute;
+ border-radius:50%;
+ pointer-events:none;
 }
-.rw.l .bub::after{
- content:"";position:absolute;top:16px;left:-9px;
- border-style:solid;border-width:7px 9px 7px 0;
- border-color:transparent var(--br) transparent transparent
-}
+/* Équipe (avatar à gauche) : les cercles descendent vers la gauche */
+.rw.l .bub::before{width:11px;height:11px;left:-16px;bottom:-12px;background:var(--br)}
+.rw.l .bub::after{width:6px;height:6px;left:-27px;bottom:-22px;background:var(--br)}
+/* Client (avatar à droite) : les cercles descendent vers la droite */
+.rw.r .bub::before{width:11px;height:11px;right:-16px;bottom:-12px;background:var(--cl)}
+.rw.r .bub::after{width:6px;height:6px;right:-27px;bottom:-22px;background:var(--cl)}
 
 /* Citation : largeur naturelle du courriel. La zone défile si le courriel dépasse la bulle. */
 .bub .mail-quote-html{margin-top:10px;width:100%}
@@ -53,16 +61,18 @@
 
 /* Tablette : bulles un peu plus étroites */
 @media (max-width:1100px){
- .rw .bub{width:min(calc(100% - 52px),600px)}
+ .rw .bub{width:min(calc(100% - 64px),600px)}
 }
 
 /* Téléphone : bulles pleine largeur moins l’avatar, avatar plus petit */
 @media (max-width:640px){
- .rw{gap:8px}
+ .rw{gap:12px;margin:8px 0 18px}
  .msg-av{flex-basis:32px;width:32px;height:32px}
- .rw .bub{width:calc(100% - 44px)}
- .rw.r .bub::after{top:12px}
- .rw.l .bub::after{top:12px}
+ .rw .bub{width:calc(100% - 52px)}
+ .rw.l .bub::before{left:-12px;bottom:-10px}
+ .rw.l .bub::after{left:-20px;bottom:-18px}
+ .rw.r .bub::before{right:-12px;bottom:-10px}
+ .rw.r .bub::after{right:-20px;bottom:-18px}
  .bub .att-thumb{width:100%}
  .bub .quote-frame{border-radius:8px}
  .prev-frame{height:70vh;min-height:300px}
