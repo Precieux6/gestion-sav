@@ -3,6 +3,7 @@
 /* Le calendrier sert à choisir la période ; l’envoi se fait par le bouton de la page. */
 .abs-cal{margin:10px 0 4px}
 .abs-cal .sav-apply-btn{display:none}
+.abs-cal .sav-avail-card{padding:14px}
 .abs-sec{margin-top:16px}
 
 .abs-card{border-top:.5px solid var(--line);padding:14px 0}
@@ -43,3 +44,41 @@
 .rf-files:empty{display:none}
 .rf-x{background:transparent;color:inherit;border:0;padding:0 2px;margin-left:4px;height:auto;min-width:0}
 .rf-x:hover:not(:disabled){transform:none;filter:none}
+
+/* ---------- Téléphone ---------- */
+@media (max-width:640px){
+
+ /* Barre du haut : boutons alignés sur une ligne, la recherche prend la place disponible */
+ .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .top .pal-open{flex:1 1 auto;min-width:0;text-align:left}
+ .top .g{padding:7px 12px}
+
+ /* Calendrier : cartes moins serrées, sélecteur pleine largeur */
+ .abs-cal .sav-avail-card{padding:12px}
+ .abs-cal .sav-avail-header{flex-direction:column;align-items:stretch}
+ .abs-cal .sav-mode-switch{width:100%}
+ .abs-cal .sav-mode-btn{flex:1;white-space:nowrap;padding:8px 6px}
+ .abs-cal .sav-quick-bar{flex-wrap:nowrap}
+ .abs-cal .sav-chip-btn{flex:1;white-space:nowrap;padding:6px 4px;font-size:12px}
+ .abs-cal .sav-cal-grid{gap:4px}
+ .abs-cal .sav-cal-dow{font-size:11px;padding:2px 0}
+ .abs-cal .sav-day-btn{min-height:38px;font-size:13px;border-radius:8px}
+ .abs-cal .sav-slots-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .abs-cal .sav-slot-btn{padding:8px 4px;font-size:13px}
+ .abs-cal .sav-custom-time-row{flex-direction:column;align-items:stretch}
+ .abs-cal .sav-custom-time-row label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+ .abs-cal .sav-time-input{width:100%}
+ .abs-cal .sav-summary-banner{font-size:13px}
+
+ /* Éditeur : barre de mise en forme sur plusieurs lignes, boutons plus compacts */
+ .rf-bar{gap:3px;padding:4px}
+ .rf-btn{min-width:30px;padding:3px 6px;font-size:12px}
+ .rf-edit{min-height:110px;font-size:15px}
+
+ /* Demandes : boutons d’action pleine largeur */
+ .abs-card .acts{flex-direction:column;align-items:stretch}
+ .abs-card .acts button{width:100%}
+ .abs-up{flex-direction:column;align-items:stretch}
+ .abs-up button{width:100%}
+ .abs-up input[type=file]{min-width:0;width:100%}
+}
