@@ -97,3 +97,9 @@
 .cmp-quiz ol{margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
 .cmp-quiz li{margin:6px 0}
 @media (prefers-reduced-motion:reduce){.cmp-bar{transition:none}}
+
+/* Légende et petits tests de lecture : grille 2 × 2 (une colonne sur téléphone). */
+.cmp-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:14px}
+@media (max-width:640px){.cmp-legend{grid-template-columns:1fr}}
+.cmp-quiz ol{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:8px 0 2px;padding-left:20px}
+@media (max-width:640px){.cmp-quiz ol{grid-template-columns:1fr}}
