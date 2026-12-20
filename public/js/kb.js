@@ -1,7 +1,7 @@
 // Base de connaissances : trois sous-onglets en haut de page.
 // « Téléversement » : import de documents, progression, journal, retrait des échecs.
-// « Macros » : liste des macros de l’équipe, avec leur nom, leur raccourci, leur origine et leur texte.
-// « Fiches » : fiches de connaissances liées aux macros, avec suivi d’enregistrement.
+// « Macros » : liste des macros de l’équipe, 10 par page, avec nom, raccourci, origine et texte.
+// « Fiches » : fiches de connaissances liées aux macros, 10 par page, avec suivi d’enregistrement.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -25,6 +25,8 @@ const IMPORT_STATE={
 };
 const SAVE_STEPS=['Contrôle des champs','Enregistrement de la fiche','Liaison des macros','Terminé'];
 const SUBS=[['import','Téléversement'],['macros','Macros'],['fiches','Fiches']];
+// Nombre d’éléments affichés par page dans les listes de macros et de fiches.
+const PAGE_SIZE=10;
 
 const css=document.createElement('style');
 css.textContent=[
@@ -51,12 +53,21 @@ css.textContent=[
  '.kb-mac-body{margin-top:8px}',
  '.kb-subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}',
  '.kb-subtabs .pill{font-weight:600;padding:8px 14px}',
- '.kb-count{font-size:12px;color:var(--m);margin-left:4px}'
+ '.kb-count{font-size:12px;color:var(--m);margin-left:4px}',
+ '.kb-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:14px 0 6px}',
+ '.kb-pager button{min-width:38px;height:38px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center}',
+ '.kb-pager .pg-num{background:transparent;color:var(--br);border:.5px solid var(--line)}',
+ '.kb-pager .pg-num.on{background:var(--orb);color:#fff;border-color:var(--orb)}',
+ '.kb-pager .pg-arrow{background:var(--card);color:var(--br);border:.5px solid var(--br)}',
+ '.kb-pager button:disabled{opacity:.35;cursor:not-allowed}',
+ '.kb-pager .pg-gap{color:var(--m);padding:0 4px}',
+ '.kb-range{font-size:12px;color:var(--m);text-align:center;margin:0 0 6px}'
 ].join('');
 document.head.appendChild(css);
 
-// État de la vue : sous-onglet, fiche à faire défiler, fiche en édition ('new' pour une création), filtre.
+// État de la vue : sous-onglet, fiche à faire défiler, fiche en édition ('new' pour une création), filtre, page.
 let SUB='import',FOCUS=null,EDIT=null,QUERY='',MFILTER='tous';
+let MPAGE=1,FPAGE=1;
 const OPEN=new Set(),MOPEN=new Set();
 let POLL=null,BUSY=false,SAVEJOB=null;
 
@@ -64,6 +75,34 @@ const txt=s=>s?esc(s).replace(/\n/g,'<br>'):'<span class="m">—</span>';
 const frDT=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const hhmmss=d=>d?new Date(d).toLocaleTimeString('fr-FR'):'';
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture impossible.'));r.readAsDataURL(f)});
+
+// Découpe une liste en pages. Renvoie la page demandée, bornée au nombre réel de pages.
+function paginate(items,page){
+ const pages=Math.max(1,Math.ceil(items.length/PAGE_SIZE));
+ const p=Math.min(Math.max(1,page),pages);
+ const start=(p-1)*PAGE_SIZE;
+ return {slice:items.slice(start,start+PAGE_SIZE),page:p,pages,from:items.length?start+1:0,to:Math.min(start+PAGE_SIZE,items.length),total:items.length};
+}
+
+// Barre de pages : flèche gauche, numéros autour de la page courante, flèche droite.
+// L’action porte le nom de la liste (macros ou fiches) et le numéro demandé.
+function pager(pg,action){
+ if(pg.pages<=1)return '';
+ const nums=[];
+ for(let i=1;i<=pg.pages;i++){
+  if(i===1||i===pg.pages||Math.abs(i-pg.page)<=2)nums.push(i);
+  else if(nums[nums.length-1]!=='…')nums.push('…');
+ }
+ const btns=nums.map(n=>n==='…'
+  ?'<span class="pg-gap">…</span>'
+  :`<button class="pg-num${n===pg.page?' on':''}" data-a="${action}" data-p="${n}"${n===pg.page?' disabled':''}>${n}</button>`).join('');
+ return `<nav class="kb-pager" aria-label="Pages">
+  <button class="pg-arrow" data-a="${action}" data-p="${pg.page-1}"${pg.page<=1?' disabled':''} aria-label="Page précédente">←</button>
+  ${btns}
+  <button class="pg-arrow" data-a="${action}" data-p="${pg.page+1}"${pg.page>=pg.pages?' disabled':''} aria-label="Page suivante">→</button>
+ </nav>
+ <p class="kb-range">Éléments ${pg.from} à ${pg.to} sur ${pg.total}</p>`;
+}
 
 // Tant qu’un document est en cours, la page se rafraîchit toutes les 3 secondes.
 // Une requête à la fois, et jamais pendant une saisie.
@@ -159,7 +198,7 @@ function macroCard(m,owner){
  </div>`;
 }
 
-// Sous-onglet Macros : filtres, recherche, puis la liste complète.
+// Sous-onglet Macros : filtres, recherche, puis 10 macros par page.
 function macrosView(items,owner){
  const term=QUERY.toLowerCase();
  const filtered=items.filter(m=>{
@@ -167,6 +206,8 @@ function macrosView(items,owner){
   if(MFILTER==='manu'&&m.source_filename)return false;
   return !term||[m.name,m.body,m.shortcut].some(v=>String(v||'').toLowerCase().includes(term));
  });
+ const pg=paginate(filtered,MPAGE);
+ MPAGE=pg.page;
  const chip=(k,l)=>`<button class="pill ${MFILTER===k?'on':''}" data-a="kbMFilter" data-k="${k}">${l}</button>`;
  return `<div class="card">
   <p class="sec">Macros de l’équipe <span class="kb-count">(${items.length})</span></p>
@@ -174,7 +215,8 @@ function macrosView(items,owner){
   <div class="kb-mac-filter">${chip('tous','Toutes')}${chip('doc','Issues d’un document')}${chip('manu','Saisies à la main')}</div>
  </div>
  <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher une macro, un raccourci ou un mot" data-c="kbq"></div>
- <div class="card">${filtered.map(m=>macroCard(m,owner)).join('')||'<p class="m">Aucune macro ne correspond. Téléversez un document dans l’onglet Téléversement, ou créez une macro dans Macros.</p>'}</div>`;
+ <div class="card">${pg.slice.map(m=>macroCard(m,owner)).join('')||'<p class="m">Aucune macro ne correspond. Téléversez un document dans l’onglet Téléversement, ou créez une macro dans l’onglet Macros.</p>'}</div>
+ ${pager(pg,'macPage')}`;
 }
 
 // Sous-onglet Téléversement : zone de dépôt, progression et journal des documents.
@@ -191,11 +233,13 @@ function importView(imp){
  </div>`;
 }
 
-// Sous-onglet Fiches : recherche, formulaire, liste des fiches.
+// Sous-onglet Fiches : recherche, formulaire, puis 10 fiches par page.
 function fichesView(kb,macros,owner){
  const term=QUERY.toLowerCase();
  const match=e=>!term||[e.title,...FIELDS.map(([k])=>e[k])].some(v=>String(v||'').toLowerCase().includes(term));
- const list=kb.entries.filter(match);
+ const filtered=kb.entries.filter(match);
+ const pg=paginate(filtered,FPAGE);
+ FPAGE=pg.page;
 
  const card=e=>{
   if(owner&&EDIT===e.id)return formHtml(e,macros);
@@ -212,9 +256,11 @@ function fichesView(kb,macros,owner){
   ?'Aucune fiche ne correspond à la recherche.'
   :'Aucune fiche pour le moment. Créez-en une, ou importez un document de macros.';
 
+ // Le formulaire de création reste en haut, hors pagination.
  return `${owner&&EDIT==='new'?formHtml(null,macros):''}
  <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans les fiches" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
- ${list.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}`;
+ ${pg.slice.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}
+ ${pager(pg,'fichePage')}`;
 }
 
 reg.views.connaissance=async()=>{
@@ -272,8 +318,11 @@ reg.views.ticket=async()=>{
  return card&&html.includes(anchor)?html.replace(anchor,()=>card+anchor):html;
 };
 
-reg.act.kbTab=el=>{SUB=el.dataset.k;QUERY='';return load()};
-reg.act.kbMFilter=el=>{MFILTER=el.dataset.k;return load()};
+// Changer de sous-onglet, de filtre ou de recherche remet la liste à la première page.
+reg.act.kbTab=el=>{SUB=el.dataset.k;QUERY='';MPAGE=1;FPAGE=1;return load()};
+reg.act.kbMFilter=el=>{MFILTER=el.dataset.k;MPAGE=1;return load()};
+reg.act.macPage=el=>{MPAGE=Number(el.dataset.p)||1;return load()};
+reg.act.fichePage=el=>{FPAGE=Number(el.dataset.p)||1;return load()};
 reg.act.macToggle=el=>{const id=Number(el.dataset.id);MOPEN.has(id)?MOPEN.delete(id):MOPEN.add(id);return load()};
 reg.act.kbGoMacros=()=>go('macros');
 reg.act.jobClose=()=>{SAVEJOB=null;return load()};
@@ -349,4 +398,5 @@ reg.act.kbDel=async el=>{
  return load();
 };
 
-reg.chg.kbq=el=>{QUERY=el.value.trim();return load()};
+// La recherche remet aussi la pagination à zéro.
+reg.chg.kbq=el=>{QUERY=el.value.trim();MPAGE=1;FPAGE=1;return load()};
