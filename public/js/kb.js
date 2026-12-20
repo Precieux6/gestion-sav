@@ -1,5 +1,5 @@
-// Base de connaissances : téléversement de documents (macros extraites automatiquement, avec progression et journal),
-// fiches lisibles par tous, modification réservée au propriétaire. Le texte est affiché échappé.
+// Base de connaissances : sous-onglets « Fiches » et « Macros » (macros issues d’un document ou saisies),
+// import de documents avec progression, suivi de l’enregistrement d’une fiche étape par étape.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -21,6 +21,7 @@ const IMPORT_STATE={
  done:['Terminé','abs-st-ok'],
  failed:['Échec','abs-st-ko']
 };
+const SAVE_STEPS=['Contrôle des champs','Enregistrement de la fiche','Liaison des macros','Terminé'];
 
 const css=document.createElement('style');
 css.textContent=[
@@ -33,15 +34,21 @@ css.textContent=[
  '.kb-prog.ok i{background:var(--ok)}.kb-prog.fail i{background:var(--ko)}',
  '.kb-log{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--m);max-height:220px;overflow:auto}',
  '.kb-log li{margin:3px 0;overflow-wrap:anywhere}',
- '.kb-log .lg-ok{color:var(--ok)}.kb-log .lg-warn{color:#8A5A00}.kb-log .lg-error{color:var(--ko)}',
- '[data-theme=dark] .kb-log .lg-warn{color:#F4CC8A}'
+ '.kb-log .lg-info{color:var(--m)}.kb-log .lg-ok{color:var(--ok)}',
+ '.kb-log .lg-warn{color:#8A5A00}.kb-log .lg-error{color:var(--ko)}',
+ '[data-theme=dark] .kb-log .lg-warn{color:#F4CC8A}',
+ '.kb-job{margin-bottom:14px}',
+ '.kb-job .kb-close{float:right;margin-left:10px}',
+ '.kb-mac-filter{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}',
+ '.kb-mac-body{margin-top:8px}'
 ].join('');
 document.head.appendChild(css);
 
-// État de la vue : fiche à faire défiler, fiche en édition ('new' pour une création), filtre, fiches dépliées.
-let FOCUS=null,EDIT=null,QUERY='';
-const OPEN=new Set();
-let POLL=null,BUSY=false;
+// État de la vue : fiche à faire défiler, fiche en édition ('new' pour une création), filtre, sous-onglet.
+let FOCUS=null,EDIT=null,QUERY='',SUB='fiches',MFILTER='tous';
+const OPEN=new Set(),MOPEN=new Set();
+let POLL=null,BUSY=false,SAVEJOB=null;
+
 const txt=s=>s?esc(s).replace(/\n/g,'<br>'):'<span class="m">—</span>';
 const frDT=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const hhmmss=d=>d?new Date(d).toLocaleTimeString('fr-FR'):'';
@@ -81,6 +88,34 @@ const importRow=i=>{
  </div>`;
 };
 
+// Carte de suivi d’un enregistrement de fiche : pourcentage, étape, journal.
+function jobHtml(j){
+ const cls=j.state==='error'?' fail':j.state==='done'?' ok':'';
+ const status=j.state==='error'?'Échec':j.state==='done'?'Terminé':'En cours';
+ return `<div class="card kb-job">
+  <button class="g kb-close" data-a="jobClose" title="Masquer ce suivi">Masquer</button>
+  <p class="sec">${esc(j.title)} · ${status}</p>
+  <div class="kb-prog${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>
+  <p class="m"><b>${j.pct} %</b> · ${esc(j.stage)}</p>
+  <ol class="kb-log">${j.log.map(l=>`<li class="lg-${esc(l.level)}"><b>${hhmmss(l.t)}</b> · ${esc(l.msg)}</li>`).join('')}</ol>
+ </div>`;
+}
+function paintJob(){
+ const zone=document.getElementById('job-zone');
+ if(zone)zone.innerHTML=SAVEJOB?jobHtml(SAVEJOB):'';
+}
+function jobStep(pct,stage,msg){
+ if(!SAVEJOB)return;
+ SAVEJOB.pct=pct;SAVEJOB.stage=stage;
+ SAVEJOB.log.push({t:new Date().toISOString(),level:'info',msg});
+ paintJob();
+}
+function jobNote(level,msg){
+ if(!SAVEJOB)return;
+ SAVEJOB.log.push({t:new Date().toISOString(),level,msg});
+ paintJob();
+}
+
 const formHtml=(e,macros)=>{
  const linked=new Set(e?e.macro_ids.map(Number):[]);
  const opts=[...macros.values()].filter(m=>m.active||linked.has(Number(m.id)));
@@ -94,24 +129,36 @@ const formHtml=(e,macros)=>{
  </div>`;
 };
 
-reg.views.connaissance=async()=>{
- const [kb,mac,imp]=await Promise.all([
-  api('macros?view=kb'),
-  api('macros'),
-  api('team?module=kb-import&view=imports')
- ]);
- const macros=new Map(mac.macros.map(m=>[Number(m.id),m]));
- const owner=isOwner();
- poll(imp.pending);
+// Une macro dans le sous-onglet Macros : nom, raccourci, origine, texte repliable.
+function macroCard(m,owner){
+ const open=MOPEN.has(m.id);
+ const src=m.source_filename?`Issue du document « ${esc(m.source_filename)} »`:'Saisie à la main';
+ return `<div class="kb-imp">
+  <div class="row static"><div class="grow0"><p class="t">${esc(m.name)}</p>
+   <p class="m">${m.shortcut?`<span class="chip">/${esc(m.shortcut)}</span> `:''}${src}${m.active?'':' · désactivée'}</p></div>
+   <div class="tags"><button class="g" data-a="macToggle" data-id="${m.id}" aria-expanded="${open}">${open?'Replier':'Lire'}</button>${owner?'<button class="g" data-a="kbGoMacros">Modifier</button>':''}</div></div>
+  ${open?`<div class="note kb-mac-body"><small>Texte de la macro</small>${txt(m.body)}</div>`:''}
+ </div>`;
+}
 
- // Fiche demandée depuis un ticket : dépliée, puis amenée à l’écran après le rendu.
- const scrollTo=FOCUS;
- if(FOCUS!=null){OPEN.add(FOCUS);FOCUS=null}
- if(scrollTo!=null){
-  const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
-  setTimeout(()=>document.getElementById('kb-'+scrollTo)?.scrollIntoView({block:'start',behavior}),0);
- }
+function macrosView(items,owner){
+ const term=QUERY.toLowerCase();
+ const filtered=items.filter(m=>{
+  if(MFILTER==='doc'&&!m.source_filename)return false;
+  if(MFILTER==='manu'&&m.source_filename)return false;
+  return !term||[m.name,m.body].some(v=>String(v||'').toLowerCase().includes(term));
+ });
+ const chip=(k,l)=>`<button class="pill ${MFILTER===k?'on':''}" data-a="kbMFilter" data-k="${k}">${l}</button>`;
+ return `<div class="card">
+  <p class="sec">Macros de l’équipe (${items.length})</p>
+  <p class="m">Toutes les macros, y compris celles extraites d’un document. Lisez leur texte ici ; la modification se fait dans l’onglet Macros.</p>
+  <div class="kb-mac-filter">${chip('tous','Toutes')}${chip('doc','Issues d’un document')}${chip('manu','Saisies à la main')}</div>
+ </div>
+ <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher une macro" data-c="kbq"></div>
+ <div class="card">${filtered.map(m=>macroCard(m,owner)).join('')||'<p class="m">Aucune macro ne correspond. Importez un document ou créez une macro dans Macros.</p>'}</div>`;
+}
 
+function fichesView(kb,macros,owner){
  const term=QUERY.toLowerCase();
  const match=e=>!term||[e.title,...FIELDS.map(([k])=>e[k])].some(v=>String(v||'').toLowerCase().includes(term));
  const list=kb.entries.filter(match);
@@ -129,24 +176,51 @@ reg.views.connaissance=async()=>{
 
  const empty=kb.entries.length
   ?'Aucune fiche ne correspond à la recherche.'
-  :'Aucune fiche pour le moment. Téléversez un document de macros ci-dessus.';
+  :'Aucune fiche pour le moment. Importez un document de macros ou créez une fiche.';
 
- return `<h1>Base de connaissances</h1>
- <div class="card">
-  <p class="m">Chaque macro est un modèle de réponse. Une fiche explique dans quel cas l’utiliser, comment l’adapter et ce qu’il faut éviter. Toute l’équipe peut la consulter.</p>
- </div>
+ return `${owner&&EDIT==='new'?formHtml(null,macros):''}
+ <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans la base" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
+ ${list.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}`;
+}
 
- <div class="card">
+reg.views.connaissance=async()=>{
+ const [kb,mac,imp,mm]=await Promise.all([
+  api('macros?view=kb'),
+  api('macros'),
+  api('team?module=kb-import&view=imports'),
+  api('team?module=kb-import&view=macros')
+ ]);
+ const macros=new Map(mac.macros.map(m=>[Number(m.id),m]));
+ const owner=isOwner();
+ poll(imp.pending);
+
+ // Fiche demandée depuis un ticket : dépliée, puis amenée à l’écran après le rendu.
+ const scrollTo=FOCUS;
+ if(FOCUS!=null){OPEN.add(FOCUS);FOCUS=null}
+ if(scrollTo!=null){
+  const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+  setTimeout(()=>document.getElementById('kb-'+scrollTo)?.scrollIntoView({block:'start',behavior}),0);
+ }
+
+ const tabs=`<div class="tabs">
+  <button class="pill ${SUB==='fiches'?'on':''}" data-a="kbTab" data-k="fiches">Fiches (${kb.entries.length})</button>
+  <button class="pill ${SUB==='macros'?'on':''}" data-a="kbTab" data-k="macros">Macros (${mm.items.length})</button>
+ </div>`;
+
+ const importCard=`<div class="card">
   <p class="sec">Importer des macros depuis un document</p>
   <p class="m">Déposez un document qui contient vos modèles de réponse. Le système ne retient que les macros, même si le document contient d’autres informations, puis les crée ou les met à jour. Suivez l’avancement ci-dessous.</p>
   <div class="abs-up"><input type="file" id="kb-file" accept="${IMPORT_ACCEPT}"><button data-a="kbImport">Téléverser le document</button></div>
   <p class="hint">PDF (texte sélectionnable), Word .docx, Excel .xlsx, CSV, TXT ou MD. 2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’analyse porte sur le sens du document. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc ou .xls doit être enregistré au format récent.</p>
   ${imp.items.length?`<p class="sec abs-sec">Documents téléversés</p>${imp.items.map(importRow).join('')}`:''}
- </div>
+ </div>`;
 
- ${owner&&EDIT==='new'?formHtml(null,macros):''}
- <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans la base" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
- ${list.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}`;
+ return `<h1>Base de connaissances</h1>
+ <div class="card"><p class="m">Chaque macro est un modèle de réponse. Une fiche explique dans quel cas l’utiliser, comment l’adapter et ce qu’il faut éviter. Toute l’équipe peut la consulter.</p></div>
+ ${importCard}
+ <div id="job-zone">${SAVEJOB?jobHtml(SAVEJOB):''}</div>
+ ${tabs}
+ ${SUB==='macros'?macrosView(mm.items,owner):fichesView(kb,macros,owner)}`;
 };
 
 // Fiche de la macro d’un ticket : bloc inséré dans la fiche, avec un bouton par fiche liée.
@@ -168,6 +242,12 @@ reg.views.ticket=async()=>{
  return card&&html.includes(anchor)?html.replace(anchor,()=>card+anchor):html;
 };
 
+reg.act.kbTab=el=>{SUB=el.dataset.k;return load()};
+reg.act.kbMFilter=el=>{MFILTER=el.dataset.k;return load()};
+reg.act.macToggle=el=>{const id=Number(el.dataset.id);MOPEN.has(id)?MOPEN.delete(id):MOPEN.add(id);return load()};
+reg.act.kbGoMacros=()=>go('macros');
+reg.act.jobClose=()=>{SAVEJOB=null;return load()};
+
 reg.act.kbImport=async()=>{
  const f=document.getElementById('kb-file')?.files?.[0];
  if(!f){say('Choisissez un document.',false);return}
@@ -180,7 +260,7 @@ reg.act.kbImport=async()=>{
  return load();
 };
 
-reg.act.kbOpen=el=>{FOCUS=Number(el.dataset.id);EDIT=null;return go('connaissance')};
+reg.act.kbOpen=el=>{FOCUS=Number(el.dataset.id);EDIT=null;SUB='fiches';return go('connaissance')};
 reg.act.kbToggle=el=>{
  const id=Number(el.dataset.id);
  OPEN.has(id)?OPEN.delete(id):OPEN.add(id);
@@ -190,21 +270,36 @@ reg.act.kbNew=()=>{EDIT='new';return load()};
 reg.act.kbEdit=el=>{EDIT=Number(el.dataset.id);OPEN.add(EDIT);return load()};
 reg.act.kbCancel=()=>{EDIT=null;return load()};
 
+// Enregistrement d’une fiche avec suivi : chaque étape est affichée au fur et à mesure.
+// En cas d’échec, le formulaire n’est pas réinitialisé : rien de ce qui a été saisi n’est perdu.
 reg.act.kbSave=async el=>{
  const v=k=>document.getElementById('kb-'+k)?.value??'';
  const title=v('title').trim();
- if(!title){say('Le titre est obligatoire.',false);return load()}
+ if(!title){say('Le titre est obligatoire.',false);return}
  const id=el.dataset.id?Number(el.dataset.id):null;
  const body={id,title};
  for(const [k] of FIELDS)body[k]=v(k);
+ const macro_ids=[...document.querySelectorAll('.kb-mac:checked')].map(i=>Number(i.value));
+
+ SAVEJOB={title:`Enregistrement de la fiche « ${title} »`,state:'run',pct:0,stage:SAVE_STEPS[0],log:[]};
+ jobStep(15,SAVE_STEPS[0],`Champs lus : titre, cinq consignes, ${macro_ids.length} macro(s) cochée(s).`);
  try{
+  jobStep(35,SAVE_STEPS[1],'Envoi de la fiche au serveur…');
   const r=await api('macros?action=kb-save',{body});
-  const macro_ids=[...document.querySelectorAll('.kb-mac:checked')].map(i=>Number(i.value));
+  jobNote('ok',`Fiche enregistrée (n° ${r.id}).`);
+  jobStep(65,SAVE_STEPS[2],`Liaison de ${macro_ids.length} macro(s)…`);
   await api('macros?action=kb-link',{body:{id:r.id,macro_ids}});
+  jobNote('ok',`${macro_ids.length} macro(s) liée(s).`);
+  SAVEJOB.pct=100;SAVEJOB.stage=SAVE_STEPS[3];SAVEJOB.state='done';
+  jobNote('ok','Terminé.');
   EDIT=null;OPEN.add(r.id);
   say('Fiche enregistrée.');
- }catch(e){say(e.message,false)}
- return load();
+  return load();
+ }catch(e){
+  SAVEJOB.state='error';
+  jobNote('error',`Échec pendant « ${SAVEJOB.stage} » : ${e.message}`);
+  say(e.message,false);
+ }
 };
 
 reg.act.kbDel=async el=>{
