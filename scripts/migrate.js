@@ -17,7 +17,8 @@ const FILES=[
  '../db/migrations/0.16.1-demandes-absence.sql',
  '../db/migrations/0.16.2-kb-imports.sql',
  '../db/migrations/0.16.3-kb-import-progress.sql',
- '../db/migrations/0.16.4-macros-source.sql'
+ '../db/migrations/0.16.4-macros-source.sql',
+ '../db/migrations/0.16.5-journal-purge.sql'
 ];
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
 await c.connect();
