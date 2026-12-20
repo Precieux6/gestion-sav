@@ -51,6 +51,52 @@ h1{margin-bottom:16px}
 .sw-track.on .sw-knob{transform:translateX(20px)}
 .sw-label{font-size:11px;color:var(--m);line-height:1;white-space:nowrap}
 
+/* ---------- Menu latéral : hauteur de l’écran, défilement interne uniquement ---------- */
+/* Le bloc d’identité et le pied restent visibles ; seule la liste des rubriques défile. */
+@media (min-width:1100px){
+ .app{grid-template-columns:320px minmax(0,1fr);align-items:stretch}
+ .app aside#side{
+  position:sticky;top:0;align-self:start;
+  height:100vh;height:100dvh;
+  display:flex;flex-direction:column;gap:10px;
+  overflow:hidden;box-sizing:border-box;padding:18px 14px;min-width:0
+ }
+}
+
+.app aside#side > *{flex:0 0 auto;min-width:0}
+.app aside#side .side-head{flex:0 0 auto}
+.app aside#side .idcard{flex:0 0 auto}
+.app aside#side .grow{display:none}
+
+/* La liste des rubriques occupe l’espace restant et défile si nécessaire */
+.app aside#side .nav{
+ flex:1 1 auto;min-height:0;
+ display:flex;flex-direction:column;gap:2px;
+ overflow-y:auto;overflow-x:hidden;
+ padding-right:4px;margin-right:-4px;
+ scrollbar-width:thin;overscroll-behavior:contain
+}
+.app aside#side .nav button{
+ flex:0 0 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left
+}
+
+/* Pied du menu : information et déconnexion, toujours visibles */
+.app aside#side .fine{margin:6px 0 0;font-size:12px;color:var(--m);overflow-wrap:anywhere}
+.app aside#side > button.g{margin-top:4px}
+
+/* ---------- Fenêtres modales : jamais plus haut ni plus large que l’écran ---------- */
+.overlay{padding:16px;box-sizing:border-box}
+.mbox{
+ max-width:min(520px,calc(100vw - 32px));
+ max-height:calc(100dvh - 32px);
+ display:flex;flex-direction:column;overflow:hidden
+}
+.mbox.dash-modal{max-width:min(660px,calc(100vw - 32px))}
+.mbox.preview{max-width:min(980px,calc(100vw - 32px))}
+.mbody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere}
+.mfoot{flex:0 0 auto;flex-wrap:wrap}
+.prev-frame{max-width:100%}
+
 /* ---------- Ordinateur (menu fixe à gauche) ---------- */
 @media (min-width:1100px){
  .app{grid-template-columns:320px minmax(0,1fr)}
@@ -62,6 +108,12 @@ h1{margin-bottom:16px}
  .main{grid-column:1;grid-row:1}
  .wrap{padding:20px 22px;max-width:960px}
  .top{padding:12px 22px}
+ /* Le tiroir occupe toute la hauteur de la fenêtre ; seule la liste défile */
+ .app aside#side{
+  height:100vh;height:100dvh;
+  display:flex;flex-direction:column;gap:10px;
+  overflow:hidden;box-sizing:border-box;padding:18px 14px
+ }
 }
 
 /* Écran divisé étroit (environ 640 à 900 px) : grilles en deux colonnes */
@@ -81,6 +133,8 @@ h1{margin-bottom:16px}
  .top .pal-open kbd{display:none}
  .card{padding:14px;border-radius:12px;margin-bottom:12px}
  h1{font-size:18px;margin-bottom:12px}
+ .mbox{max-height:calc(100dvh - 24px);max-width:calc(100vw - 24px)}
+ .overlay{padding:12px}
 
  /* Onglets : une seule ligne qui défile, plutôt qu’un empilement vertical */
  .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin-left:-2px;margin-right:-2px}
