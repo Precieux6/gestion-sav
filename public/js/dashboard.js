@@ -124,6 +124,9 @@ ${note}
 const dfr=k=>k?String(k).split('-').reverse().join('/'):'';
 const DAYS_FR=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
+// Les données des deux semaines, gardées pour l’affichage au clic sur un point.
+const WEEKS={};
+
 // Les quatre indicateurs. Chaque couleur identifie un indicateur ; elle n’indique pas une bonne ou mauvaise valeur.
 // Les volumes (reçus, résolus) se lisent sur l’axe ; délai et taux sont ramenés à leur maximum (tirets).
 const VARS=[
@@ -199,9 +202,10 @@ function smoothPath(pts){
 
 // Un diagramme en courbes lissées : quatre indicateurs sur sept jours, de lundi à dimanche.
 // Les jours à venir (semaine en cours) ne sont pas tracés. Une aire douce est tracée sous les tickets reçus.
-function lineChart(week,sc,title,uid){
+// Chaque point porte une zone de clic : un clic affiche sa valeur réelle sous le graphe.
+function lineChart(week,sc,title,which){
  const base=PT+IH;
- const areaId=`cmp-area-${uid}`;
+ const areaId=`cmp-area-${which}`;
  const grid=[0,1,2,3,4].map(t=>{
   const y=PT+IH*(1-t/4);
   return `<line class="cmp-grid${t===0?' cmp-grid-base':''}" x1="${PL}" x2="${W-PR}" y1="${y}" y2="${y}"/>`+
@@ -220,14 +224,18 @@ function lineChart(week,sc,title,uid){
   const rs=runs(week.series[v.k],sc,v.k);
   const cls=`cmp-line ${v.line}${v.volume?'':' cmp-line-norm'}`;
   const paths=rs.map(r=>r.length>1?`<path class="${cls}" d="${smoothPath(r)}"/>`:'').join('');
-  const dots=rs.flat().map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3">`+
-   `<title>${esc(v.label)} · ${esc(DAYS_FR[p.i])} ${dfr(week.days[p.i])} : ${esc(fmtVal(v.k,p.val))}</title></circle>`).join('');
+  const dots=rs.flat().map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3"/>`).join('');
   return paths+dots;
  }).join('');
- return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${defs}${grid}${axisName}${xs}${areas}${lines}</svg>`;
+ // Zones de clic : plus larges que les points, pour faciliter le clic et le toucher.
+ const hits=VARS.map(v=>runs(week.series[v.k],sc,v.k).flat().map(p=>
+  `<circle class="cmp-hit" data-a="cmpPoint" data-w="${which}" data-i="${p.i}" data-k="${v.k}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9">`+
+  `<title>${esc(v.label)} · ${esc(DAYS_FR[p.i])} ${dfr(week.days[p.i])} : ${esc(fmtVal(v.k,p.val))}</title></circle>`
+ ).join('')).join('');
+ return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${defs}${grid}${axisName}${xs}${areas}${lines}${hits}</svg>`;
 }
 
-// Un diagramme avec son titre et ses dates.
+// Un diagramme avec son titre, ses dates, son graphe et la zone de lecture des valeurs.
 function trendHist(data,sc,which){
  const wk=data[which];
  const title=which==='cur'?'Semaine en cours':'Semaine précédente';
@@ -235,8 +243,27 @@ function trendHist(data,sc,which){
   <p class="cmp-hist-title">${title}</p>
   <p class="cmp-hist-sub">Du ${dfr(wk.days[0])} au ${dfr(wk.days[6])}</p>
   ${lineChart(wk,sc,title,which)}
+  <p class="cmp-readout" aria-live="polite">Cliquez sur un point pour lire sa valeur.</p>
  </div>`;
 }
+
+// Clic sur un point : affiche le jour, l’indicateur, sa valeur réelle, et les quatre valeurs de ce jour.
+reg.act.cmpPoint=el=>{
+ const which=el.dataset.w,i=Number(el.dataset.i),k=el.dataset.k;
+ const wk=WEEKS[which];
+ if(!wk)return;
+ const v=VARS.find(x=>x.k===k);
+ const card=el.closest('.cmp-hist');
+ const box=card?.querySelector('.cmp-readout');
+ if(!v||!box)return;
+ // Repère du point sélectionné dans ce graphe uniquement.
+ card.querySelectorAll('.cmp-hit.on').forEach(h=>h.classList.remove('on'));
+ el.classList.add('on');
+ const dayRow=VARS.map(x=>`${x.label} : ${fmtVal(x.k,wk.series[x.k][i])}`).join(' · ');
+ box.innerHTML=`<span class="cmp-swatch cmp-swatch-inline ${v.cls}" aria-hidden="true"></span>`+
+  `<b>${esc(DAYS_FR[i])} ${esc(dfr(wk.days[i]))}</b> · ${esc(v.label)} : <b>${esc(fmtVal(k,wk.series[k][i]))}</b>`+
+  `<br><span class="cmp-day-all">Ce jour-là : ${esc(dayRow)}</span>`;
+};
 
 // Légende : un pictogramme coloré par indicateur, avec sa signification pour un lecteur qui découvre l’outil.
 const legend=`<div class="cmp-legend" role="list" aria-label="Légende des couleurs">
@@ -253,11 +280,13 @@ const quiz=`<details class="cmp-quiz">
   <li>Une courbe « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
   <li>Deux courbes de même couleur sont-elles comparables entre les deux semaines ? <b>Oui.</b> Même couleur signifie même indicateur, et elles partagent le même axe.</li>
   <li>Le point du mardi sur la courbe « Tickets reçus » est à 10 : que veut-il dire ? <b>Dix demandes sont arrivées ce mardi-là.</b></li>
-  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez un point pour lire la valeur réelle.</li>
+  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : cliquez sur un point pour lire la valeur réelle.</li>
  </ol>
 </details>`;
 
 function trendCard(data){
+ WEEKS.prev=data.prev;
+ WEEKS.cur=data.cur;
  const sc=scales(data);
  const desc=`Semaine précédente : du ${dfr(data.prev.days[0])} au ${dfr(data.prev.days[6])}. Semaine en cours : du ${dfr(data.cur.days[0])} au ${dfr(data.cur.days[6])}, jusqu’à aujourd’hui.`;
  return `<div class="card"><p class="sec">Tendance des 2 dernières semaines</p>
@@ -265,7 +294,7 @@ function trendCard(data){
  <div class="cmp-hists">${trendHist(data,sc,'prev')}${trendHist(data,sc,'cur')}</div>
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période ; survolez un point pour leur valeur réelle. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période ; cliquez sur un point (ou survolez-le) pour sa valeur réelle. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
   ${quiz}
  </div>
 </div>`;
