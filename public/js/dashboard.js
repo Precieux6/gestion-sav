@@ -124,7 +124,7 @@ ${note}
 const dfr=k=>k?String(k).split('-').reverse().join('/'):'';
 const DAYS_FR=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
-// Les données des deux semaines, gardées pour l’affichage au clic sur un point.
+// Les données des deux semaines, gardées pour l’affichage de la valeur au clic ou au survol.
 const WEEKS={};
 
 // Les quatre indicateurs. Chaque couleur identifie un indicateur ; elle n’indique pas une bonne ou mauvaise valeur.
@@ -142,7 +142,7 @@ const VARS=[
 
 const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h`:k==='unchanged_pct'?`${v} %`:`${v}`;
 
-// Géométrie du diagramme (unités SVG). La marge haute laisse la place au libellé « Nombre ».
+// Géométrie du diagramme (unités SVG). La marge haute laisse la place au libellé « Nombre » et à l’étiquette de valeur.
 const W=340,H=210,PL=38,PR=12,PT=30,PB=28,IW=W-PL-PR,IH=H-PT-PB;
 const round1=x=>Number(x.toFixed(1));
 const xOf=i=>PL+IW*i/6;
@@ -202,7 +202,7 @@ function smoothPath(pts){
 
 // Un diagramme en courbes lissées : quatre indicateurs sur sept jours, de lundi à dimanche.
 // Les jours à venir (semaine en cours) ne sont pas tracés. Une aire douce est tracée sous les tickets reçus.
-// Chaque point porte une zone de clic : un clic affiche sa valeur réelle sous le graphe.
+// Chaque point porte une zone de survol et de clic. La valeur s’affiche sur le graphe, au-dessus du point.
 function lineChart(week,sc,title,which){
  const base=PT+IH;
  const areaId=`cmp-area-${which}`;
@@ -227,15 +227,17 @@ function lineChart(week,sc,title,which){
   const dots=rs.flat().map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3"/>`).join('');
   return paths+dots;
  }).join('');
- // Zones de clic : plus larges que les points, pour faciliter le clic et le toucher.
+ // Zones de survol et de clic : plus larges que les points, pour faciliter le clic et le toucher.
+ // Chaque zone porte les données du point (jour, indicateur, valeur) pour l’affichage sur le graphe.
  const hits=VARS.map(v=>runs(week.series[v.k],sc,v.k).flat().map(p=>
-  `<circle class="cmp-hit" data-a="cmpPoint" data-w="${which}" data-i="${p.i}" data-k="${v.k}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9">`+
-  `<title>${esc(v.label)} · ${esc(DAYS_FR[p.i])} ${dfr(week.days[p.i])} : ${esc(fmtVal(v.k,p.val))}</title></circle>`
+  `<circle class="cmp-hit" data-a="cmpPoint" data-w="${which}" data-i="${p.i}" data-k="${v.k}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="10"/>`
  ).join('')).join('');
- return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${defs}${grid}${axisName}${xs}${areas}${lines}${hits}</svg>`;
+ // Étiquette de valeur : une seule, placée au-dessus du point sélectionné (groupe masqué par défaut).
+ const tag=`<g class="cmp-tag" hidden pointer-events="none"><rect class="cmp-tag-bg" rx="5" ry="5" height="18"/><text class="cmp-tag-txt" text-anchor="middle" dominant-baseline="middle"></text></g>`;
+ return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}" data-which="${which}">${defs}${grid}${axisName}${xs}${areas}${lines}${hits}${tag}</svg>`;
 }
 
-// Un diagramme avec son titre, ses dates, son graphe et la zone de lecture des valeurs.
+// Un diagramme avec son titre, ses dates et son graphe. Aucune zone de texte séparée : la valeur est sur le graphe.
 function trendHist(data,sc,which){
  const wk=data[which];
  const title=which==='cur'?'Semaine en cours':'Semaine précédente';
@@ -243,26 +245,76 @@ function trendHist(data,sc,which){
   <p class="cmp-hist-title">${title}</p>
   <p class="cmp-hist-sub">Du ${dfr(wk.days[0])} au ${dfr(wk.days[6])}</p>
   ${lineChart(wk,sc,title,which)}
-  <p class="cmp-readout" aria-live="polite">Cliquez sur un point pour lire sa valeur.</p>
  </div>`;
 }
 
-// Clic sur un point : affiche le jour, l’indicateur, sa valeur réelle, et les quatre valeurs de ce jour.
-reg.act.cmpPoint=el=>{
- const which=el.dataset.w,i=Number(el.dataset.i),k=el.dataset.k;
+// Place l’étiquette de valeur au-dessus du point, dans le graphe lui-même.
+// Le texte est « Jour · Indicateur : valeur ». L’étiquette est recadrée pour rester dans la zone du graphe.
+function showTag(svg,cx,cy,text){
+ const g=svg.querySelector('.cmp-tag');
+ if(!g)return;
+ const txt=g.querySelector('.cmp-tag-txt');
+ const bg=g.querySelector('.cmp-tag-bg');
+ txt.textContent=text;
+ g.removeAttribute('hidden');
+ // Mesure du texte pour dimensionner le fond. Le recadrage évite qu’il sorte du graphe.
+ const w=Math.min(W-8,Math.max(60,txt.getComputedTextLength()+16));
+ let x=cx-w/2;
+ x=Math.max(4,Math.min(W-4-w,x));
+ let y=cy-26;
+ if(y<2)y=cy+12; // si le point est tout en haut, l’étiquette passe sous le point
+ bg.setAttribute('width',w);
+ bg.setAttribute('x',x);
+ bg.setAttribute('y',y);
+ txt.setAttribute('x',x+w/2);
+ txt.setAttribute('y',y+9);
+}
+
+function hideTag(svg){
+ const g=svg.querySelector('.cmp-tag');
+ if(g)g.setAttribute('hidden','');
+}
+
+// Affiche la valeur d’un point. Appelé au survol (souris) et au clic (tactile ou souris).
+function showPoint(hit){
+ const which=hit.dataset.w,i=Number(hit.dataset.i),k=hit.dataset.k;
  const wk=WEEKS[which];
- if(!wk)return;
  const v=VARS.find(x=>x.k===k);
- const card=el.closest('.cmp-hist');
- const box=card?.querySelector('.cmp-readout');
- if(!v||!box)return;
- // Repère du point sélectionné dans ce graphe uniquement.
- card.querySelectorAll('.cmp-hit.on').forEach(h=>h.classList.remove('on'));
- el.classList.add('on');
- const dayRow=VARS.map(x=>`${x.label} : ${fmtVal(x.k,wk.series[x.k][i])}`).join(' · ');
- box.innerHTML=`<span class="cmp-swatch cmp-swatch-inline ${v.cls}" aria-hidden="true"></span>`+
-  `<b>${esc(DAYS_FR[i])} ${esc(dfr(wk.days[i]))}</b> · ${esc(v.label)} : <b>${esc(fmtVal(k,wk.series[k][i]))}</b>`+
-  `<br><span class="cmp-day-all">Ce jour-là : ${esc(dayRow)}</span>`;
+ const svg=hit.closest('svg');
+ if(!wk||!v||!svg)return;
+ const text=`${DAYS_FR[i]} ${dfr(wk.days[i])} · ${v.label} : ${fmtVal(k,wk.series[k][i])}`;
+ showTag(svg,Number(hit.getAttribute('cx')),Number(hit.getAttribute('cy')),text);
+ svg.querySelectorAll('.cmp-hit.on').forEach(h=>h.classList.remove('on'));
+ hit.classList.add('on');
+}
+
+// Survol (ordinateur) : la valeur s’affiche au passage de la souris sur un point.
+document.addEventListener('mouseover',e=>{
+ const hit=e.target.closest?.('.cmp-hit');
+ if(hit)showPoint(hit);
+});
+// Sortie du graphe : l’étiquette disparaît, sauf si un point a été cliqué.
+document.addEventListener('mouseout',e=>{
+ const svg=e.target.closest?.('.cmp-svg');
+ if(!svg||svg.dataset.locked==='1')return;
+ if(e.relatedTarget&&svg.contains(e.relatedTarget))return;
+ hideTag(svg);
+ svg.querySelectorAll('.cmp-hit.on').forEach(h=>h.classList.remove('on'));
+});
+
+// Clic (souris ou tactile) : la valeur reste affichée jusqu’au clic suivant sur un autre point ou en dehors du graphe.
+reg.act.cmpPoint=el=>{
+ const svg=el.closest('svg');
+ if(!svg)return;
+ if(svg.dataset.locked==='1'&&el.classList.contains('on')){
+  // Second clic sur le même point : on libère l’affichage.
+  svg.dataset.locked='0';
+  hideTag(svg);
+  el.classList.remove('on');
+  return;
+ }
+ svg.dataset.locked='1';
+ showPoint(el);
 };
 
 // Légende : un pictogramme coloré par indicateur, avec sa signification pour un lecteur qui découvre l’outil.
@@ -280,7 +332,7 @@ const quiz=`<details class="cmp-quiz">
   <li>Une courbe « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
   <li>Deux courbes de même couleur sont-elles comparables entre les deux semaines ? <b>Oui.</b> Même couleur signifie même indicateur, et elles partagent le même axe.</li>
   <li>Le point du mardi sur la courbe « Tickets reçus » est à 10 : que veut-il dire ? <b>Dix demandes sont arrivées ce mardi-là.</b></li>
-  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : cliquez sur un point pour lire la valeur réelle.</li>
+  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez ou cliquez sur un point pour lire la valeur réelle.</li>
  </ol>
 </details>`;
 
@@ -294,7 +346,7 @@ function trendCard(data){
  <div class="cmp-hists">${trendHist(data,sc,'prev')}${trendHist(data,sc,'cur')}</div>
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période ; cliquez sur un point (ou survolez-le) pour sa valeur réelle. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période. Survolez un point (ou touchez-le) pour lire sa valeur directement sur le graphe.</p>
   ${quiz}
  </div>
 </div>`;
