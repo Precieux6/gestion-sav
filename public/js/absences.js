@@ -1,5 +1,5 @@
-// Disponibilité : l’agent demande une indisponibilité (calendrier, retour, raison, documents) ;
-// le propriétaire accepte ou refuse. Ce module est chargé après team.js : sa vue « dispo » remplace celle de team.js.
+// Disponibilité : sous-onglets « Demander » (calendrier, raison, envoi), « Mes demandes » (suivi des décisions)
+// et, pour le propriétaire, « À traiter » (décisions, équipe, urgences). Remplace la vue de team.js.
 import {esc,fmtDate,S,api,reg,say,load,isOwner,openModal,closeModal} from './core.js';
 import {AvailabilityPicker} from './availability-picker.js';
 import {richHtml,richRead,richFiles,richReset} from './richfield.js';
@@ -11,14 +11,16 @@ const STATUS={
  refused:{label:'Refusée',cls:'abs-st-ko'}
 };
 const KIND={agent:'Agent',admin:'Administrateur'};
-let PICKER=null;
+
+// État conservé d’un sous-onglet à l’autre : sélection du calendrier et brouillon de la raison.
+let SUB='demander',PICKER=null,PSTATE=null,DRAFT='';
 
 const frDate=s=>s?String(s).split('-').reverse().join('/'):'';
 const period=r=>r.start_date===r.end_date?`le ${frDate(r.start_date)}`:`du ${frDate(r.start_date)} au ${frDate(r.end_date)}`;
 const fmtSize=n=>n<1048576?Math.max(1,Math.round(n/1024))+' Ko':(n/1048576).toFixed(1)+' Mo';
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture impossible.'));r.readAsDataURL(f)});
 
-// Carte d’une demande. mode : 'mine' (agent, ajout de documents), 'decide' (propriétaire, accepter ou refuser), 'view' (lecture).
+// Carte d’une demande. mode : 'mine' (ajout de documents si en attente), 'decide' (accepter ou refuser), 'view' (lecture).
 function card(r,mode){
  const st=STATUS[r.status]||STATUS.pending;
  const own=r.user_id===S.me.id;
@@ -27,7 +29,7 @@ function card(r,mode){
   ?`<div class="abs-files">${r.files.map(f=>`<a class="att" href="/api/absences?file=${f.id}" target="_blank" rel="noopener">📎 ${esc(f.filename)} <span class="sz">${fmtSize(f.size)} · ${KIND[f.kind]||''}</span></a>`).join('')}</div>`
   :'';
  const decision=r.decision_html
-  ?`<div class="note ${r.status==='accepted'?'abs-note-ok':'abs-note-ko'}"><small>${r.status==='accepted'?'Message de l’administrateur':'Motif du refus'}</small><div class="rich">${r.decision_html}</div></div>`
+  ?`<div class="note ${r.status==='accepted'?'abs-note-ok':'abs-note-ko'}"><small>${r.status==='accepted'?'Message du responsable':'Motif du refus'}</small><div class="rich">${r.decision_html}</div></div>`
   :'';
  let actions='';
  if(r.status==='pending'){
@@ -56,13 +58,23 @@ function teamBlock(t,st){
   <div class="acts"><button data-a="alerts">Enregistrer</button></div></div>`;
 }
 
+function tabsHtml(owner){
+ const t=[['demander','Demander une indisponibilité'],['mes','Mes demandes']];
+ if(owner)t.push(['traiter','À traiter']);
+ return `<div class="tabs">${t.map(([k,l])=>`<button class="pill ${SUB===k?'on':''}" data-a="absTab" data-k="${k}">${l}</button>`).join('')}</div>`;
+}
+
+// Calendrier et raison : restaurés si l’agent a changé de sous-onglet entre-temps.
 function mountCal(){
  const host=document.getElementById('abs-cal');
- PICKER=host?new AvailabilityPicker(host):null;
+ if(!host){PICKER=null;return}
+ PICKER=new AvailabilityPicker(host,PSTATE?{initialValue:PSTATE}:{});
+ if(DRAFT){const el=document.getElementById('rf-abs-reason');if(el)el.innerHTML=DRAFT}
 }
 
 reg.views.dispo=async()=>{
  const owner=isOwner();
+ if(!owner&&SUB==='traiter')SUB='demander';
  const [t,mine,all,st,tickets]=await Promise.all([
   api('team'),
   api('absences'),
@@ -72,31 +84,37 @@ reg.views.dispo=async()=>{
  ]);
  const me=t.me;
  const hasPending=mine.items.some(r=>r.status==='pending');
+ let body='';
 
- const statusCard=`<div class="card"><p class="sec">Votre statut</p>
-  <p class="m">${me.absent?`Vous êtes absent${me.absent_msg?' · '+esc(me.absent_msg):''}.`:'Vous êtes disponible.'}</p>
-  ${me.absent?'<div class="acts"><button class="g" data-a="absBack">Me déclarer disponible</button></div>':''}</div>`;
+ if(SUB==='demander'){
+  const statusCard=`<div class="card"><p class="sec">Votre statut</p>
+   <p class="m">${me.absent?`Vous êtes absent${me.absent_msg?' · '+esc(me.absent_msg):''}.`:'Vous êtes disponible.'}</p>
+   ${me.absent?'<div class="acts"><button class="g" data-a="absBack">Me déclarer disponible</button></div>':''}</div>`;
+  const formCard=hasPending
+   ?`<div class="card"><p class="sec">Demande en cours</p>
+      <p class="m">Une demande est déjà en attente de décision. Consultez l’onglet « Mes demandes » ; vous pourrez en envoyer une nouvelle après la réponse.</p></div>`
+   :`<div class="card"><p class="sec">Demander une indisponibilité</p>
+      <p class="m">Choisissez un jour ou une période, indiquez le jour et l’heure de votre retour, puis expliquez la raison. Vous pouvez joindre un document.</p>
+      <div id="abs-cal"></div>
+      <p class="sec abs-sec">Raison</p>
+      ${richHtml('abs-reason','Ex. congé familial, formation, déplacement…')}
+      <div class="acts"><button data-a="absSend">Envoyer la demande</button></div>
+      <p class="hint">Votre demande part au responsable de l’équipe. Sa décision apparaîtra dans « Mes demandes » et vous sera envoyée par e-mail.</p></div>`;
+  body=statusCard+formCard;
+  setTimeout(mountCal,0);
+ }
 
- const formCard=hasPending
-  ?`<div class="card"><p class="sec">Demande d’indisponibilité</p>
-     <p class="m">Une demande est déjà en attente de décision. Vous pourrez en envoyer une nouvelle après la réponse.</p></div>`
-  :`<div class="card"><p class="sec">Demander une indisponibilité</p>
-     <p class="m">Choisissez un jour ou une période, indiquez le jour et l’heure de votre retour, puis expliquez la raison. Vous pouvez joindre un document.</p>
-     <div id="abs-cal"></div>
-     <p class="sec abs-sec">Raison</p>
-     ${richHtml('abs-reason','Ex. congé familial, formation, déplacement…')}
-     <div class="acts"><button data-a="absSend">Envoyer la demande</button></div>
-     <p class="hint">Votre demande part à l’administrateur. Sa décision apparaîtra ici et vous sera envoyée par e-mail.</p></div>`;
+ if(SUB==='mes'){
+  body=`<div class="card"><p class="sec">Mes demandes</p>
+   <p class="m">Chaque demande affiche la décision du responsable et son message. Vous pouvez ajouter un document tant qu’elle est en attente.</p>
+   ${mine.items.map(r=>card(r,'mine')).join('')||'<p class="m">Vous n’avez encore envoyé aucune demande.</p>'}</div>`;
+ }
 
- const mineCard=`<div class="card"><p class="sec">Mes demandes</p>
-  ${mine.items.map(r=>card(r,'mine')).join('')||'<p class="m">Aucune demande pour le moment.</p>'}</div>`;
-
- let ownerHtml='';
- if(owner){
+ if(SUB==='traiter'&&owner){
   const toDo=all.items.filter(r=>r.status==='pending');
   const done=all.items.filter(r=>r.status!=='pending');
   const urgent=tickets.items.filter(x=>x.urgent&&x.status!=='Résolu');
-  ownerHtml=`<div class="card"><p class="sec">Demandes à traiter · ${toDo.length}</p>
+  body=`<div class="card"><p class="sec">Demandes à traiter · ${toDo.length}</p>
     ${toDo.map(r=>card(r,'decide')).join('')||'<p class="m">Aucune demande en attente.</p>'}</div>
    <div class="card"><p class="sec">Décisions passées</p>
     ${done.map(r=>card(r,'view')).join('')||'<p class="m">Aucune décision pour le moment.</p>'}</div>
@@ -106,8 +124,18 @@ reg.views.dispo=async()=>{
     ${urgent.map(x=>`<button class="row" data-a="open" data-id="${x.id}"><span>#${x.number} · ${esc(x.customer_name||'Client')}</span><span class="tag">${esc(x.status)}</span></button>`).join('')||'<p class="m">Aucune demande urgente.</p>'}</div>`;
  }
 
- setTimeout(mountCal,0);
- return `<h1>Disponibilité</h1>${statusCard}${formCard}${mineCard}${ownerHtml}`;
+ return `<h1>Disponibilité</h1>${tabsHtml(owner)}${body}`;
+};
+
+reg.act.absTab=el=>{
+ // Avant de changer d’onglet, on garde le calendrier et la raison en cours de rédaction.
+ if(SUB==='demander'){
+  const r=document.getElementById('rf-abs-reason');
+  if(r)DRAFT=r.innerHTML;
+  if(PICKER)PSTATE=PICKER.getValue();
+ }
+ SUB=el.dataset.k;
+ return load();
 };
 
 reg.act.absBack=async()=>{
@@ -132,8 +160,9 @@ reg.act.absSend=async()=>{
  try{for(const f of files)await api('absences?action=upload',{body:{id:created.id,filename:f.filename,mime:f.mime,data:f.data}})}
  catch(e){warn=e.message}
  richReset('abs-reason');
+ DRAFT='';PSTATE=null;SUB='mes';
  if(warn)say('Demande envoyée, mais un document n’a pas pu être joint : '+warn,false);
- else say('Demande envoyée à l’administrateur.');
+ else say('Demande envoyée au responsable.');
  return load();
 };
 
