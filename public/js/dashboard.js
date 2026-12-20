@@ -124,6 +124,8 @@ ${note}
 
 // ---------- Comparaison de périodes : deux histogrammes côte à côte ----------
 const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
+// Fin de période : le serveur renvoie des dates ISO (texte). On convertit d’abord, puis on retire 1 ms pour obtenir le dernier jour inclus.
+const frEnd=iso=>fr(new Date(iso).getTime()-1);
 
 // Les quatre indicateurs, dans le même ordre et avec la même couleur sur les deux histogrammes.
 // La couleur identifie l’indicateur, elle n’indique pas une bonne ou mauvaise valeur.
@@ -151,8 +153,8 @@ const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h
 function histogram(c,which){
  const title=which==='cur'?'Période actuelle':'Période précédente';
  const sub=which==='cur'
-  ?`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}`
-  :`Du ${fr(c.prev.from)} au ${fr(new Date(c.prev.to-1))}`;
+  ?`Du ${fr(c.cur.from)} au ${frEnd(c.cur.to)}`
+  :`Du ${fr(c.prev.from)} au ${frEnd(c.prev.to)}`;
  const cols=VARS.map(v=>{
   const m=c.metrics.find(x=>x.k===v.k)||{};
   const max=Math.max(0,m.cur??0,m.prev??0);
@@ -196,7 +198,7 @@ const quiz=`<details class="cmp-quiz">
 function compareCard(c){
  const desc=c.mode==='week'
   ?`Du ${fr(c.cur.from)} à aujourd’hui, comparé à la même durée de la semaine précédente.`
-  :`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}, comparé aux 7 jours précédents.`;
+  :`Du ${fr(c.cur.from)} au ${frEnd(c.cur.to)}, comparé aux 7 jours précédents.`;
  const modes=[['week','Semaine en cours'],['rolling','7 derniers jours']]
   .map(([k,l])=>`<button class="pill ${c.mode===k?'on':''}" data-a="cmpMode" data-m="${k}">${l}</button>`).join('');
  const na=c.metrics.some(m=>m.cur!=null&&m.prev==null);
