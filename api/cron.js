@@ -164,6 +164,8 @@ async function housekeeping(){
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
  // Enquêtes dont le lien a expiré sans réponse : seule la ligne (jeton haché) est retirée.
  await q("delete from surveys where answered_at is null and expires_at<now()-interval '1 day'");
+ // Journal : chaque événement est supprimé 7 jours après sa création (exécuté à chaque passage du contrôle automatique).
+ await q("delete from events where created_at<now()-interval '7 days'");
 
  // Pièces jointes téléversées mais jamais envoyées : objets R2 puis lignes.
  const stale=(await q("select storage_key from attachments where kind='out' and message_id is null and stored_in='r2' and created_at<now()-interval '1 day'")).rows.map(r=>r.storage_key);
