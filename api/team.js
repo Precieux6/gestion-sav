@@ -3,8 +3,15 @@ import {session,fullName} from '../lib/actor.js';
 import {themeInfo} from '../lib/theme.js';
 import {paletteSearch} from '../lib/palette.js';
 
-// Requêtes jusqu’à 4 Mo : nécessaire pour les documents joints aux demandes d’indisponibilité.
+// Requêtes jusqu’à 4 Mo : nécessaire pour les documents joints (demandes, macros).
 export const config={api:{bodyParser:{sizeLimit:'4mb'}}};
+
+// Modules servis par cette fonction (limite de 12 fonctions serverless sur le plan Hobby).
+// Chargés seulement à la demande : une erreur dans un module ne fait pas tomber la route équipe, donc la connexion.
+const MODULES={
+ 'absences':()=>import('../lib/absences.js'),
+ 'kb-import':()=>import('../lib/kb-import.js')
+};
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
@@ -54,15 +61,14 @@ async function moveOpen(c,sid,fromId,to,text){
 }
 
 export default async function h(req,res){
- // Demandes d’indisponibilité : chargées seulement à la demande, pour qu’une erreur dans ce module
- // ne fasse jamais échouer la route équipe (et donc la connexion).
- if(req.query.module==='absences'){
+ const load=MODULES[req.query.module];
+ if(load){
   try{
-   const {default:absences}=await import('../lib/absences.js');
-   return absences(req,res);
+   const {default:run}=await load();
+   return await run(req,res);
   }catch(e){
-   console.error('module absences',e);
-   return res.status(500).json({error:'Module des demandes indisponible.'});
+   console.error('module',req.query.module,e);
+   return res.status(500).json({error:'Module indisponible.'});
   }
  }
 
