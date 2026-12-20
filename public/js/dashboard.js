@@ -119,28 +119,30 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
-// ---------- Tendance des deux dernières semaines : courbes par jour ----------
+// ---------- Tendance des deux dernières semaines : courbes lissées par jour ----------
 // Dates ISO (AAAA-MM-JJ) affichées en JJ/MM/AAAA.
 const dfr=k=>k?String(k).split('-').reverse().join('/'):'';
 const DAYS_FR=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
 // Les quatre indicateurs. Chaque couleur identifie un indicateur ; elle n’indique pas une bonne ou mauvaise valeur.
+// Les volumes (reçus, résolus) se lisent sur l’axe ; délai et taux sont ramenés à leur maximum (tirets).
 const VARS=[
  {k:'received',label:'Tickets reçus',cls:'cmp-c-green',line:'cmp-line-green',dot:'cmp-dot-green',volume:true,
   meaning:'Nombre de demandes arrivées ce jour-là. Plus la courbe est haute, plus il y a eu de demandes.'},
  {k:'resolved',label:'Tickets résolus',cls:'cmp-c-yellow',line:'cmp-line-yellow',dot:'cmp-dot-yellow',volume:true,
   meaning:'Nombre de tickets clôturés ce jour-là. Une courbe résolue qui suit la courbe reçue signale un traitement à jour.'},
  {k:'delay_h',label:'Délai moyen de première réponse',cls:'cmp-c-orange',line:'cmp-line-orange',dot:'cmp-dot-orange',volume:false,
-  meaning:'Délai moyen avant la première réponse, en heures. Courbe ramenée à son maximum de la période : une courbe plus basse est meilleure.'},
+  meaning:'Délai moyen avant la première réponse, en heures. Courbe en tirets, ramenée à son maximum : une courbe plus basse est meilleure.'},
  {k:'unchanged_pct',label:'Réponses sans modification',cls:'cmp-c-brown',line:'cmp-line-brown',dot:'cmp-dot-brown',volume:false,
-  meaning:'Part des réponses envoyées telles que proposées, sans correction. Courbe ramenée à son maximum de la période : une courbe plus haute est meilleure.'}
+  meaning:'Part des réponses envoyées telles que proposées, sans correction. Courbe en tirets, ramenée à son maximum : une courbe plus haute est meilleure.'}
 ];
 
 const fmtVal=(k,v)=>v==null?'–':k==='delay_h'?`${String(v).replace('.',',')} h`:k==='unchanged_pct'?`${v} %`:`${v}`;
 
-// Géométrie du diagramme (viewBox en unités SVG).
-const W=320,H=200,PL=34,PR=10,PT=14,PB=26,IW=W-PL-PR,IH=H-PT-PB;
+// Géométrie du diagramme (unités SVG). La marge haute laisse la place au libellé « Nombre ».
+const W=340,H=210,PL=38,PR=12,PT=30,PB=28,IW=W-PL-PR,IH=H-PT-PB;
 const round1=x=>Number(x.toFixed(1));
+const xOf=i=>PL+IW*i/6;
 
 // Maximum « rond » de l’axe vertical : quatre graduations égales, à partir d’un pas lisible (1, 2, 5 × 10^n).
 function niceMax(v){
@@ -151,7 +153,6 @@ function niceMax(v){
 }
 
 // Échelles communes aux deux semaines : même axe et même maximum pour la comparaison.
-// Les tickets reçus et résolus partagent l’axe des nombres. Le délai et le taux sont ramenés à leur maximum de la période.
 function scales(data){
  const vols=[...data.prev.series.received,...data.prev.series.resolved,...data.cur.series.received,...data.cur.series.resolved].filter(v=>v!=null);
  const volMax=niceMax(Math.max(0,...vols));
@@ -163,32 +164,67 @@ function scales(data){
  return {volMax,q};
 }
 
-// Position verticale d’un point (en unités SVG).
+// Position verticale d’un point (unités SVG), bornée à la zone de tracé.
+const clampY=y=>Math.min(PT+IH,Math.max(PT,y));
 function yOf(k,v,sc){
  const frac=k in sc.q?v/sc.q[k]:v/sc.volMax;
- return PT+IH*(1-Math.min(1,Math.max(0,frac)));
+ return clampY(PT+IH*(1-Math.min(1,Math.max(0,frac))));
 }
 
-// Un diagramme en courbes : quatre courbes sur sept jours, de lundi à dimanche.
-// Les jours à venir (semaine en cours) ne sont pas tracés.
-function lineChart(week,sc,title){
- const x=i=>PL+IW*i/6;
+// Tronçons continus : une valeur absente coupe la courbe au lieu de la relier à un zéro.
+function runs(series,sc,k){
+ const out=[];let cur=[];
+ series.forEach((val,i)=>{
+  if(val==null){if(cur.length)out.push(cur);cur=[];return}
+  cur.push({x:xOf(i),y:yOf(k,val,sc),val,i});
+ });
+ if(cur.length)out.push(cur);
+ return out;
+}
+
+// Courbe lissée passant par tous les points (interpolation de Catmull-Rom convertie en Bézier).
+// La tension reste faible et les points de contrôle sont bornés à la zone de tracé : pas de dépassement.
+function smoothPath(pts){
+ if(pts.length<2)return '';
+ const t=0.18;
+ let d=`M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+ for(let i=0;i<pts.length-1;i++){
+  const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+  const c1x=p1.x+(p2.x-p0.x)*t,c1y=clampY(p1.y+(p2.y-p0.y)*t);
+  const c2x=p2.x-(p3.x-p1.x)*t,c2y=clampY(p2.y-(p3.y-p1.y)*t);
+  d+=` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+ }
+ return d;
+}
+
+// Un diagramme en courbes lissées : quatre indicateurs sur sept jours, de lundi à dimanche.
+// Les jours à venir (semaine en cours) ne sont pas tracés. Une aire douce est tracée sous les tickets reçus.
+function lineChart(week,sc,title,uid){
+ const base=PT+IH;
+ const areaId=`cmp-area-${uid}`;
  const grid=[0,1,2,3,4].map(t=>{
   const y=PT+IH*(1-t/4);
-  return `<line class="cmp-grid" x1="${PL}" x2="${W-PR}" y1="${y}" y2="${y}"/>`+
-   `<text class="cmp-axis-lab" x="${PL-6}" y="${y+3}" text-anchor="end">${round1(sc.volMax*t/4)}</text>`;
+  return `<line class="cmp-grid${t===0?' cmp-grid-base':''}" x1="${PL}" x2="${W-PR}" y1="${y}" y2="${y}"/>`+
+   `<text class="cmp-axis-lab" x="${PL-8}" y="${y+3}" text-anchor="end">${round1(sc.volMax*t/4)}</text>`;
  }).join('');
- const axisName=`<text class="cmp-axis-lab" x="2" y="${PT-4}">Nombre</text>`;
- const xs=DAYS_FR.map((d,i)=>`<text class="cmp-x-lab" x="${x(i)}" y="${H-8}" text-anchor="middle">${d}</text>`).join('');
+ const axisName=`<text class="cmp-axis-name" x="${PL-8}" y="${PT-14}" text-anchor="end">Nombre</text>`;
+ const xs=DAYS_FR.map((d,i)=>`<text class="cmp-x-lab" x="${xOf(i)}" y="${H-6}" text-anchor="middle">${d}</text>`).join('');
+ const defs=`<defs><linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">`+
+  `<stop offset="0%" class="cmp-area-top"/><stop offset="100%" class="cmp-area-bottom"/></linearGradient></defs>`;
+ const areas=runs(week.series.received,sc,'received').map(r=>{
+  if(r.length<2)return '';
+  const last=r[r.length-1],first=r[0];
+  return `<path class="cmp-area" fill="url(#${areaId})" d="${smoothPath(r)} L${last.x.toFixed(1)},${base} L${first.x.toFixed(1)},${base} Z"/>`;
+ }).join('');
  const lines=VARS.map(v=>{
-  const pts=week.series[v.k].map((val,i)=>val==null?null:{px:x(i),py:yOf(v.k,val,sc),val,i}).filter(Boolean);
-  if(!pts.length)return '';
-  const path=`<polyline class="cmp-line ${v.line}" points="${pts.map(p=>`${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(' ')}"/>`;
-  const dots=pts.map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="3.2">`+
+  const rs=runs(week.series[v.k],sc,v.k);
+  const cls=`cmp-line ${v.line}${v.volume?'':' cmp-line-norm'}`;
+  const paths=rs.map(r=>r.length>1?`<path class="${cls}" d="${smoothPath(r)}"/>`:'').join('');
+  const dots=rs.flat().map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3">`+
    `<title>${esc(v.label)} · ${esc(DAYS_FR[p.i])} ${dfr(week.days[p.i])} : ${esc(fmtVal(v.k,p.val))}</title></circle>`).join('');
-  return path+dots;
+  return paths+dots;
  }).join('');
- return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${axisName}${xs}${lines}</svg>`;
+ return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${defs}${grid}${axisName}${xs}${areas}${lines}</svg>`;
 }
 
 // Un diagramme avec son titre et ses dates.
@@ -198,7 +234,7 @@ function trendHist(data,sc,which){
  return `<div class="cmp-hist">
   <p class="cmp-hist-title">${title}</p>
   <p class="cmp-hist-sub">Du ${dfr(wk.days[0])} au ${dfr(wk.days[6])}</p>
-  ${lineChart(wk,sc,title)}
+  ${lineChart(wk,sc,title,which)}
  </div>`;
 }
 
@@ -217,7 +253,7 @@ const quiz=`<details class="cmp-quiz">
   <li>Une courbe « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
   <li>Deux courbes de même couleur sont-elles comparables entre les deux semaines ? <b>Oui.</b> Même couleur signifie même indicateur, et elles partagent le même axe.</li>
   <li>Le point du mardi sur la courbe « Tickets reçus » est à 10 : que veut-il dire ? <b>Dix demandes sont arrivées ce mardi-là.</b></li>
-  <li>Les courbes « Délai » et « Sans modification » se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez un point pour lire la valeur réelle.</li>
+  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez un point pour lire la valeur réelle.</li>
  </ol>
 </details>`;
 
@@ -229,7 +265,7 @@ function trendCard(data){
  <div class="cmp-hists">${trendHist(data,sc,'prev')}${trendHist(data,sc,'cur')}</div>
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux sont ramenés à leur maximum de la période ; leurs valeurs réelles s’affichent au survol. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
+  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période ; survolez un point pour leur valeur réelle. Une courbe basse n’est donc pas forcément mauvaise : il faut regarder le sens de l’indicateur (voir la légende).</p>
   ${quiz}
  </div>
 </div>`;
