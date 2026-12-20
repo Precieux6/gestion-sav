@@ -239,8 +239,37 @@ reg.act.purgeC=async()=>{
  return load();
 };
 
-reg.views.journal=async()=>{
- const d=await api('admin?view=journal');
- return `<h1>Journal</h1><div class="acts"><a class="btn" href="/api/admin?view=journal&format=csv">Exporter le journal (CSV)</a></div>
- <div class="card">${d.events.map(e=>`<div class="kv"><span>${e.number?'#'+e.number+' · ':''}${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')||'<p class="m">Aucun événement.</p>'}</div>`;
+// Journal : 30 événements par page. Conservé 7 jours, puis supprimé automatiquement.
+let JPAGE=1;
+const jPager=(page,pages)=>{
+ if(pages<=1)return '';
+ const nums=[];
+ for(let i=1;i<=pages;i++){
+  if(i===1||i===pages||Math.abs(i-page)<=2)nums.push(i);
+  else if(nums[nums.length-1]!=='…')nums.push('…');
+ }
+ const btns=nums.map(n=>n==='…'
+  ?'<span class="pg-gap">…</span>'
+  :`<button class="pg-num${n===page?' on':''}" data-a="jPage" data-p="${n}"${n===page?' disabled':''}>${n}</button>`).join('');
+ return `<nav class="pager" aria-label="Pages">
+  <button class="pg-arrow" data-a="jPage" data-p="${page-1}"${page<=1?' disabled':''} aria-label="Page précédente">←</button>
+  ${btns}
+  <button class="pg-arrow" data-a="jPage" data-p="${page+1}"${page>=pages?' disabled':''} aria-label="Page suivante">→</button>
+ </nav>`;
 };
+
+reg.views.journal=async()=>{
+ const d=await api('admin?view=journal&page='+JPAGE);
+ JPAGE=d.page;
+ const rows=d.events.map(e=>`<div class="kv"><span>${e.number?'#'+e.number+' · ':''}${esc(e.label)}</span><span>${esc(e.actor)} · ${fmtDate(e.created_at)}</span></div>`).join('')
+  ||'<p class="m">Aucun événement.</p>';
+ const from=d.total?((d.page-1)*d.page_size+1):0;
+ const to=Math.min(d.page*d.page_size,d.total);
+ return `<h1>Journal</h1>
+ <p class="m">Les événements sont conservés 7 jours, puis supprimés automatiquement.</p>
+ <div class="acts"><a class="btn" href="/api/admin?view=journal&format=csv">Exporter le journal (CSV)</a></div>
+ <div class="card">${rows}</div>
+ ${d.total?`<p class="rt-count">${from} à ${to} sur ${d.total} élément(s)</p>`:''}
+ ${jPager(d.page,d.pages)}`;
+};
+reg.act.jPage=el=>{JPAGE=Number(el.dataset.p)||1;return load()};
