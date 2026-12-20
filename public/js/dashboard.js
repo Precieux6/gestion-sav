@@ -122,31 +122,60 @@ ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
 }
 
-// ---------- Comparaison de périodes ----------
+// ---------- Comparaison de périodes : histogrammes ----------
 const fr=iso=>new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
-const TONE_CLASS={good:'cmp-good',bad:'cmp-bad',neutral:'cmp-neutral'};
-const ARROW={up:'▲',down:'▼',stable:'■',na:'–'};
-const DIR_FR={up:'hausse',down:'baisse',stable:'stable',na:'comparaison impossible'};
-const val=(m,v)=>v==null?'–':m.k==='delay_h'?`${v} h`:m.k==='unchanged_pct'?`${v} %`:String(v);
-const signed=n=>(n>0?'+':'')+String(n).replace('.',',');
 
-function cmpRow(m){
- const showDelta=m.delta!=null&&m.dir!=='stable'&&m.dir!=='na';
- return `<div class="kv"><span>${esc(m.label)}</span><span><b>${val(m,m.cur)}</b> <span class="m">· précédent ${val(m,m.prev)}</span> <span class="cmp ${TONE_CLASS[m.tone]}">${ARROW[m.dir]} ${DIR_FR[m.dir]}${showDelta?' ('+signed(m.delta)+')':''}</span></span></div>`;
+// Hauteur d’une barre proportionnelle à la plus grande valeur du groupe (au moins 4 % pour rester visible si la valeur est non nulle).
+function barHeight(v,max){
+ if(v==null||!max)return 0;
+ return Math.max(v>0?4:0,Math.round(v/max*100));
 }
 
-// Carte de comparaison : choix du mode, dates des deux périodes, une ligne par indicateur.
+// Un histogramme : deux barres (période courante, période précédente) par indicateur.
+// Chaque indicateur est traité à part, car les échelles diffèrent (volumes, durées, pourcentages).
+function chartBlock(title,metrics,unitOf){
+ return `<div class="cmp-chart">
+  <p class="cmp-title">${esc(title)}</p>
+  <div class="cmp-groups">
+   ${metrics.map(m=>{
+    const vals=[m.cur,m.prev].filter(v=>v!=null);
+    const max=Math.max(0,...vals);
+    const na=m.cur==null||m.prev==null;
+    const colCur=m.tone==='good'?'cmp-bar-good':m.tone==='bad'?'cmp-bar-bad':'cmp-bar-neutral';
+    const bar=(v,cls,label)=>`<div class="cmp-col">
+      <div class="cmp-track"><div class="cmp-bar ${cls}" style="height:${barHeight(v,max)}%"></div></div>
+      <span class="cmp-val">${v==null?'–':esc(unitOf(m,v))}</span>
+      <span class="cmp-lab">${label}</span>
+     </div>`;
+    return `<div class="cmp-group">
+      <p class="cmp-metric">${esc(m.label)}${na?' <span class="cmp-na">comparaison impossible</span>':''}</p>
+      <div class="cmp-pair">
+       ${bar(m.cur,colCur,'Actuelle')}
+       ${bar(m.prev,'cmp-bar-prev','Précédente')}
+      </div>
+     </div>`;
+   }).join('')}
+  </div>
+ </div>`;
+}
+
+const fmtNum=(m,v)=>m.k==='delay_h'?`${String(v).replace('.',',')} h`:m.k==='unchanged_pct'?`${v} %`:`${v}`;
+
 function compareCard(c){
  const desc=c.mode==='week'
   ?`Du ${fr(c.cur.from)} à aujourd’hui, comparé à la même durée de la semaine précédente.`
   :`Du ${fr(c.cur.from)} au ${fr(new Date(c.cur.to-1))}, comparé aux 7 jours précédents.`;
  const modes=[['week','Semaine en cours'],['rolling','7 derniers jours']]
   .map(([k,l])=>`<button class="pill ${c.mode===k?'on':''}" data-a="cmpMode" data-m="${k}">${l}</button>`).join('');
+ const byKey=k=>c.metrics.find(m=>m.k===k);
+ const volumes=['received','resolved'].map(byKey).filter(Boolean);
+ const quality=['delay_h','unchanged_pct'].map(byKey).filter(Boolean);
  return `<div class="card"><p class="sec">Comparaison de période</p>
  <div class="tabs">${modes}</div>
  <p class="m">${desc}</p>
- ${c.metrics.map(cmpRow).join('')}
- <p class="hint">La couleur indique si la variation est favorable : vert pour une amélioration, rouge pour une dégradation, gris pour une variation neutre ou stable. Marges de stabilité : 5 % pour les volumes, 0,5 h pour le délai, 2 points pour le taux sans modification.</p>
+ ${chartBlock('Volumes de tickets',volumes,fmtNum)}
+ ${chartBlock('Qualité du suivi',quality,fmtNum)}
+ <p class="hint">Vert : variation favorable. Rouge : variation défavorable. Gris : variation neutre ou stable. Marges de stabilité : 5 % pour les volumes, 0,5 h pour le délai, 2 points pour le taux sans modification.</p>
 </div>`;
 }
 
