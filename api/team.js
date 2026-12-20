@@ -2,7 +2,6 @@ import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {themeInfo} from '../lib/theme.js';
 import {paletteSearch} from '../lib/palette.js';
-import absences from '../lib/absences.js';
 
 // Requêtes jusqu’à 4 Mo : nécessaire pour les documents joints aux demandes d’indisponibilité.
 export const config={api:{bodyParser:{sizeLimit:'4mb'}}};
@@ -55,13 +54,23 @@ async function moveOpen(c,sid,fromId,to,text){
 }
 
 export default async function h(req,res){
- // Demandes d’indisponibilité : module servi ici pour rester sous la limite de 12 fonctions serverless.
- if(req.query.module==='absences')return absences(req,res);
+ // Demandes d’indisponibilité : chargées seulement à la demande, pour qu’une erreur dans ce module
+ // ne fasse jamais échouer la route équipe (et donc la connexion).
+ if(req.query.module==='absences'){
+  try{
+   const {default:absences}=await import('../lib/absences.js');
+   return absences(req,res);
+  }catch(e){
+   console.error('module absences',e);
+   return res.status(500).json({error:'Module des demandes indisponible.'});
+  }
+ }
 
- const s=await session(req,res);if(!s)return;
- const {me,sv}=s;
- const act=String(req.query.action||''),b=req.body||{},owner=me.role==='owner';
  try{
+  const s=await session(req,res);if(!s)return;
+  const {me,sv}=s;
+  const act=String(req.query.action||''),b=req.body||{},owner=me.role==='owner';
+
   if(req.method==='GET'){
    // Logo de l’équipe : image servie à tous les membres, avec le type enregistré (jamais celui annoncé par le client).
    if(req.query.view==='logo'){
