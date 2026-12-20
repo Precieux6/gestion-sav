@@ -71,28 +71,32 @@ const badge=key=>`<span class="nav-cnt" data-cnt="${key}">${esc(S.counts[key]??'
 // Rend le cadre (menu et barre) une seule fois quand l’utilisateur est connecté.
 export function draw(html){$('#app').innerHTML=S.me?shell(html):html}
 
-// Nom affiché : une seule forme, sans doublon. Si le nom de famille figure déjà dans le nom, il n’est pas répété.
+// Valeur utilisable d’un champ de profil. Un champ qui contient une adresse e-mail (par erreur) est ignoré.
+const cleanField=v=>{const t=String(v??'').trim();return t.includes('@')?'':t};
+
+// Nom affiché : une seule forme, sans doublon, sans adresse e-mail.
 function displayName(){
- const n=String(S.me.name||'').trim(),s=String(S.me.surname||'').trim();
+ const n=cleanField(S.me.name),s=cleanField(S.me.surname);
  if(!s)return n;
  return n.toLowerCase().split(/\s+/).includes(s.toLowerCase())?n:`${n} ${s}`;
 }
 
-// Carte d’identité : nom, adresse e-mail, rôle, puis un sélecteur d’espace de travail.
+// Carte d’identité : Nom, Mail et Rôle sur une ligne chacun, puis le sélecteur d’espace de travail.
 function idCard(){
  const ws=S.ws||{current:S.me.sid,items:[]};
- const items=ws.items.length?ws.items:[{sid:ws.current||S.me.sid,name:S.sv?.name||'',role:S.me.role}];
+ const items=ws.items.length?ws.items:[{sid:ws.current||S.me.sid,name:S.sv?.name||''}];
  const cur=items.find(i=>i.sid===ws.current)||items[0];
- const initials=[S.me.name,S.me.surname].filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)||'?';
+ const initials=[displayName()].join(' ').split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)||'?';
  const avatar=S.me.photo?`<img class="id-av" src="${esc(S.me.photo)}" alt="">`:`<span class="id-av id-ini">${esc(initials)}</span>`;
  const name=displayName();
  const mail=String(S.me.email||'').toLowerCase();
- const opts=items.map(i=>`<option value="${esc(i.sid)}" ${i.sid===cur.sid?'selected':''}>${esc(i.name)} · ${i.role==='owner'?'Propriétaire':'Agent'}</option>`).join('');
+ const role=isOwner()?'Propriétaire':'Agent SAV';
+ const opts=items.map(i=>`<option value="${esc(i.sid)}" ${i.sid===cur.sid?'selected':''}>${esc(i.name)}</option>`).join('');
  return `<div class="idcard">
   <button class="id-head" data-a="profile">${avatar}<span class="id-txt">
-   <span class="id-line id-name" title="${esc(name)}"><span class="id-lab">Nom :</span> ${esc(name)}</span>
-   <span class="id-line id-mail" title="${esc(mail)}"><span class="id-lab">Mail :</span> ${esc(mail)}</span>
-   <span class="id-role">${isOwner()?'Propriétaire':'Agent SAV'}</span>
+   <span class="id-line"><span class="id-lab">Nom :</span> <span class="id-val" title="${esc(name)}">${esc(name)}</span></span>
+   <span class="id-line"><span class="id-lab">Mail :</span> <span class="id-val" title="${esc(mail)}">${esc(mail)}</span></span>
+   <span class="id-line"><span class="id-lab">Rôle :</span> <span class="id-val">${role}</span></span>
   </span></button>
   <label class="ws-lab" for="wsSel">Espace de travail</label>
   <select id="wsSel" class="ws-select" data-c="workspace"${items.length<2?' disabled':''}>${opts}</select>
