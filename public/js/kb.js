@@ -1,5 +1,5 @@
-// Base de connaissances : téléversement de documents (macros extraites automatiquement), fiches lisibles par tous,
-// modification réservée au propriétaire. Le texte est affiché échappé.
+// Base de connaissances : téléversement de documents (macros extraites automatiquement, avec progression et journal),
+// fiches lisibles par tous, modification réservée au propriétaire. Le texte est affiché échappé.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -17,44 +17,68 @@ const IMPORT_ACCEPT='.pdf,.docx,.xlsx,.csv,.txt,.md';
 const IMPORT_MAX=2.5*1024*1024;
 const IMPORT_STATE={
  pending:['En attente','abs-st-pending'],
- processing:['Traitement en cours','abs-st-pending'],
+ processing:['En cours','abs-st-pending'],
  done:['Terminé','abs-st-ok'],
  failed:['Échec','abs-st-ko']
 };
 
 const css=document.createElement('style');
-css.textContent='.kb-form textarea{min-height:110px}.kb-links{display:flex;flex-direction:column;gap:6px;margin:6px 0}.kb-sec{margin-top:10px}.kb-sec .note{margin-top:4px}.kb-imp{border-top:.5px solid var(--line);padding:10px 0}.kb-imp:first-of-type{border-top:0}';
+css.textContent=[
+ '.kb-form textarea{min-height:110px}',
+ '.kb-links{display:flex;flex-direction:column;gap:6px;margin:6px 0}',
+ '.kb-sec{margin-top:10px}.kb-sec .note{margin-top:4px}',
+ '.kb-imp{border-top:.5px solid var(--line);padding:12px 0}.kb-imp:first-of-type{border-top:0}',
+ '.kb-prog{height:10px;background:var(--card2);border-radius:6px;overflow:hidden;margin:8px 0 6px}',
+ '.kb-prog i{display:block;height:100%;width:0;background:var(--or);transition:width .4s ease}',
+ '.kb-prog.ok i{background:var(--ok)}.kb-prog.fail i{background:var(--ko)}',
+ '.kb-log{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--m);max-height:220px;overflow:auto}',
+ '.kb-log li{margin:3px 0;overflow-wrap:anywhere}',
+ '.kb-log .lg-ok{color:var(--ok)}.kb-log .lg-warn{color:#8A5A00}.kb-log .lg-error{color:var(--ko)}',
+ '[data-theme=dark] .kb-log .lg-warn{color:#F4CC8A}'
+].join('');
 document.head.appendChild(css);
 
 // État de la vue : fiche à faire défiler, fiche en édition ('new' pour une création), filtre, fiches dépliées.
 let FOCUS=null,EDIT=null,QUERY='';
 const OPEN=new Set();
-let POLL=null;
+let POLL=null,BUSY=false;
 const txt=s=>s?esc(s).replace(/\n/g,'<br>'):'<span class="m">—</span>';
 const frDT=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const hhmmss=d=>d?new Date(d).toLocaleTimeString('fr-FR'):'';
 const readB64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ko(new Error('Lecture impossible.'));r.readAsDataURL(f)});
 
-// Pendant qu’un document est en attente ou en traitement, la page se rafraîchit seule (sans interrompre une saisie).
+// Tant qu’un document est en cours, la page se rafraîchit toutes les 3 secondes.
+// Une requête à la fois, et jamais pendant une saisie.
 function poll(active){
  if(active&&!POLL){
-  POLL=setInterval(()=>{
-   if(S.view!=='connaissance'||document.hidden)return;
+  POLL=setInterval(async()=>{
+   if(S.view!=='connaissance'||document.hidden||BUSY)return;
    const a=document.activeElement;
    if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable))return;
-   load();
-  },20000);
+   BUSY=true;
+   try{await load()}finally{BUSY=false}
+  },3000);
  }
  if(!active&&POLL){clearInterval(POLL);POLL=null}
 }
 
+// Un document : nom, état, barre de progression, étape en cours, journal horodaté.
 const importRow=i=>{
  const [label,cls]=IMPORT_STATE[i.status]||IMPORT_STATE.pending;
- const detail=i.status==='done'
+ const pct=Math.max(0,Math.min(100,Number(i.progress)||0));
+ const barCls=i.status==='failed'?' fail':i.status==='done'?' ok':'';
+ const summary=i.status==='done'
   ?`${i.result_count} macro(s) créée(s) ou mise(s) à jour · méthode : ${esc(i.method||'')}`
-  :i.status==='failed'?esc(i.error||'Erreur'):'Les macros apparaîtront ici après traitement.';
- return `<div class="kb-imp"><div class="row static"><div class="grow0"><p class="t">${esc(i.filename)}</p>
-  <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · traité le '+frDT(i.finished_at):''}</p>
-  <p class="m">${detail}</p></div><span class="abs-status ${cls}">${label}</span></div></div>`;
+  :(i.status==='failed'?esc(i.error||'Erreur'):esc(i.stage||'En attente de traitement'));
+ const log=(i.log||[]).slice(-80).map(e=>`<li class="lg-${esc(e.level)}"><b>${hhmmss(e.t)}</b> · ${esc(e.stage)} · ${esc(e.msg)}</li>`).join('');
+ return `<div class="kb-imp">
+  <div class="row static"><div class="grow0"><p class="t">${esc(i.filename)}</p>
+   <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · terminé le '+frDT(i.finished_at):''}</p></div>
+   <span class="abs-status ${cls}">${label} · ${pct} %</span></div>
+  <div class="kb-prog${barCls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+  <p class="m"><b>${esc(i.stage||'')}</b> — ${summary}</p>
+  ${log?`<details ${i.status==='done'?'':'open'}><summary>Journal de l’extraction (${(i.log||[]).length} étape(s))</summary><ol class="kb-log">${log}</ol></details>`:''}
+ </div>`;
 };
 
 const formHtml=(e,macros)=>{
@@ -114,9 +138,9 @@ reg.views.connaissance=async()=>{
 
  <div class="card">
   <p class="sec">Importer des macros depuis un document</p>
-  <p class="m">Déposez un document qui contient vos modèles de réponse (PDF, Word .docx, Excel, CSV, TXT ou MD). Le système extrait chaque macro, la crée ou la met à jour, puis la fiche apparaît dans la base après traitement, en quelques minutes.</p>
+  <p class="m">Déposez un document qui contient vos modèles de réponse. Le système ne retient que les macros, même si le document contient d’autres informations, puis les crée ou les met à jour. Suivez l’avancement ci-dessous.</p>
   <div class="abs-up"><input type="file" id="kb-file" accept="${IMPORT_ACCEPT}"><button data-a="kbImport">Téléverser le document</button></div>
-  <p class="hint">2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’IA lit le document quelle que soit sa mise en page. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc doit d’abord être enregistré en .docx.</p>
+  <p class="hint">PDF (texte sélectionnable), Word .docx, Excel .xlsx, CSV, TXT ou MD. 2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’analyse porte sur le sens du document. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc ou .xls doit être enregistré au format récent.</p>
   ${imp.items.length?`<p class="sec abs-sec">Documents téléversés</p>${imp.items.map(importRow).join('')}`:''}
  </div>
 
@@ -151,7 +175,7 @@ reg.act.kbImport=async()=>{
  try{
   const data=await readB64(f);
   await api('team?module=kb-import&action=upload',{body:{filename:f.name,data}});
-  say('Document reçu. Les macros apparaîtront ici après traitement.');
+  say('Document reçu. Le traitement commence : suivez la progression ci-dessous.');
  }catch(e){say(e.message,false)}
  return load();
 };
