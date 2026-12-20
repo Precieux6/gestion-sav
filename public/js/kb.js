@@ -1,5 +1,7 @@
-// Base de connaissances : sous-onglets « Fiches » et « Macros » (macros issues d’un document ou saisies),
-// import de documents avec progression, retrait des téléversements échoués, suivi de l’enregistrement d’une fiche.
+// Base de connaissances : trois sous-onglets en haut de page.
+// « Téléversement » : import de documents, progression, journal, retrait des échecs.
+// « Macros » : liste des macros de l’équipe, avec leur nom, leur raccourci, leur origine et leur texte.
+// « Fiches » : fiches de connaissances liées aux macros, avec suivi d’enregistrement.
 import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
 
 // Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
@@ -22,6 +24,7 @@ const IMPORT_STATE={
  failed:['Échec','abs-st-ko']
 };
 const SAVE_STEPS=['Contrôle des champs','Enregistrement de la fiche','Liaison des macros','Terminé'];
+const SUBS=[['import','Téléversement'],['macros','Macros'],['fiches','Fiches']];
 
 const css=document.createElement('style');
 css.textContent=[
@@ -45,12 +48,15 @@ css.textContent=[
  '.kb-job{margin-bottom:14px}',
  '.kb-job .kb-close{float:right;margin-left:10px}',
  '.kb-mac-filter{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}',
- '.kb-mac-body{margin-top:8px}'
+ '.kb-mac-body{margin-top:8px}',
+ '.kb-subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}',
+ '.kb-subtabs .pill{font-weight:600;padding:8px 14px}',
+ '.kb-count{font-size:12px;color:var(--m);margin-left:4px}'
 ].join('');
 document.head.appendChild(css);
 
-// État de la vue : fiche à faire défiler, fiche en édition ('new' pour une création), filtre, sous-onglet.
-let FOCUS=null,EDIT=null,QUERY='',SUB='fiches',MFILTER='tous';
+// État de la vue : sous-onglet, fiche à faire défiler, fiche en édition ('new' pour une création), filtre.
+let SUB='import',FOCUS=null,EDIT=null,QUERY='',MFILTER='tous';
 const OPEN=new Set(),MOPEN=new Set();
 let POLL=null,BUSY=false,SAVEJOB=null;
 
@@ -74,7 +80,7 @@ function poll(active){
  if(!active&&POLL){clearInterval(POLL);POLL=null}
 }
 
-// Un document : nom, état, barre de progression, étape en cours, journal horodaté, et « × » s’il a échoué.
+// Un téléversement : nom, état, barre de progression, étape, journal horodaté, « × » s’il a échoué.
 const importRow=i=>{
  const [label,cls]=IMPORT_STATE[i.status]||IMPORT_STATE.pending;
  const pct=Math.max(0,Math.min(100,Number(i.progress)||0));
@@ -83,14 +89,13 @@ const importRow=i=>{
   ?`${i.result_count} macro(s) créée(s) ou mise(s) à jour · méthode : ${esc(i.method||'')}`
   :(i.status==='failed'?esc(i.error||'Erreur'):esc(i.stage||'En attente de traitement'));
  const log=(i.log||[]).slice(-80).map(e=>`<li class="lg-${esc(e.level)}"><b>${hhmmss(e.t)}</b> · ${esc(e.stage)} · ${esc(e.msg)}</li>`).join('');
- const removable=i.status==='failed'&&i.can_delete;
- const x=removable
+ const x=i.status==='failed'&&i.can_delete
   ?`<button class="kb-x" data-a="impDel" data-id="${i.id}" title="Retirer ce téléversement échoué" aria-label="Retirer ce téléversement">×</button>`
   :'';
  return `<div class="kb-imp">
   <div class="kb-imp-head">
-   <div class="grow0 row static" style="padding:0;border:0"><div class="grow0"><p class="t">${esc(i.filename)}</p>
-    <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · terminé le '+frDT(i.finished_at):''}</p></div></div>
+   <div class="grow0"><p class="t">${esc(i.filename)}</p>
+    <p class="m">Ajouté le ${frDT(i.created_at)} par ${esc(i.uploader||'un membre')}${i.finished_at?' · terminé le '+frDT(i.finished_at):''}</p></div>
    <div class="kb-imp-side"><span class="abs-status ${cls}">${label} · ${pct} %</span>${x}</div>
   </div>
   <div class="kb-prog${barCls}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
@@ -135,40 +140,58 @@ const formHtml=(e,macros)=>{
   <label class="fld">Titre<input id="kb-title" maxlength="120" value="${esc(e?.title||'')}" placeholder="Ex. Remboursement dans les 14 jours"></label>
   ${FIELDS.map(([k,l,h])=>`<label class="fld">${l}<span class="hint">${h}</span><textarea id="kb-${k}" maxlength="4000">${esc(e?.[k]||'')}</textarea></label>`).join('')}
   <p class="sec">Macros liées</p>
-  <div class="kb-links">${opts.map(m=>`<label class="chk"><input type="checkbox" class="kb-mac" value="${m.id}" ${linked.has(Number(m.id))?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p class="m">Aucune macro. Importez un document ou créez-en une dans Macros.</p>'}</div>
+  <div class="kb-links">${opts.map(m=>`<label class="chk"><input type="checkbox" class="kb-mac" value="${m.id}" ${linked.has(Number(m.id))?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p class="m">Aucune macro. Importez un document ou créez-en une dans l’onglet Macros.</p>'}</div>
   <div class="acts"><button data-a="kbSave" data-id="${e?e.id:''}">Enregistrer la fiche</button><button class="g" data-a="kbCancel">Annuler</button>${e?`<button class="danger" data-a="kbDel" data-id="${e.id}">Supprimer</button>`:''}</div>
  </div>`;
 };
 
-// Une macro dans le sous-onglet Macros : nom, raccourci, origine, texte repliable.
+// Une macro : nom, raccourci, origine, et le texte complet lorsqu’on déplie la carte.
 function macroCard(m,owner){
  const open=MOPEN.has(m.id);
  const src=m.source_filename?`Issue du document « ${esc(m.source_filename)} »`:'Saisie à la main';
  return `<div class="kb-imp">
-  <div class="row static"><div class="grow0"><p class="t">${esc(m.name)}</p>
-   <p class="m">${m.shortcut?`<span class="chip">/${esc(m.shortcut)}</span> `:''}${src}${m.active?'':' · désactivée'}</p></div>
-   <div class="tags"><button class="g" data-a="macToggle" data-id="${m.id}" aria-expanded="${open}">${open?'Replier':'Lire'}</button>${owner?'<button class="g" data-a="kbGoMacros">Modifier</button>':''}</div></div>
+  <div class="kb-imp-head">
+   <div class="grow0"><p class="t">${esc(m.name)}</p>
+    <p class="m">${m.shortcut?`<span class="chip">/${esc(m.shortcut)}</span> `:''}${src}${m.active?'':' · désactivée'}</p></div>
+   <div class="kb-imp-side"><button class="g" data-a="macToggle" data-id="${m.id}" aria-expanded="${open}">${open?'Replier':'Lire'}</button>${owner?'<button class="g" data-a="kbGoMacros">Modifier</button>':''}</div>
+  </div>
   ${open?`<div class="note kb-mac-body"><small>Texte de la macro</small>${txt(m.body)}</div>`:''}
  </div>`;
 }
 
+// Sous-onglet Macros : filtres, recherche, puis la liste complète.
 function macrosView(items,owner){
  const term=QUERY.toLowerCase();
  const filtered=items.filter(m=>{
   if(MFILTER==='doc'&&!m.source_filename)return false;
   if(MFILTER==='manu'&&m.source_filename)return false;
-  return !term||[m.name,m.body].some(v=>String(v||'').toLowerCase().includes(term));
+  return !term||[m.name,m.body,m.shortcut].some(v=>String(v||'').toLowerCase().includes(term));
  });
  const chip=(k,l)=>`<button class="pill ${MFILTER===k?'on':''}" data-a="kbMFilter" data-k="${k}">${l}</button>`;
  return `<div class="card">
-  <p class="sec">Macros de l’équipe (${items.length})</p>
-  <p class="m">Toutes les macros, y compris celles extraites d’un document. Lisez leur texte ici ; la modification se fait dans l’onglet Macros.</p>
+  <p class="sec">Macros de l’équipe <span class="kb-count">(${items.length})</span></p>
+  <p class="m">Chaque macro est listée avec son nom et son raccourci. Dépliez-la pour lire son texte complet. La modification se fait dans l’onglet Macros de la rubrique Macros.</p>
   <div class="kb-mac-filter">${chip('tous','Toutes')}${chip('doc','Issues d’un document')}${chip('manu','Saisies à la main')}</div>
  </div>
- <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher une macro" data-c="kbq"></div>
- <div class="card">${filtered.map(m=>macroCard(m,owner)).join('')||'<p class="m">Aucune macro ne correspond. Importez un document ou créez une macro dans Macros.</p>'}</div>`;
+ <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher une macro, un raccourci ou un mot" data-c="kbq"></div>
+ <div class="card">${filtered.map(m=>macroCard(m,owner)).join('')||'<p class="m">Aucune macro ne correspond. Téléversez un document dans l’onglet Téléversement, ou créez une macro dans Macros.</p>'}</div>`;
 }
 
+// Sous-onglet Téléversement : zone de dépôt, progression et journal des documents.
+function importView(imp){
+ return `<div class="card">
+  <p class="sec">Téléverser un document de macros</p>
+  <p class="m">Déposez un document qui contient vos modèles de réponse. Le système ne retient que les macros, même si le document contient d’autres informations, puis les crée ou les met à jour. Suivez l’avancement ci-dessous.</p>
+  <div class="abs-up"><input type="file" id="kb-file" accept="${IMPORT_ACCEPT}"><button data-a="kbImport">Téléverser le document</button></div>
+  <p class="hint">PDF (texte sélectionnable), Word .docx, Excel .xlsx, CSV, TXT ou MD. 2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’analyse porte sur le sens du document. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc ou .xls doit être enregistré au format récent.</p>
+ </div>
+ <div class="card">
+  <p class="sec">Documents téléversés <span class="kb-count">(${imp.items.length})</span></p>
+  ${imp.items.length?imp.items.map(importRow).join(''):'<p class="m">Aucun document téléversé pour le moment.</p>'}
+ </div>`;
+}
+
+// Sous-onglet Fiches : recherche, formulaire, liste des fiches.
 function fichesView(kb,macros,owner){
  const term=QUERY.toLowerCase();
  const match=e=>!term||[e.title,...FIELDS.map(([k])=>e[k])].some(v=>String(v||'').toLowerCase().includes(term));
@@ -187,10 +210,10 @@ function fichesView(kb,macros,owner){
 
  const empty=kb.entries.length
   ?'Aucune fiche ne correspond à la recherche.'
-  :'Aucune fiche pour le moment. Importez un document de macros ou créez une fiche.';
+  :'Aucune fiche pour le moment. Créez-en une, ou importez un document de macros.';
 
  return `${owner&&EDIT==='new'?formHtml(null,macros):''}
- <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans la base" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
+ <div class="bar2"><input value="${esc(QUERY)}" placeholder="Rechercher dans les fiches" data-c="kbq">${owner&&EDIT!=='new'?'<button data-a="kbNew">+ Nouvelle fiche</button>':''}</div>
  ${list.map(card).join('')||`<div class="card"><p class="m">${empty}</p></div>`}`;
 }
 
@@ -205,33 +228,29 @@ reg.views.connaissance=async()=>{
  const owner=isOwner();
  poll(imp.pending);
 
- // Fiche demandée depuis un ticket : dépliée, puis amenée à l’écran après le rendu.
+ // Fiche demandée depuis un ticket : on ouvre l’onglet Fiches, la fiche est dépliée puis amenée à l’écran.
  const scrollTo=FOCUS;
- if(FOCUS!=null){OPEN.add(FOCUS);FOCUS=null}
+ if(FOCUS!=null){OPEN.add(FOCUS);FOCUS=null;SUB='fiches'}
  if(scrollTo!=null){
   const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
   setTimeout(()=>document.getElementById('kb-'+scrollTo)?.scrollIntoView({block:'start',behavior}),0);
  }
 
- const tabs=`<div class="tabs">
-  <button class="pill ${SUB==='fiches'?'on':''}" data-a="kbTab" data-k="fiches">Fiches (${kb.entries.length})</button>
-  <button class="pill ${SUB==='macros'?'on':''}" data-a="kbTab" data-k="macros">Macros (${mm.items.length})</button>
- </div>`;
+ // Sous-onglets placés en haut, juste sous le titre.
+ const counts={import:imp.items.length,macros:mm.items.length,fiches:kb.entries.length};
+ const tabs=`<div class="kb-subtabs" role="tablist">${SUBS.map(([k,l])=>
+  `<button class="pill ${SUB===k?'on':''}" role="tab" aria-selected="${SUB===k}" data-a="kbTab" data-k="${k}">${l} (${counts[k]})</button>`).join('')}</div>`;
 
- const importCard=`<div class="card">
-  <p class="sec">Importer des macros depuis un document</p>
-  <p class="m">Déposez un document qui contient vos modèles de réponse. Le système ne retient que les macros, même si le document contient d’autres informations, puis les crée ou les met à jour. Suivez l’avancement ci-dessous.</p>
-  <div class="abs-up"><input type="file" id="kb-file" accept="${IMPORT_ACCEPT}"><button data-a="kbImport">Téléverser le document</button></div>
-  <p class="hint">PDF (texte sélectionnable), Word .docx, Excel .xlsx, CSV, TXT ou MD. 2,5 Mo maximum. Avec une clé Anthropic (Connexions), l’analyse porte sur le sens du document. Sans clé, écrivez chaque macro sous la forme « Nom : … » puis « Texte : … ». Un ancien .doc ou .xls doit être enregistré au format récent.</p>
-  ${imp.items.length?`<p class="sec abs-sec">Documents téléversés</p>${imp.items.map(importRow).join('')}`:''}
- </div>`;
+ let body='';
+ if(SUB==='import'){
+  body=`<div id="job-zone">${SAVEJOB?jobHtml(SAVEJOB):''}</div>${importView(imp)}`;
+ }else if(SUB==='macros'){
+  body=macrosView(mm.items,owner);
+ }else{
+  body=fichesView(kb,macros,owner);
+ }
 
- return `<h1>Base de connaissances</h1>
- <div class="card"><p class="m">Chaque macro est un modèle de réponse. Une fiche explique dans quel cas l’utiliser, comment l’adapter et ce qu’il faut éviter. Toute l’équipe peut la consulter.</p></div>
- ${importCard}
- <div id="job-zone">${SAVEJOB?jobHtml(SAVEJOB):''}</div>
- ${tabs}
- ${SUB==='macros'?macrosView(mm.items,owner):fichesView(kb,macros,owner)}`;
+ return `<h1>Base de connaissances</h1>${tabs}${body}`;
 };
 
 // Fiche de la macro d’un ticket : bloc inséré dans la fiche, avec un bouton par fiche liée.
@@ -253,13 +272,13 @@ reg.views.ticket=async()=>{
  return card&&html.includes(anchor)?html.replace(anchor,()=>card+anchor):html;
 };
 
-reg.act.kbTab=el=>{SUB=el.dataset.k;return load()};
+reg.act.kbTab=el=>{SUB=el.dataset.k;QUERY='';return load()};
 reg.act.kbMFilter=el=>{MFILTER=el.dataset.k;return load()};
 reg.act.macToggle=el=>{const id=Number(el.dataset.id);MOPEN.has(id)?MOPEN.delete(id):MOPEN.add(id);return load()};
 reg.act.kbGoMacros=()=>go('macros');
 reg.act.jobClose=()=>{SAVEJOB=null;return load()};
 
-// Retrait d’un téléversement échoué : la ligne disparaît de l’interface. Les macros déjà créées restent.
+// Retrait d’un téléversement échoué : la ligne disparaît. Les macros déjà créées restent.
 reg.act.impDel=async el=>{
  try{
   await api('team?module=kb-import&action=delete',{body:{id:Number(el.dataset.id)}});
@@ -302,6 +321,7 @@ reg.act.kbSave=async el=>{
  const macro_ids=[...document.querySelectorAll('.kb-mac:checked')].map(i=>Number(i.value));
 
  SAVEJOB={title:`Enregistrement de la fiche « ${title} »`,state:'run',pct:0,stage:SAVE_STEPS[0],log:[]};
+ SUB='fiches';
  jobStep(15,SAVE_STEPS[0],`Champs lus : titre, cinq consignes, ${macro_ids.length} macro(s) cochée(s).`);
  try{
   jobStep(35,SAVE_STEPS[1],'Envoi de la fiche au serveur…');
