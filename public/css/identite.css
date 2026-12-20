@@ -1,7 +1,5 @@
-/* Carte d’identité et liste des espaces. Chargé après workspace.css et app.css, donc ces règles priment. */
-
-/* Menu un peu plus large pour laisser la place au texte */
-.app{grid-template-columns:300px minmax(0,1fr)}
+/* Carte d’identité et liste des espaces. Chargé après workspace.css et app.css.
+   La largeur de la colonne du menu est réglée dans harmonie.css, selon l’écran. */
 
 .idcard{padding:12px}
 .idcard .id-head{gap:10px}
