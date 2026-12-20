@@ -171,15 +171,26 @@ async function stats(sv){
  };
 }
 
-async function journal(sv,res,csv){
+// Journal : 30 événements par page, les plus récents d’abord. Seuls les événements de moins de 7 jours existent (purge dans api/cron.js).
+// L’export CSV contient tout ce qui reste (jusqu’à 2000 lignes).
+const JOURNAL_PAGE=30;
+async function journal(sv,req,res){
+ const csv=req.query.format==='csv';
+ if(csv){
+  const rows=(await q(`select e.created_at,e.actor,e.label,t.number from events e left join tickets t on t.id=e.ticket_id
+   where e.service_id=$1 order by e.created_at desc limit 2000`,[sv.id])).rows;
+  const esc=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+  const lines=['date;ticket;evenement;auteur',...rows.map(r=>[new Date(r.created_at).toISOString(),r.number?'#'+r.number:'',r.label,r.actor].map(esc).join(';'))];
+  res.setHeader('Content-Type','text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition','attachment; filename="journal-audit.csv"');
+  return res.send('\uFEFF'+lines.join('\n'));
+ }
+ const total=(await q('select count(*)::int n from events where service_id=$1',[sv.id])).rows[0].n;
+ const pages=Math.max(1,Math.ceil(total/JOURNAL_PAGE));
+ const page=Math.min(Math.max(1,Number(req.query.page)||1),pages);
  const rows=(await q(`select e.created_at,e.actor,e.label,t.number from events e left join tickets t on t.id=e.ticket_id
-  where e.service_id=$1 order by e.created_at desc limit 2000`,[sv.id])).rows;
- if(!csv)return res.json({events:rows});
- const esc=s=>`"${String(s??'').replace(/"/g,'""')}"`;
- const lines=['date;ticket;evenement;auteur',...rows.map(r=>[new Date(r.created_at).toISOString(),r.number?'#'+r.number:'',r.label,r.actor].map(esc).join(';'))];
- res.setHeader('Content-Type','text/csv; charset=utf-8');
- res.setHeader('Content-Disposition','attachment; filename="journal-audit.csv"');
- return res.send('\uFEFF'+lines.join('\n'));
+  where e.service_id=$1 order by e.created_at desc limit $2 offset $3`,[sv.id,JOURNAL_PAGE,(page-1)*JOURNAL_PAGE])).rows;
+ return res.json({events:rows,total,page,pages,page_size:JOURNAL_PAGE});
 }
 
 // Export CSV des tickets ouverts ou des archives (tout, ou un mois). Un ticket sensible n’exporte ni nom, ni adresse, ni objet.
@@ -281,7 +292,7 @@ export default async function h(req,res){
     return res.json(await compare(sv.id,mode));
    }
    if(view==='unsubs')return res.json({items:await unsubList(sv)});
-   if(view==='journal')return journal(sv,res,req.query.format==='csv');
+   if(view==='journal')return journal(sv,req,res);
    if(!owner)return fail(res,403,'Réservé au propriétaire.');
    if(view==='csv')return csvExport(sv,me,req.query,res);
    if(view==='stats')return res.json(await stats(sv));
