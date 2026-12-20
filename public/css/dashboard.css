@@ -89,15 +89,14 @@
 [data-theme=dark] .cmp-area-top{stop-color:#4CAF50;stop-opacity:.3}
 [data-theme=dark] .cmp-area-bottom{stop-color:#4CAF50;stop-opacity:0}
 
-/* Zones de clic sur les points : invisibles, mais cliquables (souris et tactile) */
+/* Zones de survol et de clic sur les points : invisibles, mais cliquables (souris et tactile) */
 .cmp-hit{fill:transparent;stroke:none;cursor:pointer}
 .cmp-hit:hover{fill:rgba(107,74,54,.08)}
 .cmp-hit.on{fill:none;stroke:var(--tx);stroke-width:1;stroke-dasharray:2 2}
 
-/* Zone de lecture sous chaque graphe : valeur du point cliqué */
-.cmp-readout{font-size:12px;color:var(--tx);background:var(--card);border-radius:8px;padding:8px 10px;margin:10px 0 0;line-height:1.45;min-height:2.9em}
-.cmp-day-all{font-size:11px;color:var(--m)}
-.cmp-swatch-inline{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 0;vertical-align:middle}
+/* Étiquette de valeur placée sur le graphe, au-dessus du point */
+.cmp-tag-bg{fill:var(--card);stroke:var(--line);stroke-width:.6}
+.cmp-tag-txt{font-size:10px;font-weight:600;fill:var(--tx)}
 
 /* Légende : pictogramme coloré et signification, grille 2 × 2 (une colonne sur téléphone) */
 .cmp-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:14px}
