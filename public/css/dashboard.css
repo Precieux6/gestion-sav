@@ -102,3 +102,18 @@
 .cmp-quiz ol{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
 @media (max-width:640px){.cmp-quiz ol{grid-template-columns:1fr}}
 .cmp-quiz li{margin:0}
+
+/* Courbes lissées (v2) : aire douce, grille pointillée, tirets pour les courbes ramenées à leur maximum. */
+.cmp-grid{stroke:var(--line);stroke-width:.5;stroke-dasharray:2 3}
+.cmp-grid-base{stroke-dasharray:none;stroke-width:.8}
+.cmp-axis-name{font-size:10px;fill:var(--m);font-weight:600}
+.cmp-axis-lab{font-size:9.5px;fill:var(--m)}
+.cmp-x-lab{font-size:10px;fill:var(--m)}
+.cmp-line{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.cmp-line-norm{stroke-dasharray:5 4;stroke-width:1.9}
+.cmp-dot{stroke:var(--card2);stroke-width:1.5}
+.cmp-area{stroke:none}
+.cmp-area-top{stop-color:#2E7D32;stop-opacity:.28}
+.cmp-area-bottom{stop-color:#2E7D32;stop-opacity:0}
+[data-theme=dark] .cmp-area-top{stop-color:#4CAF50;stop-opacity:.3}
+[data-theme=dark] .cmp-area-bottom{stop-color:#4CAF50;stop-opacity:0}
