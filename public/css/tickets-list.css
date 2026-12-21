@@ -35,13 +35,15 @@
 .st-done{background:#EFEAE4;color:#5D4A3C}
 .st-admin{background:#F1E4F7;color:#5B2470}
 
-/* Mode sombre : fond des statuts et des étiquettes, sur la palette ardoise */
+/* Mode sombre : fond et texte des statuts et étiquettes, sur la palette ardoise */
 [data-theme=dark] .st-new{background:#1E2F44;color:#A9CBF2}
 [data-theme=dark] .st-draft{background:#43331A;color:#F4CC8A}
 [data-theme=dark] .st-sent{background:#1F3A2B;color:#A9DDB8}
 [data-theme=dark] .st-done{background:#2E3749;color:#C9D3E3}
 [data-theme=dark] .st-admin{background:#3A2445;color:#D9B6EE}
 [data-theme=dark] .rt-warn{background:#43301F;color:#F2C9A0}
+/* Texte sombre sur le fond rouge d’urgence : le blanc n’atteint pas 4,5:1 */
+[data-theme=dark] .rt-urgent{color:var(--cr)}
 
 .rt-count{font-size:12px;color:var(--m);margin:4px 0 2px}
 .rt-empty{padding:28px 18px;text-align:center;background:var(--card);border:.5px dashed var(--line);border-radius:14px}
