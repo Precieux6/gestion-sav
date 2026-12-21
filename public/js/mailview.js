@@ -1,12 +1,17 @@
 // Citation d’origine d’un message reçu : courriel HTML affiché dans un cadre isolé.
-// Le cadre n’est créé qu’à l’ouverture de la citation. Il garde la largeur naturelle du courriel :
-// si le courriel est plus large que la bulle, seule la zone de la citation défile horizontalement.
+// Le cadre prend exactement la largeur de la bulle. Le contenu du courriel est remis à cette largeur
+// (images, tableaux, blocs à largeur fixe) : rien ne déborde, donc pas de défilement horizontal.
+// Le cadre n’est créé qu’à l’ouverture de la citation.
 import {esc} from './core.js';
 
 const FRAME_CSS=`
-html,body{margin:0;padding:0;background:#fff;color:#222;font:14px/1.5 Arial,Helvetica,sans-serif}
-body{padding:14px 16px;box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#222;font:14px/1.5 Arial,Helvetica,sans-serif;max-width:100%!important;overflow-x:hidden!important}
+body{padding:14px 16px;box-sizing:border-box;overflow-wrap:anywhere;word-wrap:break-word}
 a{color:#1a6fb5}
+*{max-width:100%!important;box-sizing:border-box!important}
+img{height:auto!important}
+table{width:auto!important;max-width:100%!important;table-layout:auto!important}
+pre,code{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
 `;
 
 const frameDoc=h=>`<!doctype html><html lang="fr"><head><meta charset="utf-8"><base target="_blank"><style>${FRAME_CSS}</style></head><body>${h}</body></html>`;
@@ -16,17 +21,13 @@ export function quoteFrame(h){
  return `<details class="mail-quote-html"><summary>Afficher le message cité</summary><div class="quote-slot" data-doc="${esc(frameDoc(h))}"></div></details>`;
 }
 
-// Ajuste le cadre à la largeur naturelle du courriel, puis à sa hauteur.
+// Ajuste la hauteur du cadre à son contenu. La largeur reste celle de la bulle (100 %, défini dans le CSS).
 // La hauteur est remise à zéro avant la mesure : sans cela, scrollHeight ne descend jamais sous la hauteur courante du cadre.
 function fit(f){
  const d=f.contentDocument;
- const slot=f.parentElement;
- if(!d||!d.documentElement||!slot)return;
- f.style.height='0px';
+ if(!d||!d.documentElement)return;
  f.style.width='100%';
- const avail=slot.clientWidth;
- const natural=Math.max(d.documentElement.scrollWidth,d.body?d.body.scrollWidth:0);
- f.style.width=Math.max(avail,natural+2)+'px';
+ f.style.height='0px';
  const content=Math.max(d.documentElement.scrollHeight,d.body?d.body.scrollHeight:0);
  f.style.height=(content+4)+'px';
 }
@@ -43,7 +44,7 @@ function mount(slot){
   const d=f.contentDocument;
   if(!d||!d.body)return;
   fit(f);
-  // Recalcul seulement quand la largeur de la zone change (fenêtre, tiroir). La hauteur de l’iframe ne déclenche rien.
+  // Recalcul de la hauteur quand la largeur de la zone change (fenêtre, tiroir) : le texte se réorganise.
   let lastW=slot.clientWidth;
   if(window.ResizeObserver){
    new ResizeObserver(()=>{
