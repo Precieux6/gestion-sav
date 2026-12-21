@@ -24,6 +24,7 @@
  min-width:0;
  border-radius:18px;
  overflow-wrap:anywhere;
+ word-break:break-word;
 }
 
 /* Bulles de pensée, dans l’espace entre la bulle et l’avatar.
@@ -51,6 +52,9 @@
 .bub .mail-quote-html>summary{margin-bottom:0}
 .bub .quote-slot{width:100%;min-width:0;margin-top:8px;overflow:hidden}
 .bub .quote-frame{display:block;width:100%;max-width:100%;min-height:40px;margin:0;border:.5px solid var(--line);border-radius:10px;background:#fff;color-scheme:light}
+/* Texte cité en clair : les URL longues passent à la ligne au lieu de déborder */
+.bub .mail-quote-body{overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.bub .mail-quote-body a{overflow-wrap:anywhere;word-break:break-all}
 
 /* Pièces jointes : listes lisibles, miniatures larges */
 .bub .atts{gap:8px;margin-top:10px}
@@ -69,15 +73,22 @@
  .rw .bub{width:min(calc(100% - 70px),600px)}
 }
 
-/* Téléphone : la bulle occupe toute la largeur disponible.
-   Les avatars et les petites bulles de pensée sont masqués pour libérer la place ;
-   le nom de l’auteur reste affiché dans la bulle. */
+/* Téléphone : l’avatar et les bulles de pensée restent, en version réduite.
+   Avatar 32 px, espace 12 px (20 px au total avec les bulles), bulle sur le reste de la largeur. */
 @media (max-width:640px){
- .rw{gap:0;margin:8px 0 16px}
- .msg-av{display:none}
- .rw .bub{width:100%;max-width:100%;padding:10px 12px}
- .rw .bub::before,
- .rw .bub::after{display:none}
+ .rw{gap:12px;margin:8px 0 16px;align-items:flex-end}
+ .msg-av{flex:0 0 32px;width:32px;height:32px;box-shadow:0 1px 4px rgba(59,42,32,.18)}
+ .rw .bub{
+  width:auto;
+  flex:1 1 0;
+  max-width:calc(100% - 44px);
+  padding:10px 12px;
+ }
+ /* Bulles de pensée réduites, centrées sur le centre de l’avatar (16 px du bas) */
+ .rw.l .bub::before{width:6px;height:6px;left:-9px;bottom:13px}
+ .rw.l .bub::after{width:4px;height:4px;left:-16px;bottom:14px}
+ .rw.r .bub::before{width:6px;height:6px;right:-9px;bottom:13px}
+ .rw.r .bub::after{width:4px;height:4px;right:-16px;bottom:14px}
  .card:has(.rw){padding:10px 8px}
  .bub .quote-frame{border-radius:8px}
  .bub .att-thumb{width:100%}
