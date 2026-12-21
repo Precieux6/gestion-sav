@@ -3,6 +3,7 @@ import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,L
 import {avatarSvg} from './avatar.js';
 import * as offline from './offline.js';
 import {quoteFrame} from './mailview.js';
+import {fillVars} from './variables.js';
 
 const EMOJIS=['😀','😊','🙂','😉','😍','🙏','👍','👏','💪','🎉','✅','❌','⚠️','📎','📧','📞','🕐','📅','🔑','🔒','💳','🧾','📄','🎓','🎧','💻','📱','❤️','🌟','☀️','🌿','👋','🤝','😢','😅','🙌'];
 const COLORS=['#3B2A20','#B3261E','#E8702A','#2E7D32','#1565C0','#6A1B9A','#7A6252'];
@@ -246,7 +247,8 @@ document.addEventListener('keydown',e=>{
  rr.setStart(n,r.startOffset-(m[2].length+1));rr.setEnd(n,r.startOffset);
  sel.removeAllRanges();sel.addRange(rr);
  const tk=S.ticket||{};
- ex('insertHTML',toHtml(fillClient(body,tk.greeting||tk.customer_name||'')));
+ const nomClient=tk.greeting||tk.customer_name||'';
+ ex('insertHTML',toHtml(fillClient(fillVars(body,tk,nomClient),nomClient)));
  touched();
 });
 // Saut de ligne : géré à partir de beforeinput, qui couvre le clavier physique, Shift+Entrée et les claviers virtuels
