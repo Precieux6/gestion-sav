@@ -8,6 +8,21 @@ export const MIN_CONTRAST=4.5;
 const LABEL={primary:'couleur principale',secondary:'couleur secondaire',bg:'fond',text:'texte'};
 const WHITE='#FFFFFF',BLACK='#000000';
 
+// Palette sombre « Ardoise neutre » (palette A) : valeurs fixes, identiques à app.css.
+export const DARK_PALETTE={
+ '--bg':'#14181F',
+ '--card':'#1E2430',
+ '--card2':'#283041',
+ '--cl':'#2E3749',
+ '--line':'#343E52',
+ '--tx':'#E8ECF2',
+ '--m':'#A3AEC2',
+ '--br':'#C9D3E3',
+ '--cr':'#14181F',
+ '--or':'#F07A35',
+ '--in':'#111520'
+};
+
 export const isHex=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s);
 const toRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const toHex=c=>'#'+c.map(v=>Math.round(Math.min(255,Math.max(0,v))).toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -36,9 +51,9 @@ export function effectiveTheme(input){
 }
 
 // Variables CSS des modes clair et sombre, dérivées des quatre couleurs de l’espace.
+// Le mode sombre ne dépend pas des couleurs de l’espace : il reste la palette A.
 export function buildVars(input){
  const {primary:p,secondary:s,bg,text}=effectiveTheme(input);
- // Mode clair
  const card=mix(bg,WHITE,0.55);
  const light={
   '--bg':bg,'--card':card,'--card2':mix(bg,BLACK,0.05),'--cl':mix(bg,BLACK,0.1),'--line':mix(bg,BLACK,0.2),
@@ -47,23 +62,7 @@ export function buildVars(input){
   '--or':adjust(p,card,MIN_CONTRAST),'--orb':adjust(p,WHITE,MIN_CONTRAST),
   '--in':WHITE
  };
- // Mode sombre : palette ardoise neutre (palette A). Valeurs fixes, sans dérivation depuis le thème clair,
- // pour garantir un contraste texte/fond d’au moins 4,5:1 et l’absence de teinte brune.
- const dark={
-  '--bg':'#14181F',
-  '--card':'#1E2430',
-  '--card2':'#283041',
-  '--cl':'#2E3749',
-  '--line':'#343E52',
-  '--tx':'#E8ECF2',
-  '--m':'#A3AEC2',
-  '--br':'#C9D3E3',
-  '--cr':'#14181F',
-  '--or':'#F07A35',
-  '--orb':light['--orb'],
-  '--in':'#111520'
- };
- return {light,dark};
+ return {light,dark:{...DARK_PALETTE}};
 }
 
 // Contrôle d’un thème saisi. Tout ou rien : une seule couleur invalide refuse l’ensemble.
