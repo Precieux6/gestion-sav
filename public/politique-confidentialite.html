@@ -23,7 +23,7 @@
 
 <h2>2. Quelles données sont traitées ?</h2>
 <ul>
-<li>Pour les membres : identité, adresse e-mail, mot de passe (stocké sous forme de empreinte irréversible), date de création du compte, statut d’absence, photo de profil si vous en ajoutez une.</li>
+<li>Pour les membres : identité, adresse e-mail, mot de passe (stocké sous forme de empreinte irréversible), date de création du compte, statut d’absence, photo de profil si vous en ajoutez une, abonnements aux notifications mobiles (identifiant technique de l’appareil et clés de chiffrement, sans contenu).</li>
 <li>Pour les clients : adresse e-mail, nom indiqué dans leur courriel, objet et contenu de leurs messages, pièces jointes, historique des échanges avec l’équipe.</li>
 <li>Données techniques : journaux de connexion et de création d’espace (adresse IP, horodatage), journal d’audit des actions sur les tickets.</li>
 </ul>
@@ -33,6 +33,7 @@
 <ul>
 <li>Fournir le service de gestion des demandes clients (exécution du contrat, article 6.1.b RGPD).</li>
 <li>Sécuriser les accès, prévenir les abus et les envois en masse (intérêt légitime, article 6.1.f).</li>
+<li>Envoyer les notifications que l’équipe a choisi de recevoir sur ses appareils mobiles, à la demande du membre (consentement, article 6.1.a).</li>
 <li>Respecter les obligations légales, notamment en cas de demande d’une autorité (article 6.1.c).</li>
 </ul>
 <p>Pour les clients d’une équipe, la base juridique du traitement de leurs données relève de l’équipe. Celle-ci doit informer ses propres clients dans sa politique de confidentialité.</p>
@@ -44,6 +45,7 @@
 <li><b>Neon</b> : base de données (PostgreSQL).</li>
 <li><b>Cloudflare</b> : réception des courriels (Email Routing) et, si activé, stockage des pièces jointes (R2).</li>
 <li><b>Brevo</b> : envoi des courriels de la plateforme et des réponses aux clients.</li>
+<li><b>Services de notification des navigateurs</b> (Google pour Chrome et Android, Apple pour Safari et iOS, Mozilla pour Firefox) : acheminement des notifications mobiles vers les appareils abonnés. Ces services reçoivent l’identifiant technique de l’abonnement et le contenu chiffré de la notification, qui ne comporte jamais le texte d’un client. Ils agissent selon leurs propres conditions, qui s’ajoutent à la présente politique.</li>
 <li><b>GitHub</b> : exécution des contrôles automatiques (ces contrôles ne contiennent aucune donnée personnelle).</li>
 <li><b>Anthropic</b> : uniquement si l’équipe enregistre sa propre clé d’API. Dans ce cas, le texte des messages est transmis à Anthropic pour rédiger un brouillon. L’équipe en est informée au moment de l’enregistrement de la clé et reste responsable de ce choix.</li>
 </ul>
@@ -52,16 +54,18 @@
 <h2>5. Combien de temps ?</h2>
 <ul>
 <li>Tickets clôturés et pièces jointes : supprimés automatiquement après la durée choisie par l’équipe (6, 12 ou 24 mois).</li>
-<li>Compte supprimé à la demande : suppression effective 15 jours après la demande.</li>
+<li>Compte supprimé à la demande : suppression effective 15 jours après la demande. Les abonnements aux notifications mobiles du compte sont supprimés avec lui.</li>
+<li>Abonnements aux notifications mobiles : supprimés dès que l’appareil les désactive, ou dès que le service de notification indique qu’ils ne sont plus valides.</li>
 <li>Journaux techniques : connexions échouées, 1 jour ; création d’espace, 2 jours ; courriers ignorés, 30 jours.</li>
+<li>Journal d’audit des tickets : les sujets des messages sont masqués au bout de 7 jours ; les événements sont supprimés au bout de 12 mois.</li>
 <li>Liens de confirmation et de réinitialisation : expirés en 48 h, 1 h ou 7 jours selon le cas.</li>
 </ul>
 
 <h2>6. Sécurité</h2>
-<p>Les communications sont chiffrées (HTTPS). Les mots de passe sont hachés. Les clés d’API des équipes sont chiffrées dans la base et ne sont jamais réaffichées. L’accès aux fonctions sensibles est réservé au propriétaire de l’équipe. Un ticket sensible n’affiche son contenu complet qu’après une action volontaire de l’agent, qui est journalisée.</p>
+<p>Les communications sont chiffrées (HTTPS). Les mots de passe sont hachés. Les clés d’API des équipes sont chiffrées dans la base et ne sont jamais réaffichées. Les notifications mobiles sont chiffrées de bout en bout entre la plateforme et l’appareil. L’accès aux fonctions sensibles est réservé au propriétaire de l’équipe. Un ticket sensible n’affiche son contenu complet qu’après une action volontaire de l’agent, qui est journalisée.</p>
 
 <h2>7. Vos droits</h2>
-<p>Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité. Pour les données d’un client, adressez votre demande à l’équipe concernée : la plateforme lui fournit les outils d’export et de suppression. Pour les données des comptes, écrivez à [ADRESSE E-MAIL DE CONTACT].</p>
+<p>Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité. Pour les données d’un client, adressez votre demande à l’équipe concernée : la plateforme lui fournit les outils d’export et de suppression. Pour les données des comptes, écrivez à [ADRESSE E-MAIL DE CONTACT]. Vous pouvez retirer votre consentement aux notifications mobiles à tout moment depuis la rubrique Notifications mobiles.</p>
 <p>Vous pouvez introduire une réclamation auprès de l’autorité de contrôle compétente : [AUTORITÉ DE CONTRÔLE, par exemple la CNIL en France].</p>
 
 <h2>8. Modifications</h2>
