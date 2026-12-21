@@ -10,7 +10,8 @@ export const config={api:{bodyParser:{sizeLimit:'4mb'}}};
 // Chargés seulement à la demande : une erreur dans un module ne fait pas tomber la route équipe, donc la connexion.
 const MODULES={
  'absences':()=>import('../lib/absences.js'),
- 'kb-import':()=>import('../lib/kb-import.js')
+ 'kb-import':()=>import('../lib/kb-import.js'),
+ 'transfert':()=>import('../lib/transfer.js')
 };
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
