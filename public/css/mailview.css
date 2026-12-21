@@ -45,11 +45,12 @@
 .rw.r .bub::before{width:8px;height:8px;right:-12px;bottom:16px;background:var(--cl)}
 .rw.r .bub::after{width:5px;height:5px;right:-22px;bottom:18px;background:var(--cl)}
 
-/* Citation : largeur naturelle du courriel. La zone défile si le courriel dépasse la bulle. */
-.bub .mail-quote-html{margin-top:10px;width:100%}
+/* Citation : la largeur de la zone est celle de la bulle. Le contenu du courriel est remis à cette largeur
+   dans son cadre, donc rien ne déborde et aucun défilement horizontal n’est nécessaire. */
+.bub .mail-quote-html{margin-top:10px;width:100%;min-width:0}
 .bub .mail-quote-html>summary{margin-bottom:0}
-.bub .quote-slot{width:100%;margin-top:8px;overflow-x:auto;overflow-y:hidden}
-.bub .quote-frame{display:block;min-height:40px;margin:0;border:.5px solid var(--line);border-radius:10px;background:#fff;color-scheme:light}
+.bub .quote-slot{width:100%;min-width:0;margin-top:8px;overflow:hidden}
+.bub .quote-frame{display:block;width:100%;max-width:100%;min-height:40px;margin:0;border:.5px solid var(--line);border-radius:10px;background:#fff;color-scheme:light}
 
 /* Pièces jointes : listes lisibles, miniatures larges */
 .bub .atts{gap:8px;margin-top:10px}
