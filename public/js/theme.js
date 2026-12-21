@@ -47,19 +47,22 @@ export function buildVars(input){
   '--or':adjust(p,card,MIN_CONTRAST),'--orb':adjust(p,WHITE,MIN_CONTRAST),
   '--in':WHITE
  };
- // Mode sombre : fond assombri, texte éclairci jusqu’au contraste voulu, accents éclaircis si besoin.
- const dbg=mix(bg,BLACK,0.85),dcard=mix(dbg,WHITE,0.06);
- const dtx=adjust(mix(bg,WHITE,0.88),dcard,MIN_CONTRAST);
- const dbr=adjust(s,dcard,MIN_CONTRAST);
+ // Mode sombre : palette ardoise neutre (palette A). Valeurs fixes, sans dérivation depuis le thème clair,
+ // pour garantir un contraste texte/fond d’au moins 4,5:1 et l’absence de teinte brune.
  const dark={
-  '--bg':dbg,'--card':dcard,'--card2':mix(dbg,WHITE,0.1),'--cl':mix(dbg,WHITE,0.16),'--line':mix(dbg,WHITE,0.24),
-  '--tx':dtx,'--m':adjust(mix(dtx,dbg,0.35),dcard,MIN_CONTRAST),
-  '--br':dbr,'--cr':pickText(dbr),
-  '--or':adjust(p,dbg,MIN_CONTRAST),'--orb':light['--orb'],
-  '--in':mix(dbg,WHITE,0.12)
+  '--bg':'#14181F',
+  '--card':'#1E2430',
+  '--card2':'#283041',
+  '--cl':'#2E3749',
+  '--line':'#343E52',
+  '--tx':'#E8ECF2',
+  '--m':'#A3AEC2',
+  '--br':'#C9D3E3',
+  '--cr':'#14181F',
+  '--or':'#F07A35',
+  '--orb':light['--orb'],
+  '--in':'#111520'
  };
- return {light,dark};
-}
 
 // Contrôle d’un thème saisi. Tout ou rien : une seule couleur invalide refuse l’ensemble.
 export function checkTheme(input){
