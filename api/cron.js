@@ -9,10 +9,49 @@ import {dueSurveys,sendSurvey} from '../lib/survey.js';
 const CLOSED=['Envoyé','Résolu'];
 const name=u=>[u.name,u.surname].filter(Boolean).join(' ');
 const dropKeys=keys=>Promise.all(keys.map(k=>deleteBytes(k).catch(e=>console.error('r2',e.message))));
+const frDate=s=>String(s).split('-').reverse().join('/');
 
 // Messages programmés dont l’échéance est dépassée (fermeture du navigateur, téléphone en veille) : envoi de secours.
 async function sendOverdue(sv){
  return flushDue(sv);
+}
+
+// Absences acceptées : chaque période prend effet le premier jour, et se termine au jour du retour.
+// Idempotent : une période n’est activée et levée qu’une fois. La levée ne touche que l’absence posée par la demande.
+async function absenceSchedule(sv){
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:TZ()});
+ let changed=0;
+
+ const starting=(await q(`select r.id,r.user_id,r.return_time,to_char(r.return_date,'YYYY-MM-DD') rd
+  from absence_requests r join users u on u.id=r.user_id
+  where r.service_id=$1 and r.status='accepted' and r.activated_at is null
+   and r.start_date<=$2::date and r.return_date>$2::date and u.verified and u.removed_at is null`,[sv.id,today])).rows;
+ for(const r of starting){
+  await tx(async c=>{
+   await c.query('update users set absent=true,absent_msg=$2,absent_since=now(),absent_alerted=false where id=$1',
+    [r.user_id,`Absent jusqu’au ${frDate(r.rd)} à ${r.return_time}`]);
+   await c.query('update absence_requests set activated_at=now() where id=$1',[r.id]);
+   await c.query("insert into events(service_id,ticket_id,actor,label) values($1,null,'Système',$2)",
+    [sv.id,'Absence acceptée prise en compte']);
+  });
+  changed++;
+ }
+
+ const ending=(await q(`select r.id,r.user_id,r.return_time,to_char(r.return_date,'YYYY-MM-DD') rd
+  from absence_requests r
+  where r.service_id=$1 and r.status='accepted' and r.activated_at is not null
+   and r.released_at is null and r.return_date<=$2::date`,[sv.id,today])).rows;
+ for(const r of ending){
+  await tx(async c=>{
+   await c.query("update users set absent=false,absent_msg='',absent_since=null,absent_alerted=false where id=$1 and absent_msg=$2",
+    [r.user_id,`Absent jusqu’au ${frDate(r.rd)} à ${r.return_time}`]);
+   await c.query('update absence_requests set released_at=now() where id=$1',[r.id]);
+   await c.query("insert into events(service_id,ticket_id,actor,label) values($1,null,'Système',$2)",
+    [sv.id,'Fin d’absence acceptée : statut disponible rétabli']);
+  });
+  changed++;
+ }
+ return changed;
 }
 
 // Ticket en retard : dernier message client plus ancien que le délai. Une seule alerte par message client.
@@ -155,6 +194,13 @@ async function migrateAttachments(){
  return n;
 }
 
+// Journal : au-delà de 7 jours, le sujet des messages n’y figure plus ; chaque événement est conservé 12 mois, puis supprimé.
+async function journalRetention(){
+ await q(`update events set label=regexp_replace(label,'Objet « [^»]* »','Objet « … »')
+  where created_at<now()-interval '7 days' and label like '%Objet « %' and label not like '%Objet « … »%'`);
+ await q("delete from events where created_at<now()-interval '12 months'");
+}
+
 // Nettoyage global, puis suppressions différées de comptes.
 // Un propriétaire seul entraîne la dissolution de l’équipe ; sinon seul le compte est supprimé.
 async function housekeeping(){
@@ -164,8 +210,7 @@ async function housekeeping(){
  await q("delete from email_tokens where expires_at<now()-interval '1 day'");
  // Enquêtes dont le lien a expiré sans réponse : seule la ligne (jeton haché) est retirée.
  await q("delete from surveys where answered_at is null and expires_at<now()-interval '1 day'");
- // Journal : chaque événement est supprimé 7 jours après sa création (exécuté à chaque passage du contrôle automatique).
- await q("delete from events where created_at<now()-interval '7 days'");
+ await journalRetention();
 
  // Pièces jointes téléversées mais jamais envoyées : objets R2 puis lignes.
  const stale=(await q("select storage_key from attachments where kind='out' and message_id is null and stored_in='r2' and created_at<now()-interval '1 day'")).rows.map(r=>r.storage_key);
@@ -195,12 +240,13 @@ async function housekeeping(){
 export default async function h(req,res){
  const secret=process.env.CRON_SECRET;
  if(!secret||req.headers.authorization!==`Bearer ${secret}`)return res.status(401).end();
- const report={sent_overdue:0,late:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0,surveys:0};
+ const report={sent_overdue:0,late:0,absences:0,reassigned:0,absent_alerts:0,purged:0,migrated:0,accounts_deleted:0,weekly_reports:0,surveys:0};
  try{
   const services=(await q("select * from services where status='active'")).rows;
   for(const sv of services){
    report.sent_overdue+=await sendOverdue(sv);
    report.late+=await lateAlerts(sv);
+   report.absences+=await absenceSchedule(sv);
    report.reassigned+=await reassignAbsent(sv);
    report.absent_alerts+=await absentAlerts(sv);
    report.purged+=await purgeClosed(sv);
