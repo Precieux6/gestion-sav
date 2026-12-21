@@ -127,8 +127,8 @@ h1{margin-bottom:16px}
 
 /* ---------- Téléphone ---------- */
 @media (max-width:640px){
- .wrap{padding:14px 12px}
- .top{gap:8px;padding:10px 12px}
+ .wrap{padding:14px 12px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+ .top{gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
  .top .pal-open{padding:8px 10px}
  .top .pal-open kbd{display:none}
  .card{padding:14px;border-radius:12px;margin-bottom:12px}
@@ -144,6 +144,12 @@ h1{margin-bottom:16px}
  /* Filtres : pleine largeur, une ligne par champ */
  .bar2{flex-direction:column;align-items:stretch}
  .bar2 input,.bar2 select{width:100%;flex:none}
+
+ /* Cibles tactiles : au moins 40 px de haut pour les boutons et les pastilles */
+ button,.btn{min-height:40px}
+ .pill{min-height:36px}
+ .mfoot{flex-direction:column-reverse;align-items:stretch}
+ .mfoot button,.mfoot .btn{width:100%}
 
  .dcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
