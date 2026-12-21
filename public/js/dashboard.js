@@ -128,15 +128,15 @@ const DAYS_FR=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const WEEKS={};
 
 // Les quatre indicateurs. Chaque couleur identifie un indicateur ; elle n’indique pas une bonne ou mauvaise valeur.
-// Les volumes (reçus, résolus) se lisent sur l’axe ; délai et taux sont ramenés à leur maximum (tirets).
+// Les couleurs sont inscrites dans le SVG, donc elles s’affichent même si la feuille de style n’est pas chargée.
 const VARS=[
- {k:'received',label:'Tickets reçus',cls:'cmp-c-green',line:'cmp-line-green',dot:'cmp-dot-green',volume:true,
+ {k:'received',label:'Tickets reçus',hex:'#2E7D32',cls:'cmp-c-green',volume:true,
   meaning:'Nombre de demandes arrivées ce jour-là. Plus la courbe est haute, plus il y a eu de demandes.'},
- {k:'resolved',label:'Tickets résolus',cls:'cmp-c-yellow',line:'cmp-line-yellow',dot:'cmp-dot-yellow',volume:true,
+ {k:'resolved',label:'Tickets résolus',hex:'#C9A227',cls:'cmp-c-yellow',volume:true,
   meaning:'Nombre de tickets clôturés ce jour-là. Une courbe résolue qui suit la courbe reçue signale un traitement à jour.'},
- {k:'delay_h',label:'Délai moyen de première réponse',cls:'cmp-c-orange',line:'cmp-line-orange',dot:'cmp-dot-orange',volume:false,
+ {k:'delay_h',label:'Délai moyen de première réponse',hex:'#E8702A',cls:'cmp-c-orange',volume:false,
   meaning:'Délai moyen avant la première réponse, en heures. Courbe en tirets, ramenée à son maximum : une courbe plus basse est meilleure.'},
- {k:'unchanged_pct',label:'Réponses sans modification',cls:'cmp-c-brown',line:'cmp-line-brown',dot:'cmp-dot-brown',volume:false,
+ {k:'unchanged_pct',label:'Réponses sans modification',hex:'#6B4A36',cls:'cmp-c-brown',volume:false,
   meaning:'Part des réponses envoyées telles que proposées, sans correction. Courbe en tirets, ramenée à son maximum : une courbe plus haute est meilleure.'}
 ];
 
@@ -201,20 +201,20 @@ function smoothPath(pts){
 }
 
 // Un diagramme en courbes lissées : quatre indicateurs sur sept jours, de lundi à dimanche.
-// Les jours à venir (semaine en cours) ne sont pas tracés. Une aire douce est tracée sous les tickets reçus.
-// Chaque point porte une zone de survol et de clic. La valeur s’affiche sur le graphe, au-dessus du point.
+// Une aire douce est tracée sous les tickets reçus. Chaque point porte une zone de survol et de clic.
 function lineChart(week,sc,title,which){
  const base=PT+IH;
  const areaId=`cmp-area-${which}`;
  const grid=[0,1,2,3,4].map(t=>{
   const y=PT+IH*(1-t/4);
   return `<line class="cmp-grid${t===0?' cmp-grid-base':''}" x1="${PL}" x2="${W-PR}" y1="${y}" y2="${y}"/>`+
-   `<text class="cmp-axis-lab" x="${PL-8}" y="${y+3}" text-anchor="end">${round1(sc.volMax*t/4)}</text>`;
+   `<text class="cmp-axis-lab" x="${PL-6}" y="${y+3}" text-anchor="end">${round1(sc.volMax*t/4)}</text>`;
  }).join('');
- const axisName=`<text class="cmp-axis-name" x="${PL-8}" y="${PT-14}" text-anchor="end">Nombre</text>`;
+ // Libellé de l’axe : aligné à gauche, au-dessus de l’axe, pour ne jamais sortir du cadre.
+ const axisName=`<text class="cmp-axis-name" x="0" y="${PT-14}" text-anchor="start">Nombre</text>`;
  const xs=DAYS_FR.map((d,i)=>`<text class="cmp-x-lab" x="${xOf(i)}" y="${H-6}" text-anchor="middle">${d}</text>`).join('');
  const defs=`<defs><linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">`+
-  `<stop offset="0%" class="cmp-area-top"/><stop offset="100%" class="cmp-area-bottom"/></linearGradient></defs>`;
+  `<stop offset="0%" stop-color="#2E7D32" stop-opacity=".28"/><stop offset="100%" stop-color="#2E7D32" stop-opacity="0"/></linearGradient></defs>`;
  const areas=runs(week.series.received,sc,'received').map(r=>{
   if(r.length<2)return '';
   const last=r[r.length-1],first=r[0];
@@ -222,22 +222,21 @@ function lineChart(week,sc,title,which){
  }).join('');
  const lines=VARS.map(v=>{
   const rs=runs(week.series[v.k],sc,v.k);
-  const cls=`cmp-line ${v.line}${v.volume?'':' cmp-line-norm'}`;
-  const paths=rs.map(r=>r.length>1?`<path class="${cls}" d="${smoothPath(r)}"/>`:'').join('');
-  const dots=rs.flat().map(p=>`<circle class="cmp-dot ${v.dot}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3"/>`).join('');
+  const dash=v.volume?'':' cmp-line-norm';
+  const paths=rs.map(r=>r.length>1?`<path class="cmp-line${dash}" stroke="${v.hex}" d="${smoothPath(r)}"/>`:'').join('');
+  const dots=rs.flat().map(p=>`<circle class="cmp-dot" fill="${v.hex}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3"/>`).join('');
   return paths+dots;
  }).join('');
- // Zones de survol et de clic : plus larges que les points, pour faciliter le clic et le toucher.
- // Chaque zone porte les données du point (jour, indicateur, valeur) pour l’affichage sur le graphe.
+ // Zones de survol et de clic : plus larges que les points, pour faciliter le clic et le toucher. Transparentes.
  const hits=VARS.map(v=>runs(week.series[v.k],sc,v.k).flat().map(p=>
-  `<circle class="cmp-hit" data-a="cmpPoint" data-w="${which}" data-i="${p.i}" data-k="${v.k}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="10"/>`
+  `<circle class="cmp-hit" fill="transparent" data-a="cmpPoint" data-w="${which}" data-i="${p.i}" data-k="${v.k}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="10"/>`
  ).join('')).join('');
  // Étiquette de valeur : une seule, placée au-dessus du point sélectionné (groupe masqué par défaut).
  const tag=`<g class="cmp-tag" hidden pointer-events="none"><rect class="cmp-tag-bg" rx="5" ry="5" height="18"/><text class="cmp-tag-txt" text-anchor="middle" dominant-baseline="middle"></text></g>`;
  return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}" data-which="${which}">${defs}${grid}${axisName}${xs}${areas}${lines}${hits}${tag}</svg>`;
 }
 
-// Un diagramme avec son titre, ses dates et son graphe. Aucune zone de texte séparée : la valeur est sur le graphe.
+// Un diagramme avec son titre, ses dates et son graphe.
 function trendHist(data,sc,which){
  const wk=data[which];
  const title=which==='cur'?'Semaine en cours':'Semaine précédente';
@@ -291,7 +290,7 @@ function showPoint(hit){
 // Survol (ordinateur) : la valeur s’affiche au passage de la souris sur un point.
 document.addEventListener('mouseover',e=>{
  const hit=e.target.closest?.('.cmp-hit');
- if(hit)showPoint(hit);
+ if(hit&&hit.closest('svg').dataset.locked!=='1')showPoint(hit);
 });
 // Sortie du graphe : l’étiquette disparaît, sauf si un point a été cliqué.
 document.addEventListener('mouseout',e=>{
@@ -302,12 +301,11 @@ document.addEventListener('mouseout',e=>{
  svg.querySelectorAll('.cmp-hit.on').forEach(h=>h.classList.remove('on'));
 });
 
-// Clic (souris ou tactile) : la valeur reste affichée jusqu’au clic suivant sur un autre point ou en dehors du graphe.
+// Clic (souris ou tactile) : la valeur reste affichée jusqu’au clic suivant sur le même point.
 reg.act.cmpPoint=el=>{
  const svg=el.closest('svg');
  if(!svg)return;
  if(svg.dataset.locked==='1'&&el.classList.contains('on')){
-  // Second clic sur le même point : on libère l’affichage.
   svg.dataset.locked='0';
   hideTag(svg);
   el.classList.remove('on');
@@ -332,7 +330,7 @@ const quiz=`<details class="cmp-quiz">
   <li>Une courbe « Délai moyen » plus haute que l’autre est-elle meilleure ? <b>Non.</b> Plus le délai est long, moins c’est bien.</li>
   <li>Deux courbes de même couleur sont-elles comparables entre les deux semaines ? <b>Oui.</b> Même couleur signifie même indicateur, et elles partagent le même axe.</li>
   <li>Le point du mardi sur la courbe « Tickets reçus » est à 10 : que veut-il dire ? <b>Dix demandes sont arrivées ce mardi-là.</b></li>
-  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : survolez ou cliquez sur un point pour lire la valeur réelle.</li>
+  <li>Les courbes en tirets se lisent-elles sur les nombres de l’axe ? <b>Non.</b> Elles sont ramenées à leur maximum : touchez ou survolez un point pour lire la valeur réelle.</li>
  </ol>
 </details>`;
 
@@ -346,7 +344,7 @@ function trendCard(data){
  <div class="cmp-hists">${trendHist(data,sc,'prev')}${trendHist(data,sc,'cur')}</div>
  ${legend}
  <div class="cmp-guide">
-  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période. Survolez un point (ou touchez-le) pour lire sa valeur directement sur le graphe.</p>
+  <p class="hint">Lecture : les tickets reçus et résolus se lisent sur l’axe « Nombre ». Le délai et le taux, en tirets, sont ramenés à leur maximum de la période. Touchez ou survolez un point pour lire sa valeur directement sur le graphe.</p>
   ${quiz}
  </div>
 </div>`;
