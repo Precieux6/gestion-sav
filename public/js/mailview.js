@@ -78,12 +78,22 @@ export function quoteFrame(h){
 
 // Hauteur du cadre égale à celle de son contenu. La hauteur est remise à zéro avant la mesure,
 // sinon scrollHeight ne descend jamais sous la hauteur courante du cadre.
+// Repli : si le contenu n’est pas encore mesurable (cadre replié ou document vide), une hauteur minimale est gardée.
+const MIN_FRAME=60;
 function fit(f){
  const d=f.contentDocument;
  if(!d||!d.body)return;
  f.style.height='0px';
- const h=Math.max(d.documentElement.scrollHeight,d.body.scrollHeight);
+ const h=Math.max(d.documentElement.scrollHeight,d.body.scrollHeight,MIN_FRAME);
  f.style.height=(h+4)+'px';
+}
+
+// Mesure répétée sur plusieurs images d’une même frame : après le premier passage, puis à 150 ms et 600 ms,
+// pour rattraper les polices et les mises en page qui se stabilisent après le chargement.
+function fitSoon(f){
+ fit(f);
+ setTimeout(()=>fit(f),150);
+ setTimeout(()=>fit(f),600);
 }
 
 function mount(slot){
@@ -97,7 +107,7 @@ function mount(slot){
  f.addEventListener('load',()=>{
   const d=f.contentDocument;
   if(!d||!d.body)return;
-  fit(f);
+  fitSoon(f);
   // La hauteur suit le contenu : changement de largeur de l’écran, images chargées, polices.
   if(window.ResizeObserver)new ResizeObserver(()=>fit(f)).observe(d.body);
   d.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',()=>fit(f))});
@@ -105,8 +115,20 @@ function mount(slot){
  },{once:true});
 }
 
+// Au changement d’orientation ou de taille de fenêtre, les cadres ouverts sont remesurés.
+window.addEventListener('resize',()=>{
+ document.querySelectorAll('.quote-frame').forEach(f=>{if(f.contentDocument?.body)fit(f)});
+});
+
 // À l’ouverture de la citation, le cadre est créé et mesuré alors qu’il est visible.
+// Le contenu étant alors affiché, la mesure est juste dès le premier passage.
 document.addEventListener('toggle',e=>{
  const d=e.target;
- if(d?.classList?.contains('mail-quote-html')&&d.open)mount(d.querySelector('.quote-slot'));
+ if(d?.classList?.contains('mail-quote-html')&&d.open){
+  const slot=d.querySelector('.quote-slot');
+  mount(slot);
+  // Cadre déjà créé et replié puis rouvert : on le remesure, la largeur a pu changer.
+  const f=slot?.querySelector('.quote-frame');
+  if(f&&f.contentDocument?.body)fitSoon(f);
+ }
 },true);
