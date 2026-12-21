@@ -54,8 +54,12 @@ html,body{height:100%}
  .main .wrap{flex:0 0 auto}
 }
 
-/* Tablette et téléphone : retour au défilement normal de la page */
+/* Tablette et téléphone : retour au défilement normal de la page.
+   La hauteur minimale suit la zone visible réelle (100dvh) : la barre d’adresse du navigateur mobile
+   ne coupe plus le bas de l’écran. Le haut tient compte de l’encoche (safe-area-inset-top). */
 @media (max-width:1099px){
- .app{height:auto;min-height:100vh;overflow:visible}
+ .app{height:auto;min-height:100vh;min-height:100dvh;overflow:visible}
  .main{height:auto;overflow:visible}
+ .main .top{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+ .mobbar{padding-top:calc(10px + env(safe-area-inset-top,0px))}
 }
