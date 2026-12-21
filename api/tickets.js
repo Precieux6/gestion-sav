@@ -1,6 +1,7 @@
 import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {findDuplicate,whenLabel} from '../lib/duplicates.js';
+import {fillVariables} from '../lib/variables.js';
 
 // Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
 const rich=()=>import('../lib/rich.js');
@@ -91,7 +92,7 @@ async function applyMacro(sv,t,m,force,who,text){
  const {norm}=await rich();
  const {fillMarkers}=await library();
  if(!force&&t.draft!=null&&norm(t.draft)!==norm(t.draft_base))return 'conflict';
- const d=await fillMarkers(sv.id,fill(m.body,greet(t)));
+ const d=await fillMarkers(sv.id,fillVariables(m.body,t,{who:greet(t)}));
  await q('update tickets set macro_id=$2,draft=$3,draft_base=$3,draft_html=null,status=case when status=$4 then $5 else status end where id=$1',[t.id,m.id,d,NEW,DRAFT]);
  await ev(sv.id,t.id,who,text||`Macro changée : ${m.name}`);
  return 'ok';
