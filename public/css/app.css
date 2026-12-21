@@ -17,6 +17,12 @@
  --ok:#4CAF50;--ko:#E0665E;--note:#283041;
  color-scheme:dark;
 }
+/* Mode sombre : texte sombre sur les fonds de couleur vive (le blanc n’atteint pas 4,5:1) */
+[data-theme=dark] .tag.late,
+[data-theme=dark] .tag.ok,
+[data-theme=dark] .notice.ko,
+[data-theme=dark] .toast.ko,
+[data-theme=dark] button.danger{color:var(--cr)}
 
 [hidden]{display:none!important}
 *{box-sizing:border-box}
