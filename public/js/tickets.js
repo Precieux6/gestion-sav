@@ -36,8 +36,8 @@ const depuis=iso=>{
 };
 
 // ---------- Liens et texte des messages ----------
-// Une URL est reconnue sous trois formes : <url> collée à un libellé, [url] entre crochets (éventuellement coupée
-// par un retour à la ligne, comme dans les courriels), ou url nue (coupée en fin de ligne après un tiret).
+// Les URL ne sont plus insérées dans le texte : elles sont remplacées par un repère « (lien n) »,
+// et listées sous le message, dans un bloc « Liens ». Le même traitement s’applique aux messages envoyés en HTML.
 const LINK_RE=/<\s*(https?:\/\/[^<>]*?)\s*>|\[\s*(https?:\/\/[^\[\]]*?)\s*\]|(https?:\/\/[^\s<>\[\]"']+(?:-\n[^\s<>\[\]"']+)*)/gi;
 const TRAIL=/[.,;:!?)\]>]+$/;
 const safeHttpUrl=u=>{
@@ -50,21 +50,25 @@ const shortUrl=u=>{
  const clean=u.replace(/^https?:\/\//i,'');
  return clean.length>48?`${clean.slice(0,30)}…${clean.slice(-12)}`:clean;
 };
-// Lien : le libellé (s’il existe) est le texte affiché, la cible reste l’URL complète.
-const anchor=(u,label)=>{
- const href=safeHttpUrl(u);
- if(!href)return esc(u);
- const txt=label?esc(label):esc(shortUrl(href));
- return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">${txt}</a>`;
-};
-// Texte sans lien : échappé, gras entre astérisques, retours à la ligne.
 const fmtText=s=>esc(s).replace(/\*([^*\n]{1,120})\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+const refMark=n=>`<span style="color:var(--or);font-weight:500">(lien ${n})</span>`;
 
-// Rendu complet d’un texte avec liens. Le libellé est la fin de la ligne qui précède l’URL entre chevrons ou crochets.
+// Une ponctuation de fin de phrase collée à un nom propre (« avance.Karelle ») est séparée sur une nouvelle ligne.
+const unglue=s=>String(s??'').split('\n')
+ .map(l=>l.replace(/([.!?…])(\p{Lu}[\p{Ll}'’-]+(?:\s+\p{Lu}[\p{Ll}'’-]+)?)\s*$/u,'$1\n\n$2'))
+ .join('\n');
+
+const linkItem=(href,label,n)=>`<div style="margin:2px 0"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">Lien ${n}${label?' · '+esc(label):' · '+esc(shortUrl(href))}</a></div>`;
+const linkBlock=links=>links.length
+ ?`<div class="mail-links" style="margin-top:10px;padding-top:6px;border-top:.5px dashed var(--line);font-size:13px"><p style="margin:0 0 4px;font-size:12px;font-weight:500;color:var(--m)">Liens</p>${links.map((l,i)=>linkItem(l.href,l.label,i+1)).join('')}</div>`
+ :'';
+
+// Texte avec liens : les URL sont retirées du texte, repérées par « (lien n) », et listées sous le message.
 export function renderMailText(raw){
  const s=String(raw??'').replace(/\r\n?/g,'\n');
  const re=new RegExp(LINK_RE.source,'gi');
  let out='',last=0,m;
+ const links=[];
  while((m=re.exec(s))){
   const wrapped=m[1]!==undefined||m[2]!==undefined;
   let url=(m[1]??m[2]??m[3]).replace(/\s+/g,'');
@@ -80,18 +84,23 @@ export function renderMailText(raw){
    const tail=pre.slice(nl+1).replace(/^[\s*•-]+|[\s*:]+$/g,'');
    if(tail){label=tail;pre=pre.slice(0,nl+1)}
   }
-  out+=fmtText(pre)+anchor(url,label);
+  out+=fmtText(pre);
+  const href=safeHttpUrl(url);
+  if(href){links.push({href,label});out+=refMark(links.length)}
+  else out+=esc(url);
   last=end;
   re.lastIndex=end;
  }
- return out+fmtText(s.slice(last));
+ out+=fmtText(s.slice(last));
+ return out+linkBlock(links);
 }
 // Conservé sous ce nom pour les notes, l’historique et le brouillon en attente.
 export const linkify=renderMailText;
 
-// Message sortant en HTML : les URL écrites en texte deviennent des liens cliquables.
-// Les liens déjà présents sont conservés ; seul le texte nu est transformé.
 const URL_IN_TEXT=/https?:\/\/[^\s<>"']+/gi;
+
+// Message envoyé en HTML : les URL écrites en texte deviennent des liens, puis tous les liens longs
+// sont remplacés par « (lien n) » et listés sous le message. Les liens courts (« Cliquez ici ») restent en place.
 function linkifyHtml(html){
  const doc=new DOMParser().parseFromString(`<body>${String(html??'')}</body>`,'text/html');
  const walk=node=>{
@@ -126,7 +135,21 @@ function linkifyHtml(html){
   }
  };
  walk(doc.body);
- return doc.body.innerHTML;
+
+ const links=[];
+ doc.body.querySelectorAll('a[href]').forEach(a=>{
+  const href=safeHttpUrl(a.getAttribute('href'));
+  if(!href)return;
+  const txt=(a.textContent||'').trim();
+  const urlLike=/^https?:\/\//i.test(txt);
+  if(!urlLike&&txt.length<=40)return; // lien court : reste en place
+  links.push({href,label:urlLike?'':txt.slice(0,60)});
+  a.textContent=`(lien ${links.length})`;
+  a.setAttribute('target','_blank');
+  a.setAttribute('rel','noopener noreferrer');
+  a.setAttribute('title',href);
+ });
+ return doc.body.innerHTML+linkBlock(links);
 }
 
 // Nettoyage esthétique des messages entrants en texte (citation repérée par « > » ou « a écrit : »).
@@ -150,8 +173,8 @@ function formatIncoming(raw,skipQuote=false){
    main.push(line);
   }
  }
- const cleanMain=main.join('\n').replace(/\[image:\s*[^\]]*\]/gi,'').trim();
- const cleanQuote=quoted.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+ const cleanMain=unglue(main.join('\n').replace(/\[image:\s*[^\]]*\]/gi,'').trim());
+ const cleanQuote=unglue(quoted.join('\n').replace(/\n{3,}/g,'\n\n').trim());
  let out=cleanMain?`<div class="mail-main">${renderMailText(cleanMain)}</div>`:'';
  if(cleanQuote&&!skipQuote){
   out+=`<details class="mail-quote"><summary>Afficher le message cité</summary><div class="mail-quote-body">${renderMailText(cleanQuote)}</div></details>`;
