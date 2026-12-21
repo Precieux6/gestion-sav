@@ -14,11 +14,11 @@
 .abs-st-ok{background:#E6F2E8;color:#1F5C2A}
 .abs-st-ko{background:#F9E1DE;color:#8A1F17}
 [data-theme=dark] .abs-st-pending{background:#43331A;color:#F4CC8A}
-[data-theme=dark] .abs-st-ok{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .abs-st-ok{background:#1F3A2B;color:#A9DDB8}
 [data-theme=dark] .abs-st-ko{background:#432220;color:#F2B8B1}
 .abs-note-ok{background:#E6F2E8;color:#1F5C2A}
 .abs-note-ko{background:#F9E1DE;color:#8A1F17}
-[data-theme=dark] .abs-note-ok{background:#1F3A26;color:#A6DDB2}
+[data-theme=dark] .abs-note-ok{background:#1F3A2B;color:#A9DDB8}
 [data-theme=dark] .abs-note-ko{background:#432220;color:#F2B8B1}
 .abs-note-ok small,.abs-note-ko small{color:inherit}
 
