@@ -2,6 +2,7 @@ import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {findDuplicate,whenLabel} from '../lib/duplicates.js';
 import {fillVariables} from '../lib/variables.js';
+import {splitQuote,quoteHtml} from '../lib/quote-text.js';
 
 // Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
 const rich=()=>import('../lib/rich.js');
@@ -227,14 +228,18 @@ async function detail(sv,t,reveal,who){
    const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
    const hide=masked&&m.direction==='in';
    const md=m.meta||{};
+   // Message reçu : la citation du message précédent est séparée du texte du client,
+   // y compris pour les messages déjà enregistrés. La base n’est pas modifiée.
+   const split=m.direction==='in'&&!hide&&!md.quote_html&&!m.body_html&&m.body_text?splitQuote(m.body_text):null;
+   const quote=md.quote_html||(split&&split.quote?quoteHtml(split.quote.slice(0,20000)):null);
+   const text=hide?null:(split?split.main:m.body_text);
    return {id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
-    text:hide?null:m.body_text,
+    text,
     html:m.direction==='in'?null:(m.body_html||null),
-    // Détails d’envoi des messages reçus (expéditeur, destinataires, transmission, appareil) et citation d’origine.
-    meta:m.direction==='in'&&!hide&&m.meta&&Object.keys(md).length
+    meta:m.direction==='in'&&!hide&&(Object.keys(md).length||quote)
      ?{from:md.from||null,to:md.to||null,cc:md.cc||null,forwarded_to:md.forwarded_to||null,device:md.device||null}
      :null,
-    quote_html:m.direction==='in'&&!hide?(md.quote_html||null):null,
+    quote_html:m.direction==='in'&&!hide?(quote||null):null,
     attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size,mime:a.mime})),
     hidden_att:hide?mine.length:0};
   });
