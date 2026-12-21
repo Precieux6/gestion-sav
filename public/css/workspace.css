@@ -6,7 +6,7 @@ Chargé après app.css. Toutes les couleurs viennent du thème existant (variabl
 aside{padding:18px 14px}
 
 /* Carte d’identité, en tête du menu */
-.idcard{background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:16px;padding:14px 14px 12px;box-shadow:0 14px 30px -22px rgba(59,42,32,.35);display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
+.idcard{background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:16px;padding:14px 14px 12px;box-shadow:0 14px 30px -22px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
 .id-head{display:flex;align-items:center;gap:12px;background:none;color:inherit;border:0;padding:0;text-align:left;width:100%;white-space:normal;cursor:pointer}
 .idcard button:hover:not(:disabled){transform:none;filter:none}
 .id-av{width:52px;height:52px;border-radius:12px;object-fit:cover;border:2px solid var(--or);flex:0 0 auto}
@@ -30,7 +30,7 @@ aside{padding:18px 14px}
 .mac-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:14px;align-items:start}
 .mac-list{display:flex;flex-direction:column;gap:6px;padding:12px;position:sticky;top:72px;max-height:calc(100vh - 110px);overflow:auto}
 .mac-new{width:100%;margin-bottom:6px;height:38px}
-.mac-new.on{background:var(--or);color:#fff;border-color:var(--or)}
+.mac-new.on{background:var(--or);color:var(--cr);border-color:var(--or)}
 .mac-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;text-align:left;background:transparent;color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:10px 12px;white-space:normal}
 .mac-item:hover:not(:disabled){background:var(--card2);transform:none;filter:none}
 .mac-item.on{background:var(--card2);border-color:var(--or)}
@@ -40,7 +40,8 @@ aside{padding:18px 14px}
 .mac-editor{min-width:0}
 .mac-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .mac-head h3{margin:0;font-size:17px}
-.mac-state{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--ok);color:#fff}
+/* Texte sombre sur le fond vert en mode sombre : le blanc n’atteindrait pas 4,5:1 */
+.mac-state{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--ok);color:var(--cr)}
 .mac-state.off{background:var(--card2);color:var(--m)}
 .mac-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
 .mac-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
@@ -82,11 +83,13 @@ aside{padding:18px 14px}
 .mail-quote{margin-top:10px;border-top:.5px dashed var(--line);padding-top:8px}
 .mail-quote summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--m);background:var(--card2);border:.5px solid var(--line);border-radius:999px;padding:4px 10px;user-select:none}
 .mail-quote summary:hover{color:var(--tx);border-color:var(--or)}
-.mail-quote-body{margin-top:8px;padding:10px 12px;border-left:2px solid var(--or);background:rgba(255,255,255,.35);border-radius:0 8px 8px 0;font-size:13px;line-height:1.5;color:var(--m);overflow-wrap:anywhere}
+/* Fond sur la surface de la carte : une teinte claire translucide ne se lit plus en mode sombre */
+.mail-quote-body{margin-top:8px;padding:10px 12px;border-left:2px solid var(--or);background:var(--card2);border-radius:0 8px 8px 0;font-size:13px;line-height:1.5;color:var(--m);overflow-wrap:anywhere}
 .mail-quote-body strong{color:var(--tx);font-weight:600}
 
-/* Signature en bas des messages support et boutons d’édition */
-.mail-sig{margin-top:8px;padding-top:6px;border-top:.5px solid rgba(255,255,255,.18);font-size:12px;opacity:.9}
+/* Signature en bas des messages support et boutons d’édition.
+   Le filet reprend la couleur du texte : il reste visible sur une bulle claire comme sombre. */
+.mail-sig{margin-top:8px;padding-top:6px;border-top:.5px solid color-mix(in srgb,currentColor 25%,transparent);font-size:12px;opacity:.9}
 .fb{font-style:normal}
 
 /* Sur tablette : la liste passe au-dessus de l’éditeur, en lignes */
