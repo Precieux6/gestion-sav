@@ -63,6 +63,8 @@ export function buildVars(input){
   '--orb':light['--orb'],
   '--in':'#111520'
  };
+ return {light,dark};
+}
 
 // Contrôle d’un thème saisi. Tout ou rien : une seule couleur invalide refuse l’ensemble.
 export function checkTheme(input){
