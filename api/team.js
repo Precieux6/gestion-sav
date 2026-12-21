@@ -12,7 +12,8 @@ const MODULES={
  'absences':()=>import('../lib/absences.js'),
  'kb-import':()=>import('../lib/kb-import.js'),
  'transfert':()=>import('../lib/transfer.js'),
- 'push':()=>import('../lib/push-api.js')
+ 'push':()=>import('../lib/push-api.js'),
+ 'sensible':()=>import('../lib/sensitive.js')
 };
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
