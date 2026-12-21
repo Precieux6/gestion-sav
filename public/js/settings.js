@@ -239,7 +239,7 @@ reg.act.purgeC=async()=>{
  return load();
 };
 
-// Journal : 30 événements par page. Conservé 7 jours, puis supprimé automatiquement.
+// Journal : 30 événements par page. Sujets des messages masqués après 7 jours, conservation 12 mois.
 let JPAGE=1;
 const jPager=(page,pages)=>{
  if(pages<=1)return '';
@@ -266,7 +266,7 @@ reg.views.journal=async()=>{
  const from=d.total?((d.page-1)*d.page_size+1):0;
  const to=Math.min(d.page*d.page_size,d.total);
  return `<h1>Journal</h1>
- <p class="m">Les événements sont conservés 7 jours, puis supprimés automatiquement.</p>
+ <p class="m">Les événements sont conservés 12 mois. Au-delà de 7 jours, le sujet des messages n’y figure plus.</p>
  <div class="acts"><a class="btn" href="/api/admin?view=journal&format=csv">Exporter le journal (CSV)</a></div>
  <div class="card">${rows}</div>
  ${d.total?`<p class="rt-count">${from} à ${to} sur ${d.total} élément(s)</p>`:''}
