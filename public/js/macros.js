@@ -22,6 +22,8 @@ const fmtKo=n=>n<1048576?Math.max(1,Math.round(n/1024))+' Ko':(n/1048576).toFixe
 
 // Onglet affiché, et macro sélectionnée : un identifiant, 'new' pour la création, null pour la première macro.
 let TAB='macros',SEL=null;
+// Étiquette en cours de modification (son nom actuel), ou null.
+let LABEL_EDIT=null;
 
 function pick(macros){
  if(SEL==='new')return 'new';
@@ -151,6 +153,19 @@ document.addEventListener('input',e=>{
  if(out)out.textContent=el.value.trim()?baseShortcut(el.value):'';
 });
 
+// Dans une étiquette en cours de modification : Entrée enregistre, Échap annule.
+document.addEventListener('keydown',e=>{
+ const el=e.target;
+ if(!el.matches||!el.matches('input[data-edit]'))return;
+ if(e.key==='Enter'){
+  e.preventDefault();
+  document.querySelector(`[data-a="labelSave"][data-i="${el.dataset.edit}"]`)?.click();
+ }else if(e.key==='Escape'){
+  e.preventDefault();
+  document.querySelector('[data-a="labelCancel"]')?.click();
+ }
+});
+
 reg.act.macTab=el=>{TAB=el.dataset.k;return load()};
 reg.act.macSel=el=>{SEL=el.dataset.id==='new'?'new':Number(el.dataset.id);return load()};
 
@@ -220,18 +235,59 @@ reg.act.libDel=async el=>{
  return load();
 };
 
+// ---------- Étiquettes : ajout, modification sur place, suppression ----------
 reg.views.etiq=async()=>{
  const d=await api('labels');
+ const rows=d.labels.map((l,i)=>LABEL_EDIT===l
+  ?`<div class="row static">
+    <div class="grow0"><input id="le-${i}" data-edit="${i}" value="${esc(l)}" maxlength="20" aria-label="Nouveau nom de l’étiquette"></div>
+    <div class="tags">
+     <button data-a="labelSave" data-i="${i}" data-l="${esc(l)}">Enregistrer</button>
+     <button class="g" data-a="labelCancel">Annuler</button>
+    </div>
+   </div>`
+  :`<div class="row static">
+    <span>${esc(l)}</span>
+    <div class="tags">
+     <button class="g" data-a="labelEdit" data-l="${esc(l)}">Modifier</button>
+     <button class="g" data-a="labelDel" data-l="${esc(l)}">Supprimer</button>
+    </div>
+   </div>`).join('')||'<p class="m">Aucune étiquette.</p>';
+
+ // Après l’affichage du champ de modification, le curseur se place dedans.
+ if(LABEL_EDIT!==null)setTimeout(()=>{const f=document.querySelector('input[data-edit]');if(f){f.focus();f.select()}},0);
+
  return `<h1>Étiquettes</h1><div class="card"><p class="sec">Vos étiquettes</p>
- ${d.labels.map(l=>`<div class="row static"><span>${esc(l)}</span>${isOwner()?`<button class="g" data-a="labelDel" data-l="${esc(l)}">Supprimer</button>`:''}</div>`).join('')||'<p class="m">Aucune étiquette.</p>'}
- <div class="acts"><input id="nl" placeholder="Nouvelle étiquette"><button data-a="labelAdd">Ajouter</button></div></div>`;
+ ${rows}
+ <div class="acts"><input id="nl" placeholder="Nouvelle étiquette" maxlength="20"><button data-a="labelAdd">Ajouter</button></div></div>`;
 };
+
 reg.act.labelAdd=async()=>{
- try{await api('labels?action=add',{body:{label:$('#nl').value.trim()}});say('Étiquette ajoutée.')}
+ const v=($('#nl')?.value||'').trim();
+ if(!v){say('Saisissez un nom d’étiquette.',false);return load()}
+ try{await api('labels?action=add',{body:{label:v}});say('Étiquette ajoutée.')}
  catch(e){say(e.message,false)}
  return load();
 };
+
+reg.act.labelEdit=el=>{LABEL_EDIT=el.dataset.l;return load()};
+reg.act.labelCancel=()=>{LABEL_EDIT=null;return load()};
+
+reg.act.labelSave=async el=>{
+ const old=el.dataset.l;
+ const nw=(document.getElementById('le-'+el.dataset.i)?.value||'').trim();
+ if(!nw){say('Le nom ne peut pas être vide.',false);return load()}
+ if(nw===old){LABEL_EDIT=null;return load()}
+ try{
+  await api('labels?action=rename',{body:{label:old,to:nw}});
+  LABEL_EDIT=null;
+  say('Étiquette modifiée sur tous les tickets.');
+ }catch(e){say(e.message,false)}
+ return load();
+};
+
 reg.act.labelDel=async el=>{
+ if(!confirm(`Supprimer l’étiquette « ${el.dataset.l} » ? Elle sera retirée de tous les tickets qui la portent.`))return load();
  try{await api('labels?action=remove',{body:{label:el.dataset.l}});say('Étiquette supprimée.')}
  catch(e){say(e.message,false)}
  return load();
