@@ -11,7 +11,8 @@ export const config={api:{bodyParser:{sizeLimit:'4mb'}}};
 const MODULES={
  'absences':()=>import('../lib/absences.js'),
  'kb-import':()=>import('../lib/kb-import.js'),
- 'transfert':()=>import('../lib/transfer.js')
+ 'transfert':()=>import('../lib/transfer.js'),
+ 'push':()=>import('../lib/push-api.js')
 };
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
