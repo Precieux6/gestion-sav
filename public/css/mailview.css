@@ -69,16 +69,17 @@
  .rw .bub{width:min(calc(100% - 70px),600px)}
 }
 
-/* Téléphone : espace de 24 px, avatar de 32 px, cercles plus petits */
+/* Téléphone : la bulle occupe toute la largeur disponible.
+   Les avatars et les petites bulles de pensée sont masqués pour libérer la place ;
+   le nom de l’auteur reste affiché dans la bulle. */
 @media (max-width:640px){
- .rw{gap:24px;margin:8px 0 18px}
- .msg-av{flex-basis:32px;width:32px;height:32px}
- .rw .bub{width:calc(100% - 56px)}
- .rw.l .bub::before{width:6px;height:6px;left:-8px;bottom:13px}
- .rw.l .bub::after{width:4px;height:4px;left:-17px;bottom:14px}
- .rw.r .bub::before{width:6px;height:6px;right:-8px;bottom:13px}
- .rw.r .bub::after{width:4px;height:4px;right:-17px;bottom:14px}
- .bub .att-thumb{width:100%}
+ .rw{gap:0;margin:8px 0 16px}
+ .msg-av{display:none}
+ .rw .bub{width:100%;max-width:100%;padding:10px 12px}
+ .rw .bub::before,
+ .rw .bub::after{display:none}
+ .card:has(.rw){padding:10px 8px}
  .bub .quote-frame{border-radius:8px}
+ .bub .att-thumb{width:100%}
  .prev-frame{height:70vh;min-height:300px}
 }
