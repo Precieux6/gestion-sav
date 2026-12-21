@@ -2,7 +2,7 @@ import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {findDuplicate,whenLabel} from '../lib/duplicates.js';
 import {fillVariables} from '../lib/variables.js';
-import {splitQuote,quoteHtml,restructureQuoteHtml,structureBody} from '../lib/quote-text.js';
+import {splitIncoming,quoteHtml,restructureQuoteHtml,structureBody} from '../lib/quote-text.js';
 
 // Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
 const rich=()=>import('../lib/rich.js');
@@ -230,7 +230,7 @@ async function detail(sv,t,reveal,who){
    const md=m.meta||{};
    // Message reçu : la citation du message précédent est séparée du texte du client,
    // y compris pour les messages déjà enregistrés. La base n’est pas modifiée.
-   const split=m.direction==='in'&&!hide&&!md.quote_html&&!m.body_html&&m.body_text?splitQuote(m.body_text):null;
+   const split=m.direction==='in'&&!hide&&!m.body_html&&m.body_text?splitIncoming(m.body_text,md.quote_html):null;
    const quote=md.quote_html?restructureQuoteHtml(md.quote_html):(split&&split.quote?quoteHtml(split.quote.slice(0,20000)):null);
    const raw=split?split.main:m.body_text;
    const text=hide?null:(m.direction==='in'&&!m.body_html?structureBody(raw):raw);
