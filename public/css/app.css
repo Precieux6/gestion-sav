@@ -10,10 +10,11 @@
  --tx:#3B2A20;--m:#7A6252;--br:#6B4A36;--cr:#FFF8EE;--or:#E8702A;--orb:#B2501A;--in:#FFFFFF;
  --ok:#2E7D32;--ko:#B3261E;--note:#FFF1D6;color-scheme:light;
 }
+/* Mode sombre : palette A « Ardoise neutre » (froide, sans teinte chaude dominante) */
 [data-theme=dark]{
- --bg:#1F1713;--card:#2A201A;--card2:#35291F;--cl:#4A3828;--line:#4A3A2E;
- --tx:#F1E6D8;--m:#B9A38F;--br:#E6C9A8;--cr:#2A201A;--in:#35291F;--note:#3A2C1C;
- --orb:#B2501A;
+ --bg:#14181F;--card:#1E2430;--card2:#283041;--cl:#2E3749;--line:#343E52;
+ --tx:#E8ECF2;--m:#A3AEC2;--br:#C9D3E3;--cr:#14181F;--or:#F07A35;--orb:#B2501A;--in:#111520;
+ --ok:#4CAF50;--ko:#E0665E;--note:#283041;
  color-scheme:dark;
 }
 
@@ -51,7 +52,7 @@ aside#side{grid-column:1;grid-row:1;background:var(--card2);padding:18px 14px;di
 .wrap.wide{max-width:1500px}
 
 /* ---------- Carte d’identité ---------- */
-.idcard{background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 14px 30px -22px rgba(59,42,32,.35);display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
+.idcard{background:var(--card);color:var(--tx);border:.5px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 14px 30px -22px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
 .id-head{display:flex;align-items:center;gap:12px;background:none;color:inherit;border:0;padding:0;text-align:left;width:100%;white-space:normal;cursor:pointer}
 .idcard button:hover:not(:disabled){transform:none;filter:none}
 .id-av{width:52px;height:52px;border-radius:12px;object-fit:cover;border:2px solid var(--or);flex:0 0 auto}
@@ -159,14 +160,14 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .bub a:hover,.hmsg a:hover,.note a:hover{opacity:.8}
 .clip:not(.open){max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
 /* Bouton « Voir la suite » : lisible sur les bulles claires (client) et foncées (équipe) */
-.more{display:inline-block;margin-top:6px;font-size:12px;padding:4px 12px;height:auto;background:var(--card);color:var(--br);border:.5px solid var(--br);box-shadow:0 1px 2px rgba(59,42,32,.15)}
+.more{display:inline-block;margin-top:6px;font-size:12px;padding:4px 12px;height:auto;background:var(--card);color:var(--br);border:.5px solid var(--br);box-shadow:0 1px 2px rgba(0,0,0,.2)}
 .bt .more{background:var(--cr);color:var(--br);border-color:var(--cr)}
 .more:hover:not(:disabled){filter:none;background:var(--card2)}
 .bt .more:hover:not(:disabled){background:#fff}
 
 /* ---------- Volet de l’historique du client ---------- */
-.hist-back{position:fixed;inset:0;background:rgba(59,42,32,.35);z-index:19;animation:fade .2s ease both}
-.hist-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--card);border-left:.5px solid var(--line);z-index:20;display:flex;flex-direction:column;box-shadow:-18px 0 40px -24px rgba(59,42,32,.5);animation:slide .25s ease both}
+.hist-back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:19;animation:fade .2s ease both}
+.hist-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--card);border-left:.5px solid var(--line);z-index:20;display:flex;flex-direction:column;box-shadow:-18px 0 40px -24px rgba(0,0,0,.6);animation:slide .25s ease both}
 .hist-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:.5px solid var(--line)}
 .hist-body{overflow:auto;padding:14px 18px;flex:1;min-height:0}
 .hx summary{display:flex;flex-wrap:wrap;gap:6px;align-items:center;overflow-wrap:anywhere}
@@ -184,7 +185,7 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.6;display:blo
 .sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--card)}
 .emo{display:flex;flex-wrap:wrap;gap:4px;padding:10px;background:var(--card2);border-radius:12px;margin:8px 0;max-height:160px;overflow:auto}
 .eb{font-size:18px;padding:3px 7px}
-.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:break-word;word-break:normal;white-space:pre-wrap}
+.editor{min-height:150px;max-height:440px;overflow:auto;background:var(--in);border:.5px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.6;outline:none;overflow-wrap:break-word;word-break:normal;white-space:pre-wrap;color:var(--tx)}
 .editor:focus{border-color:var(--or)}
 .editor:empty::before{content:attr(data-ph);color:var(--m)}
 .editor h3,.rich h3{margin:8px 0 4px}
@@ -262,15 +263,16 @@ button.att:hover:not(:disabled){background:var(--orb);color:#fff;border-color:va
 .auth-brand img{display:block;margin:0 auto 8px;filter:drop-shadow(0 6px 10px rgba(232,112,42,.25))}
 .auth-brand h1{margin:0 0 2px;font-size:22px;text-align:center}
 .auth-brand p{margin:0;color:var(--m);font-size:13px}
-.auth-card{padding:22px;box-shadow:0 18px 40px -22px rgba(59,42,32,.45);display:flex;flex-direction:column;gap:10px}
+.auth-card{padding:22px;box-shadow:0 18px 40px -22px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:10px}
 .auth input{padding:11px 12px;width:100%}
 .auth button{width:100%}
 .auth-foot{text-align:center;font-size:12px;color:var(--m);margin-top:14px}
 .auth-foot a{color:var(--m)}
 body{background:radial-gradient(1100px 560px at 8% -12%,#FBE3C8 0,transparent 60%),radial-gradient(900px 520px at 108% 108%,#E9D9C0 0,transparent 60%),var(--bg);background-attachment:fixed}
+[data-theme=dark] body{background:var(--bg)}
 
 /* ---------- Modales, détails ---------- */
-.overlay{position:fixed;inset:0;background:rgba(59,42,32,.3);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
 .mbox{background:var(--card);border:.5px solid var(--line);border-radius:14px;width:100%;max-width:520px;max-height:92vh;display:flex;flex-direction:column}
 .mbody{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .mfoot{padding:14px 20px;border-top:.5px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
@@ -279,7 +281,7 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 
 /* ---------- Notifications éphémères ---------- */
 .toast-wrap{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:calc(100vw - 32px)}
-.toast{background:var(--br);color:var(--cr);padding:11px 16px;border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.4);animation:rise .3s ease both;max-width:340px;font-size:13px}
+.toast{background:var(--br);color:var(--cr);padding:11px 16px;border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);animation:rise .3s ease both;max-width:340px;font-size:13px}
 .toast.ko{background:var(--ko);color:#fff}
 
 /* ---------- Animations ---------- */
@@ -295,9 +297,9 @@ summary{cursor:pointer;overflow-wrap:anywhere}
 /* Tablette et petit ordinateur : menu en tiroir, barre en haut, contenu pleine largeur */
 @media (max-width:1099px){
  .app{grid-template-columns:minmax(0,1fr)}
- aside#side{position:fixed;top:0;left:0;bottom:0;width:min(308px,86vw);height:100vh;height:100dvh;z-index:30;transform:translateX(-104%);visibility:hidden;transition:transform .26s ease,visibility .26s;box-shadow:18px 0 40px -18px rgba(59,42,32,.45);border-right:0}
+ aside#side{position:fixed;top:0;left:0;bottom:0;width:min(308px,86vw);height:100vh;height:100dvh;z-index:30;transform:translateX(-104%);visibility:hidden;transition:transform .26s ease,visibility .26s;box-shadow:18px 0 40px -18px rgba(0,0,0,.6);border-right:0}
  .app.menu-open aside#side{transform:none;visibility:visible}
- .app.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(59,42,32,.35);z-index:25;animation:fade .2s ease both}
+ .app.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:25;animation:fade .2s ease both}
  .main{grid-column:1;grid-row:1}
  .mobbar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:12;padding:10px 18px;background:var(--card2);border-bottom:.5px solid var(--line)}
  .mobbar .brand{padding:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
