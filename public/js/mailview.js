@@ -1,32 +1,36 @@
 // Citation d’origine d’un message reçu : courriel HTML affiché dans un cadre isolé, à la largeur de la bulle.
-// Avant affichage, le HTML est nettoyé dans le navigateur : largeurs et hauteurs fixes, marges horizontales,
-// retraits empilés et blocs vides imposés par l’expéditeur sont retirés. Le cadre se recalcule à chaque changement de taille.
+// Avant affichage, le HTML est nettoyé dans le navigateur : tailles de police, largeurs fixes, marges, retraits,
+// flottants et blocs vides imposés par l’expéditeur sont retirés. Le cadre se recalcule à chaque changement de taille.
 // Le cadre n’est créé qu’à l’ouverture de la citation.
 import {esc} from './core.js';
 
-// Propriétés de style qui fixent la mise en page de l’expéditeur : elles sont retirées.
+// Propriétés de style qui fixent la mise en page ou la taille du texte de l’expéditeur : elles sont retirées.
 const DROP_PROPS=new Set([
  'width','min-width','max-width','height','min-height','max-height',
  'position','float','left','right','overflow','overflow-x','overflow-y','white-space',
- 'margin-left','margin-right','padding-left','padding-right','text-indent'
+ 'margin','margin-left','margin-right','padding','padding-left','padding-right','padding-top','padding-bottom',
+ 'text-indent','font-size','font','letter-spacing'
 ]);
 
 // Balises dont les dimensions et l’alignement d’origine sont retirés.
-const SIZED_TAGS=new Set(['TABLE','TD','TH','TR','IMG','DIV','COL','HR','SPAN','P']);
+const SIZED_TAGS=new Set(['TABLE','TD','TH','TR','IMG','DIV','COL','HR','SPAN','P','CENTER','FONT','SECTION','ARTICLE','H1','H2','H3','H4','H5','H6']);
 
 const FRAME_CSS=`
 html{margin:0;padding:0;background:#fff}
-body{margin:0;padding:12px 14px;box-sizing:border-box;width:100%;max-width:100%;overflow-x:auto;background:#fff;color:#222;font:14px/1.5 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word}
+body{margin:0;padding:8px 10px;box-sizing:border-box;width:100%;max-width:100%;overflow-x:hidden;background:#fff;color:#222;font:14px/1.5 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word}
+body *{box-sizing:border-box;max-width:100%!important;min-width:0!important;float:none!important}
+body div,body p,body span,body td,body th,body center,body section,body article{margin-left:0!important;margin-right:0!important;padding-left:0!important;padding-right:0!important}
+table{width:100%!important;border-collapse:collapse}
+td,th{width:auto!important;vertical-align:top}
 a{color:#1a6fb5}
-img,video,iframe{max-width:100%!important;height:auto!important}
-table{max-width:100%!important;width:auto!important;border-collapse:collapse}
-td,th{max-width:100%}
+img{max-width:100%!important;height:auto!important}
 pre,code{white-space:pre-wrap!important;overflow-wrap:anywhere}
 `;
 
 const frameDoc=body=>`<!doctype html><html lang="fr"><head><meta charset="utf-8"><base target="_blank"><style>${FRAME_CSS}</style></head><body>${body}</body></html>`;
 
-// Retire les propriétés de style qui fixent la largeur, la hauteur ou les retraits. Le reste est conservé.
+// Retire les propriétés de style qui fixent la largeur, la hauteur, les retraits ou la taille du texte.
+// Le reste (couleur, gras, italique, soulignement, alignement, bordures) est conservé.
 function cleanStyle(style){
  return String(style||'').split(';')
   .map(d=>{
@@ -42,7 +46,7 @@ function cleanStyle(style){
 }
 
 // Nettoyage du HTML d’une citation pour l’affichage dans le cadre. Le HTML est déjà filtré côté serveur (liste blanche) ;
-// ici on ne fait que retirer ce qui fixe la mise en page.
+// ici on retire ce qui fixe la mise en page sur petit écran.
 export function cleanFrameHtml(h){
  const doc=new DOMParser().parseFromString(`<body>${String(h??'')}</body>`,'text/html');
  const root=doc.body;
@@ -50,7 +54,7 @@ export function cleanFrameHtml(h){
  root.querySelectorAll('*').forEach(el=>{
   const tag=el.tagName;
   if(SIZED_TAGS.has(tag)){
-   for(const a of ['width','height','align','valign','bgcolor'])el.removeAttribute(a);
+   for(const a of ['width','height','align','valign','bgcolor','size','face','cellpadding','cellspacing','border'])el.removeAttribute(a);
   }
   let st=cleanStyle(el.getAttribute('style'));
   // Citation imbriquée : retrait réduit et fixe, au lieu de marges qui s’additionnent.
