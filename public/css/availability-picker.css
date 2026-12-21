@@ -2,6 +2,8 @@
 :root {
   --sav-bg-card: #f6efe4;
   --sav-bg-surface: #efe5d5;
+  --sav-bg-chip: #fffaf2;
+  --sav-input: #ffffff;
   --sav-border: #dccab2;
   --sav-ink: #3a291d;
   --sav-muted: #7a6452;
@@ -9,8 +11,30 @@
   --sav-accent-hover: #7f3912;
   --sav-accent-soft: rgba(156, 74, 26, 0.14);
   --sav-range-bg: rgba(156, 74, 26, 0.22);
+  --sav-on-accent: #ffffff;
   --sav-ok-bg: #e9f3ea;
   --sav-ok-ink: #255c32;
+  --sav-ok-border: rgba(37, 92, 50, 0.22);
+}
+
+/* Mode sombre : palette A « Ardoise neutre ».
+   Déclaré après :root, même élément (html) : ces valeurs l’emportent. */
+[data-theme=dark] {
+  --sav-bg-card: #1e2430;
+  --sav-bg-surface: #283041;
+  --sav-bg-chip: #283041;
+  --sav-input: #111520;
+  --sav-border: #343e52;
+  --sav-ink: #e8ecf2;
+  --sav-muted: #a3aec2;
+  --sav-accent: #f07a35;
+  --sav-accent-hover: #f4905a;
+  --sav-accent-soft: rgba(240, 122, 53, 0.16);
+  --sav-range-bg: rgba(240, 122, 53, 0.26);
+  --sav-on-accent: #14181f;
+  --sav-ok-bg: #1f3a2b;
+  --sav-ok-ink: #a9ddb8;
+  --sav-ok-border: rgba(169, 221, 184, 0.25);
 }
 
 .sav-avail-shell {
@@ -72,7 +96,7 @@
 
 .sav-mode-btn[aria-pressed="true"] {
   background: var(--sav-accent);
-  color: #fff;
+  color: var(--sav-on-accent);
 }
 
 .sav-quick-bar {
@@ -84,7 +108,7 @@
 
 .sav-chip-btn {
   border: 1px solid var(--sav-border);
-  background: #fffaf2;
+  background: var(--sav-bg-chip);
   color: var(--sav-ink);
   padding: 6px 11px;
   border-radius: 999px;
@@ -113,7 +137,7 @@
 
 .sav-nav-btn {
   border: 1px solid var(--sav-border);
-  background: #fffaf2;
+  background: var(--sav-bg-chip);
   color: var(--sav-ink);
   width: 34px;
   height: 34px;
@@ -139,7 +163,7 @@
 .sav-day-btn {
   position: relative;
   border: 1px solid transparent;
-  background: #fffaf2;
+  background: var(--sav-bg-chip);
   color: var(--sav-ink);
   border-radius: 10px;
   min-height: 44px;
@@ -184,7 +208,7 @@
 .sav-day-btn.is-start,
 .sav-day-btn.is-end {
   background: var(--sav-accent);
-  color: #fff;
+  color: var(--sav-on-accent);
   border-color: var(--sav-accent);
 }
 
@@ -197,7 +221,7 @@
 
 .sav-slot-btn {
   border: 1px solid var(--sav-border);
-  background: #fffaf2;
+  background: var(--sav-bg-chip);
   color: var(--sav-ink);
   padding: 9px 10px;
   border-radius: 9px;
@@ -208,7 +232,7 @@
 
 .sav-slot-btn.is-selected {
   background: var(--sav-accent);
-  color: #fff;
+  color: var(--sav-on-accent);
   border-color: var(--sav-accent);
 }
 
@@ -222,7 +246,7 @@
 
 .sav-time-input {
   border: 1px solid var(--sav-border);
-  background: #fff;
+  background: var(--sav-input);
   color: var(--sav-ink);
   border-radius: 8px;
   padding: 7px 10px;
@@ -237,7 +261,7 @@
   gap: 12px;
   background: var(--sav-ok-bg);
   color: var(--sav-ok-ink);
-  border: 1px solid rgba(37, 92, 50, 0.22);
+  border: 1px solid var(--sav-ok-border);
   border-radius: 12px;
   padding: 12px 14px;
   font-size: 0.9rem;
@@ -247,7 +271,7 @@
 .sav-apply-btn {
   border: 0;
   background: var(--sav-accent);
-  color: #fff;
+  color: var(--sav-on-accent);
   padding: 9px 15px;
   border-radius: 9px;
   font-size: 0.88rem;
