@@ -3,7 +3,8 @@
 // une saisie en cours (champ, éditeur, fenêtre) reporte la mise à jour au passage suivant.
 import {S,api} from './core.js';
 
-const EVERY=60000;          // intervalle entre deux passages
+// Intervalle entre deux passages : 120 secondes. Le compteur reste à jour, sans solliciter le serveur en continu.
+const EVERY=120000;
 let timer=null,busy=false;
 
 // Éléments à mettre à jour : une étiquette « data-cnt » par compteur (open, waiting, reminders).
