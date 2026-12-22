@@ -33,6 +33,8 @@ const B64=/^[A-Za-z0-9+/=\s]+$/;
 // Types affichables dans le navigateur. Tout autre type reste un téléchargement forcé.
 const SAFE_EXT={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.pdf':'application/pdf'};
 const SAFE_MIME=new Set(Object.values(SAFE_EXT));
+// Politique appliquée à toute réponse affichée en ligne : aucun script, aucune ressource externe.
+const INLINE_CSP="sandbox; default-src 'none'";
 function safeType(a){
  const m=String(a.mime||'').toLowerCase();
  if(SAFE_MIME.has(m))return m;
@@ -151,6 +153,8 @@ export default async function h(req,res){
  }
 }
 
+// Pièce jointe : affichage en ligne uniquement pour les types de SAFE_EXT, avec une politique sandbox.
+// Tout le reste est téléchargé. Le type renvoyé est toujours celui de la liste blanche, jamais celui annoncé par le client.
 async function downloadAttachment(sv,t,attId,reveal,inline,res){
  const a=(await q(
   'select filename,mime,data,kind,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and service_id=$3',
@@ -161,9 +165,11 @@ async function downloadAttachment(sv,t,attId,reveal,inline,res){
  try{buf=await loadAtt(a)}
  catch(e){return storageError(res,e)}
  const st=inline?safeType(a):null;
- res.setHeader('Content-Type',st||a.mime||'application/octet-stream');
+ res.setHeader('Content-Type',st||'application/octet-stream');
  res.setHeader('Content-Disposition',`${st?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
  res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('Cache-Control','private, no-store');
+ if(st)res.setHeader('Content-Security-Policy',INLINE_CSP);
  return res.send(buf);
 }
 
