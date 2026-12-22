@@ -7,6 +7,7 @@ import {sendSystem} from '../lib/mail.js';
 import {cleanSlug,slugError} from '../lib/slug.js';
 import {seedMacros} from './macros.js';
 import {submitSurvey,RATING_MIN,RATING_MAX,COMMENT_MAX} from '../lib/survey.js';
+import {clientIp} from '../lib/client-ip.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad=(res,c,m)=>res.status(c).json({error:m});
@@ -15,6 +16,11 @@ const link=(k,t)=>`${APP()}/#${k}=${t}`;
 const okPw=p=>String(p||'').length>=10;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const emailOf=s=>String(s||'').trim().toLowerCase();
+
+// Limites de connexion : par adresse e-mail (8 échecs) et par adresse IP (40 échecs), sur 15 minutes.
+const LOGIN_MAX_EMAIL=8;
+const LOGIN_MAX_IP=40;
+const LOGIN_WINDOW="interval '15 minutes'";
 
 // Compte vérifié en base (et non dans le jeton, qui reste valable 7 jours même après un retrait de l’équipe).
 async function activeUser(req,res){
@@ -65,7 +71,8 @@ export default async function h(req,res){
 
   if(post&&a==='register'){
    if(process.env.SIGNUP_MODE==='open'){
-    const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'?';
+    // Adresse IP fiable (voir lib/client-ip.js) : un en-tête envoyé par le client ne peut plus contourner la limite.
+    const ip=clientIp(req);
     const r=(await q("select count(*)::int n,count(*) filter (where ip=$1)::int m from signup_log where at>now()-interval '24 hours'",[ip])).rows[0];
     if(r.m>=3||r.n>=(+process.env.MAX_SIGNUPS_PER_DAY||10))return bad(res,429,'Trop de créations d’espace aujourd’hui. Réessayez demain ou contactez l’éditeur.');
     await q('insert into signup_log(ip) values($1)',[ip]);
@@ -134,13 +141,15 @@ export default async function h(req,res){
   }
 
   if(post&&a==='login'){
-   const email=emailOf(b.email);
-   if((await q("select count(*)::int n from login_fail where email=$1 and at>now()-interval '15 minutes'",[email])).rows[0].n>=8)
+   const email=emailOf(b.email),ip=clientIp(req);
+   if((await q(`select count(*)::int n from login_fail where email=$1 and at>now()-${LOGIN_WINDOW}`,[email])).rows[0].n>=LOGIN_MAX_EMAIL)
     return bad(res,429,'Trop de tentatives. Réessayez dans 15 minutes.');
+   if((await q(`select count(*)::int n from login_fail where ip=$1 and at>now()-${LOGIN_WINDOW}`,[ip])).rows[0].n>=LOGIN_MAX_IP)
+    return bad(res,429,'Trop de tentatives depuis cette connexion. Réessayez dans 15 minutes.');
    const rows=(await q('select * from users where email=$1 order by created_at',[email])).rows;
    const ref=rows[0];
    if(!ref||!(await bcrypt.compare(String(b.password||''),ref.pass_hash))){
-    await q('insert into login_fail(email) values($1)',[email]);
+    await q('insert into login_fail(email,ip) values($1,$2)',[email,ip]);
     return bad(res,401,'Identifiants incorrects.');
    }
    const active=rows.filter(u=>u.verified&&!u.removed_at);
