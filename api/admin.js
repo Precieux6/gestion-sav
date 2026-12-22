@@ -12,6 +12,7 @@ const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
 
 // Éléments qui attendent une décision ou une relance. Les rôles n’en voient pas les mêmes.
+// Utilisé par la liste « Relances » : tous les éléments, avec leur détail.
 async function relances(sv,me){
  const out=[];
  if(me.role==='owner'){
@@ -34,14 +35,31 @@ async function relances(sv,me){
  return out;
 }
 
+// Nombre d’éléments à relancer, en une seule requête agrégée. Mêmes règles que relances(), sans le détail.
+// Le propriétaire compte tous les éléments ; l’agent ne compte que ses propres demandes.
+async function countReminders(sv,me){
+ const owner=me.role==='owner';
+ const params=owner?[sv.id,DRAFT,SENT]:[sv.id,SENT,me.id];
+ const sql=owner
+  ?`select
+     (select count(*) from admin_requests r where r.service_id=$1 and r.answer is null)
+    +(select count(*) from tickets where service_id=$1 and status=$2 and (sensitive or updated_at<now()-interval '2 hours'))
+    +(select count(*) from invites where service_id=$1 and expires_at>now())
+    +(select count(*) from tickets where service_id=$1 and status=$3 and updated_at<now()-interval '24 hours') n`
+  :`select
+     (select count(*) from admin_requests r where r.service_id=$1 and r.requested_by=$3 and r.answer is null)
+    +(select count(*) from tickets where service_id=$1 and status=$2 and updated_at<now()-interval '24 hours') n`;
+ return (await q(sql,params)).rows[0].n;
+}
+
 // Compteurs légers pour le rafraîchissement : nombres seulement, aucun contenu ni nom.
 async function counts(sv,me){
- const [open,waiting]=await Promise.all([
+ const [open,waiting,reminders]=await Promise.all([
   q('select count(*)::int n from tickets where service_id=$1 and status<>$2',[sv.id,DONE]),
-  q('select count(*)::int n from tickets where service_id=$1 and status=$2',[sv.id,DRAFT])
+  q('select count(*)::int n from tickets where service_id=$1 and status=$2',[sv.id,DRAFT]),
+  countReminders(sv,me)
  ]);
- const rem=await relances(sv,me);
- return {open:open.rows[0].n,waiting:waiting.rows[0].n,reminders:rem.length};
+ return {open:open.rows[0].n,waiting:waiting.rows[0].n,reminders:Number(reminders)};
 }
 
 async function dashboard(sv,me){
@@ -56,11 +74,11 @@ async function dashboard(sv,me){
  ]);
  const replied=rep.rows[0].replied,corrected=rep.rows[0].corrected;
  const statusCount=s=>st.rows.find(r=>r.status===s)?.n||0;
- const rem=await relances(sv,me);
+ const reminders=await countReminders(sv,me);
  return {
   total:tot.rows[0].n,
   waiting:statusCount(DRAFT),
-  reminders:rem.length,
+  reminders:Number(reminders),
   avg_delay_h:del.rows[0].h==null?null:Number(del.rows[0].h),
   unchanged_pct:replied?Math.max(0,Math.round((replied-corrected)/replied*100)):null,
   families:cat.rows,
