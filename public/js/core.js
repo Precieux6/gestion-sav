@@ -7,12 +7,39 @@ export const fmtDate=d=>d?new Date(d).toLocaleString('fr-FR',{day:'2-digit',mont
 export const ago=m=>m<60?`${m} min`:m<1440?`${Math.round(m/60)} h`:`${Math.round(m/1440)} j`;
 export const STAT=['Nouveau','Brouillon prêt','Envoyé','Résolu','Transmis à l’administrateur'];
 export const TABS=[['ordinaire','Ticket ordinaire'],['sensible','Ticket sensible'],['acces','Accès aux formations'],['webinaire','Webinaires'],['spam','Démarchage / spam']];
+
 // [vue, libellé, réservée au propriétaire]
-export const NAV=[['dash','Tableau de bord',0],['tickets','Tickets',0],['archives','Archives',0],['relances','Relances',0],['etiq','Étiquettes',0],['demandes','Demandes de l’équipe',1],['equipe','Équipe',1],['connexions','Connexions',1],['dispo','Disponibilité',0],['signature','Ma signature',0],['macros','Macros',1],['perf','Performance',1],['stats','Statistiques',1],['ameliore','Améliorations',1],['retention','Conservation',1],['journal','Journal',0]];
+// Toutes les rubriques sont déclarées ici, dans l’ordre d’affichage. Les modules qui les ajoutaient
+// eux-mêmes (connaissance, transferts, notifications, desabonn) ne sont plus nécessaires : leur garde les ignore.
+export const NAV=[
+ ['dash','Tableau de bord',0],
+ ['tickets','Tickets',0],
+ ['archives','Archives',0],
+ ['relances','Relances',0],
+ ['etiq','Étiquettes',0],
+ ['demandes','Demandes de l’équipe',1],
+ ['equipe','Équipe',1],
+ ['connexions','Connexions',1],
+ ['dispo','Disponibilité',0],
+ ['signature','Ma signature',0],
+ ['macros','Macros',1],
+ ['perf','Performance',1],
+ ['stats','Statistiques',1],
+ ['ameliore','Améliorations',1],
+ ['retention','Conservation',1],
+ ['connaissance','Base de connaissances',0],
+ ['transferts','Sauvegarde des macros',1],
+ ['notifications','Notifications mobiles',0],
+ ['desabonn','Liste de suppression',0],
+ ['journal','Journal',0]
+];
 export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['created','Nouveau ticket reçu (tous les membres)'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
 export const SEND_DELAY=60;
+
+// Durée de vie du cache de la liste des espaces de travail (en millisecondes).
+const WS_TTL=30000;
 
 // Durée d’une animation de fermeture, en millisecondes. Nulle si l’utilisateur demande de réduire les animations.
 export const motionMs=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms;
@@ -20,7 +47,8 @@ export const motionMs=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches
 // menu : état du tiroir mobile, conservé d’un rendu à l’autre.
 // themeSid : identifiant de l’espace dont l’apparence est appliquée ; logoUrl : adresse du logo de l’équipe, ou null.
 // counts : derniers compteurs connus (rafraîchis par refresh.js), affichés dès le rendu du menu.
-export const S={me:null,sv:null,ws:null,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null,counts:{open:'',waiting:'',reminders:''}};
+// wsAt : moment où la liste des espaces de travail a été lue pour la dernière fois.
+export const S={me:null,sv:null,ws:null,wsAt:0,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null,counts:{open:'',waiting:'',reminders:''}};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -177,18 +205,26 @@ export function back(){
 }
 export function resetHistory(){HIST.length=0}
 
+// Liste des espaces de travail : relue au plus toutes les 30 secondes, et à chaque changement d’espace.
+// En cas d’échec du réseau, la dernière liste connue reste affichée.
+async function loadWorkspaces(force=false){
+ const fresh=!force&&S.ws&&Date.now()-S.wsAt<WS_TTL;
+ if(fresh)return S.ws;
+ const r=await api('auth?action=workspaces').catch(()=>null);
+ if(r){S.ws=r;S.wsAt=Date.now()}
+ return S.ws;
+}
+
 export async function load(){
  if(!S.me){applyTheme(null,null);S.themeSid=null;return reg.toLogin()}
- // La liste des espaces est relue à chaque affichage : une équipe ajoutée apparaît sans recharger la page.
- // En cas d’échec du réseau, la dernière liste connue reste affichée.
- S.ws=await api('auth?action=workspaces').catch(()=>S.ws||null);
+ await loadWorkspaces();
  // L’apparence est rechargée à chaque changement d’espace (identifiant différent).
  if(S.themeSid!==S.me.sid)await applyLook();
  const view=reg.views[S.view];
  if(!view){S.view='dash';return load()}
  try{draw(await view())}
  catch(e){
-  if(e.status===401){S.me=null;S.ws=null;return reg.toLogin()}
+  if(e.status===401){S.me=null;S.ws=null;S.wsAt=0;return reg.toLogin()}
   draw(`<div class="card"><p class="ko">${esc(e.message)}</p></div>`);
  }
 }
@@ -256,7 +292,9 @@ reg.chg.workspace=async el=>{
  S.me=await api('auth?action=me');
  const t=await api('team');
  S.sv={name:t.service.name};
- S.ws=null;S.view='dash';S.tid=null;S.q='';S.menu=false;
+ // La liste est relue tout de suite : l’espace courant doit être marqué comme tel.
+ S.ws=null;S.wsAt=0;
+ S.view='dash';S.tid=null;S.q='';S.menu=false;
  // Les compteurs de l’ancien espace ne doivent pas rester affichés.
  S.counts={open:'',waiting:'',reminders:''};
  resetHistory();
