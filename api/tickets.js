@@ -27,19 +27,22 @@ const PAGE_SIZE=15;
 const MAX_OUT=2.5*1024*1024;
 const MAX_TOTAL=8*1024*1024;
 const MAX_PENDING=8;
-const BLOCKED=/\.(exe|bat|cmd|scr|js|vbs|msi|com|ps1|sh|jar|dll|reg|lnk)$/i;
+const BLOCKED=/\.(exe|bat|cmd|scr|js|vbs|msi|com|ps1|sh|jar|dll|reg|lnk|html?|svg|xml)$/i;
 const B64=/^[A-Za-z0-9+/=\s]+$/;
 
-// Types affichables dans le navigateur. Tout autre type reste un téléchargement forcé.
-const SAFE_EXT={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.pdf':'application/pdf'};
-const SAFE_MIME=new Set(Object.values(SAFE_EXT));
+// Seuls ces types s’affichent dans le navigateur. Les PDF sont volontairement exclus : un PDF servi sur le domaine
+// de l’application peut exécuter du script dans son contexte. Tout autre type reste un téléchargement forcé.
+const INLINE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp'};
+const INLINE_TYPES=new Set(Object.values(INLINE_MIME));
 // Politique appliquée à toute réponse affichée en ligne : aucun script, aucune ressource externe.
 const INLINE_CSP="sandbox; default-src 'none'";
 function safeType(a){
- const m=String(a.mime||'').toLowerCase();
- if(SAFE_MIME.has(m))return m;
  const ext=(String(a.filename||'').toLowerCase().match(/\.[a-z0-9]+$/)||[''])[0];
- return SAFE_EXT[ext]||null;
+ const byExt=INLINE_MIME[ext];
+ if(!byExt)return null;
+ // Le type affiché doit correspondre à l’extension ET au type déclaré : on ne fait confiance à aucun des deux seul.
+ const declared=String(a.mime||'').toLowerCase();
+ return INLINE_TYPES.has(declared)&&declared===byExt?byExt:null;
 }
 
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
@@ -153,8 +156,8 @@ export default async function h(req,res){
  }
 }
 
-// Pièce jointe : affichage en ligne uniquement pour les types de SAFE_EXT, avec une politique sandbox.
-// Tout le reste est téléchargé. Le type renvoyé est toujours celui de la liste blanche, jamais celui annoncé par le client.
+// Pièce jointe. Une image s’affiche en ligne (type vérifié par extension et type déclaré) ; tout le reste,
+// PDF compris, est téléchargé. Le type renvoyé est toujours celui de la liste blanche, jamais celui du client.
 async function downloadAttachment(sv,t,attId,reveal,inline,res){
  const a=(await q(
   'select filename,mime,data,kind,stored_in,storage_key from attachments where id=$1 and ticket_id=$2 and service_id=$3',
