@@ -3,8 +3,8 @@
 // une saisie en cours (champ, éditeur, fenêtre) reporte la mise à jour au passage suivant.
 import {S,api} from './core.js';
 
-// Intervalle entre deux passages : 120 secondes. Le compteur reste à jour, sans solliciter le serveur en continu.
-const EVERY=120000;
+// Intervalle entre deux passages : 15 secondes. Compromis entre réactivité et charge sur la base.
+const EVERY=15000;
 let timer=null,busy=false;
 
 // Éléments à mettre à jour : une étiquette « data-cnt » par compteur (open, waiting, reminders).
@@ -32,7 +32,8 @@ function paint(c){
 
 // Un passage : lecture des compteurs, puis mise à jour. Les erreurs sont ignorées (nouvel essai au passage suivant).
 export async function tick(){
- if(!S.me||busy||document.hidden||userBusy())return;
+ // Pas de passage pendant un envoi programmé : le compte à rebours reste affiché sans interruption.
+ if(!S.me||busy||document.hidden||S.undo||userBusy())return;
  busy=true;
  try{
   const c=await api('admin?view=counts');
