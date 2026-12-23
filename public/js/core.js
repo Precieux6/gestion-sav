@@ -36,7 +36,7 @@ export const NAV=[
 export const NOTIFY=[['urgent','Ticket urgent'],['sensitive','Ticket sensible reçu'],['created','Nouveau ticket reçu (tous les membres)'],['late','Ticket en retard'],['absent','Agent absent avec tickets en attente']];
 export const LB_LINK='https://formation-elearning.learnybox.com/app/crm/';
 // Délai avant l’envoi effectif d’un message, en secondes. Doit rester identique à api/tickets.js.
-export const SEND_DELAY=60;
+export const SEND_DELAY=30;
 
 // Durée de vie du cache de la liste des espaces de travail (en millisecondes).
 const WS_TTL=30000;
