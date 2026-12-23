@@ -11,6 +11,11 @@ const mins=ts=>ts?Math.round((Date.now()-new Date(ts).getTime())/60000):0;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
 
+// Cache court des compteurs : évite de refaire les mêmes requêtes à chaque passage de l’interface.
+// Par espace et par utilisateur, 10 secondes. Propre à chaque instance de fonction : une donnée n’est jamais périmée de plus de 10 s.
+const COUNTS_TTL=10000;
+const countsCache=new Map();
+
 // Éléments qui attendent une décision ou une relance. Les rôles n’en voient pas les mêmes.
 // Utilisé par la liste « Relances » : tous les éléments, avec leur détail.
 async function relances(sv,me){
@@ -53,13 +58,21 @@ async function countReminders(sv,me){
 }
 
 // Compteurs légers pour le rafraîchissement : nombres seulement, aucun contenu ni nom.
+// Résultat mis en cache 10 secondes par espace et par utilisateur (voir COUNTS_TTL).
 async function counts(sv,me){
+ const key=`${sv.id}:${me.id}`;
+ const hit=countsCache.get(key);
+ if(hit&&Date.now()-hit.at<COUNTS_TTL)return hit.value;
  const [open,waiting,reminders]=await Promise.all([
   q('select count(*)::int n from tickets where service_id=$1 and status<>$2',[sv.id,DONE]),
   q('select count(*)::int n from tickets where service_id=$1 and status=$2',[sv.id,DRAFT]),
   countReminders(sv,me)
  ]);
- return {open:open.rows[0].n,waiting:waiting.rows[0].n,reminders:Number(reminders)};
+ const value={open:open.rows[0].n,waiting:waiting.rows[0].n,reminders:Number(reminders)};
+ countsCache.set(key,{at:Date.now(),value});
+ // Nettoyage léger : on retire les entrées expirées quand la carte grossit.
+ if(countsCache.size>500)for(const [k,v] of countsCache)if(Date.now()-v.at>COUNTS_TTL)countsCache.delete(k);
+ return value;
 }
 
 async function dashboard(sv,me){
