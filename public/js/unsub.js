@@ -1,10 +1,6 @@
 // Liste de suppression : adresses qui ne reçoivent plus d’enquête de satisfaction.
 // Ajout ouvert à l’équipe ; retrait réservé au propriétaire. Aucun contenu de message n’est affiché ici.
-import {esc,api,reg,say,load,NAV,isOwner,fmtDate} from './core.js';
-
-// Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
-const at=NAV.findIndex(n=>n[0]==='journal');
-if(!NAV.some(n=>n[0]==='desabonn'))NAV.splice(at<0?NAV.length:at,0,['desabonn','Liste de suppression',0]);
+import {esc,api,reg,say,load,isOwner,fmtDate} from './core.js';
 
 reg.views.desabonn=async()=>{
  const d=await api('admin?view=unsubs');
