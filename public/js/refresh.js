@@ -31,8 +31,8 @@ function paint(c){
 }
 
 // Un passage : lecture des compteurs, puis mise à jour. Les erreurs sont ignorées (nouvel essai au passage suivant).
+// Un passage n’est pas lancé si le précédent n’a pas encore répondu, ni pendant un envoi programmé.
 export async function tick(){
- // Pas de passage pendant un envoi programmé : le compte à rebours reste affiché sans interruption.
  if(!S.me||busy||document.hidden||S.undo||userBusy())return;
  busy=true;
  try{
