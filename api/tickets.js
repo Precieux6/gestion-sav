@@ -18,7 +18,7 @@ const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
 const RELANCE='Relance sans réponse';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
-const SEND_DELAY=60; // doit rester identique à public/js/core.js
+const SEND_DELAY=30; // doit rester identique à public/js/core.js
 
 // Pagination : 15 tickets par page. Doit rester identique à public/js/tickets.js.
 const PAGE_SIZE=15;
