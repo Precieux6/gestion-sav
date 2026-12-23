@@ -2,11 +2,7 @@
 // « Téléversement » : import de documents, progression, journal, retrait des échecs.
 // « Macros » : liste des macros de l’équipe, 10 par page, avec nom, raccourci, origine et texte.
 // « Fiches » : fiches de connaissances liées aux macros, 10 par page, avec suivi d’enregistrement.
-import {esc,S,api,reg,say,load,go,isOwner,NAV} from './core.js';
-
-// Entrée de menu visible de tous, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
-const at=NAV.findIndex(n=>n[0]==='journal');
-if(!NAV.some(n=>n[0]==='connaissance'))NAV.splice(at<0?NAV.length:at,0,['connaissance','Base de connaissances',0]);
+import {esc,S,api,reg,say,load,go,isOwner} from './core.js';
 
 const FIELDS=[
  ['case_desc','Description du cas','Quand utiliser cette macro, quelle situation elle traite.'],
