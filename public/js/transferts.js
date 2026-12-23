@@ -1,9 +1,5 @@
 // Sauvegarde des macros (propriétaire) : export JSON, puis import avec essai obligatoire avant écriture.
-import {esc,S,api,reg,say,load,NAV,download} from './core.js';
-
-// Entrée de menu réservée au propriétaire, placée avant « Journal ». Ajoutée ici pour ne pas modifier core.js.
-const at=NAV.findIndex(n=>n[0]==='journal');
-if(!NAV.some(n=>n[0]==='transferts'))NAV.splice(at<0?NAV.length:at,0,['transferts','Sauvegarde des macros',1]);
+import {esc,S,api,reg,say,load,download} from './core.js';
 
 let PREVIEW=null; // résultat du dernier essai, affiché avant confirmation
 let FILE=null;    // contenu du fichier vérifié, envoyé tel quel à l’import
