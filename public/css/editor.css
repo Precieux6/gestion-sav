@@ -2,3 +2,9 @@
 .editor{white-space:normal;word-break:normal;overflow-wrap:break-word}
 .editor p{margin:0 0 .6em}
 .editor p:last-child{margin-bottom:0}
+
+/* Code hérité d’anciens brouillons ou d’un collage : rendu comme du texte normal, sans fond beige ni police à chasse fixe */
+.editor code,.editor pre{background:none;padding:0;border-radius:0;font-family:inherit;color:inherit;white-space:normal}
+
+/* Liens et soulignements hérités d’un autre outil : rendus comme du texte normal */
+.editor a,.editor u{text-decoration:none;color:inherit}
