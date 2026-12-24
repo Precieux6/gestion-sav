@@ -1,15 +1,19 @@
-// Éditeur de réponse : collage depuis un autre outil (Gemini, Word, navigateur) en conservant la mise en forme.
+// Éditeur de réponse : collage depuis un autre outil (Gemini, Word, navigateur) en conservant la mise en forme de base.
 // Le HTML du presse-papiers est lu, nettoyé ici (liste blanche de balises et de styles, sans script ni image),
 // puis inséré. Sans HTML, le texte brut est converti en lignes. Le serveur nettoie de nouveau tout ce qui est enregistré.
+// Les liens, le soulignement et les couleurs d’origine ne sont pas conservés : ils apparaissaient sur les adresses e-mail
+// et numéros collés depuis Gmail ou Outlook.
 
 // Balises conservées. Toute autre balise est retirée, mais son contenu est gardé.
-const ALLOWED=new Set(['P','DIV','SPAN','BR','B','STRONG','I','EM','U','S','STRIKE','SUB','SUP','H1','H2','H3','H4','H5','H6',
- 'UL','OL','LI','BLOCKQUOTE','PRE','CODE','A','TABLE','THEAD','TBODY','TR','TD','TH','HR']);
+// A et U ne sont plus conservées : un lien ou un soulignement collé ne doit pas rester dans la réponse.
+const ALLOWED=new Set(['P','DIV','SPAN','BR','B','STRONG','I','EM','S','STRIKE','SUB','SUP','H1','H2','H3','H4','H5','H6',
+ 'UL','OL','LI','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TD','TH','HR']);
 // Balises supprimées avec leur contenu.
 const DROP=new Set(['SCRIPT','STYLE','IMG','IFRAME','OBJECT','EMBED','FORM','INPUT','BUTTON','SELECT','TEXTAREA',
  'NOSCRIPT','TEMPLATE','LINK','META','HEAD','TITLE','SVG','MATH','VIDEO','AUDIO','CANVAS']);
-// Styles conservés : couleur, gras, italique, soulignement, alignement.
-const STYLE_OK=new Set(['color','background-color','font-weight','font-style','text-decoration','text-align']);
+// Styles conservés : seulement la mise en forme de base (gras, italique, alignement).
+// Couleur, fond et soulignement sont retirés : ils viennent souvent de l’outil d’origine, pas de l’auteur.
+const STYLE_OK=new Set(['font-weight','font-style','text-align']);
 
 // Déclarations de style autorisées. Toute valeur qui pourrait charger une ressource est refusée.
 function styleOf(s){
@@ -22,13 +26,9 @@ function styleOf(s){
   .join(';');
 }
 
-// Ne garde que les attributs utiles : lien http(s) ou mailto, portées de cellules, style filtré.
+// Ne garde que les attributs utiles : portées de cellules, style filtré.
 function cleanAttrs(el){
  const keep={};
- if(el.tagName==='A'){
-  const h=(el.getAttribute('href')||'').trim();
-  if(/^(https?:|mailto:)/i.test(h))keep.href=h;
- }
  if(el.tagName==='TD'||el.tagName==='TH'){
   for(const k of ['colspan','rowspan']){
    const v=el.getAttribute(k);
@@ -54,6 +54,7 @@ function cleanNode(parent){
   const tag=child.tagName;
   if(DROP.has(tag)){child.remove();continue}
   cleanNode(child);
+  // Une balise non autorisée (dont A et U) disparaît, mais son contenu reste.
   if(!ALLOWED.has(tag)){
    const kids=[...child.childNodes];
    child.replaceWith(...kids);
