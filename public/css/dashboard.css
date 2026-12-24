@@ -134,3 +134,25 @@
 .cmp-quiz ol{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:8px 0 2px;padding-left:20px;font-size:12px;color:var(--tx)}
 @media (max-width:640px){.cmp-quiz ol{grid-template-columns:1fr}}
 .cmp-quiz li{margin:0}
+
+/* ============================================================
+   Familles de demandes : diagramme à disque et légende cliquable
+   ============================================================ */
+
+.fam-wrap{display:grid;grid-template-columns:minmax(220px,340px) minmax(0,1fr);gap:18px;align-items:center}
+@media (max-width:640px){.fam-wrap{grid-template-columns:1fr}}
+
+.fam-pie{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
+.fam-slice{cursor:pointer;transition:opacity .15s ease}
+.fam-slice:hover{opacity:.88}
+.fam-slice:focus{outline:none}
+.fam-slice:focus-visible path{stroke:var(--tx);stroke-width:3}
+/* Étiquette de pourcentage : blanche, avec un léger contour pour rester lisible sur toutes les couleurs */
+.fam-lab{font-size:15px;font-weight:600;fill:#fff;stroke:rgba(0,0,0,.28);stroke-width:2px;paint-order:stroke;pointer-events:none}
+
+.fam-legend{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fam-leg{display:flex;align-items:center;gap:10px;width:100%;min-height:0;background:var(--card2);color:var(--tx);border:.5px solid transparent;border-radius:10px;padding:8px 12px;text-align:left;white-space:normal}
+.fam-leg:hover:not(:disabled){border-color:var(--or);transform:none;filter:none}
+.fam-sw{width:14px;height:14px;border-radius:4px;flex:0 0 auto}
+.fam-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.fam-leg b{font-weight:600}
