@@ -186,7 +186,9 @@ async function listTickets(sv,actor,qs){
  const archive=YM.test(qs.archive||'')?qs.archive:null;
  if(archive)add("t.status='Résolu' and to_char(t.resolved_at at time zone 'UTC','YYYY-MM')=?",archive);
  else if(qs.status&&qs.status!=='Tous'&&STATUSES.includes(qs.status))add('t.status=?',qs.status);
- else if(!qs.q)w.push("t.status<>'Résolu'");
+ // Sans filtre particulier, les tickets résolus sont exclus. Un filtre famille les inclut : la famille couvre tous les statuts.
+ else if(!qs.q&&!qs.category)w.push("t.status<>'Résolu'");
+ if(qs.category)add('t.category=?',String(qs.category).trim().slice(0,60));
  if(qs.owner==='me')add('t.owner_id=?',actor.id);
  else if(qs.owner==='none')w.push('t.owner_id is null');
  else if(UUID.test(qs.owner||''))add('t.owner_id=?',qs.owner);
