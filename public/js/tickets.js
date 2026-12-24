@@ -409,7 +409,8 @@ function pager(page,pages,action,extra=''){
 // Page courante de la liste des tickets (remise à 1 à chaque changement de filtre ou d’onglet).
 let TPAGE=1;
 let APAGE=1;
-const resetPages=()=>{TPAGE=1;APAGE=1};
+// Exporté : le tableau de bord remet la pagination à zéro lorsqu’il ouvre la liste filtrée par famille.
+export const resetPages=()=>{TPAGE=1;APAGE=1};
 
 reg.views.tickets=async()=>{
  const p=new URLSearchParams();
@@ -417,6 +418,7 @@ reg.views.tickets=async()=>{
  if(S.owner)p.set('owner',S.owner);
  if(S.tab)p.set('tab',S.tab);
  if(S.q)p.set('q',S.q);
+ if(S.category)p.set('category',S.category);
  p.set('page',String(TPAGE));
  const [l,t]=await Promise.all([api('tickets?'+p),api('team')]);
  TPAGE=l.page;
@@ -426,7 +428,11 @@ reg.views.tickets=async()=>{
  const statuses=['Tous',...STAT].map(s=>`<option ${S.status===s?'selected':''}>${esc(s)}</option>`).join('');
  const rows=l.items.map(ticketRow).join('')||'<div class="rt-empty"><p class="t">Aucun ticket pour ces critères.</p><p class="m">Modifiez le filtre ou la recherche pour élargir la liste.</p></div>';
  const count=l.total?`<p class="rt-count">${l.total} ticket(s) · page ${l.page} sur ${l.pages}</p>`:'';
- return `<h1>Tickets</h1>${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
+ const famBanner=S.category
+  ?`<div class="notice">Famille : <b>${esc(S.category)}</b> · ${l.total} ticket(s), tous statuts confondus
+     <button class="g" data-a="famClear">Toutes les familles</button></div>`
+  :'';
+ return `<h1>Tickets</h1>${famBanner}${isOwner()?'<p class="hint"><a class="btn g" href="/api/admin?view=csv&scope=open">Exporter les tickets ouverts (CSV)</a></p>':''}<div class="tabs">${tabs}</div>
 <div class="bar2"><select data-c="owner">${owners}</select><input value="${esc(S.q)}" placeholder="Rechercher un nom, un numéro, un mot" data-c="q"><select data-c="status">${statuses}</select></div>
 <p class="hint">Les tickets résolus sont classés dans Archives. Une recherche les inclut.</p>
 ${count}
@@ -434,6 +440,7 @@ ${count}
 ${pager(l.page,l.pages,'tPage')}`;
 };
 reg.act.tPage=el=>{TPAGE=Number(el.dataset.p)||1;return load()};
+reg.act.famClear=()=>{S.category='';resetPages();return load()};
 
 reg.views.archives=async()=>{
  if(!S.archive){
