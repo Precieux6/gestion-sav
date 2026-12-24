@@ -5,9 +5,10 @@
 import {esc} from './core.js';
 
 // Propriétés de style qui fixent la mise en page ou la taille du texte de l’expéditeur : elles sont retirées.
+// white-space n’est pas dans cette liste : il conserve les retours à la ligne des citations en texte brut.
 const DROP_PROPS=new Set([
  'width','min-width','max-width','height','min-height','max-height',
- 'position','float','left','right','overflow','overflow-x','overflow-y','white-space',
+ 'position','float','left','right','overflow','overflow-x','overflow-y',
  'margin','margin-left','margin-right','padding','padding-left','padding-right','padding-top','padding-bottom',
  'text-indent','font-size','font','letter-spacing'
 ]);
@@ -30,7 +31,7 @@ pre,code{white-space:pre-wrap!important;overflow-wrap:anywhere}
 const frameDoc=body=>`<!doctype html><html lang="fr"><head><meta charset="utf-8"><base target="_blank"><style>${FRAME_CSS}</style></head><body>${body}</body></html>`;
 
 // Retire les propriétés de style qui fixent la largeur, la hauteur, les retraits ou la taille du texte.
-// Le reste (couleur, gras, italique, soulignement, alignement, bordures) est conservé.
+// Le reste (couleur, gras, italique, soulignement, alignement, bordures, retours à la ligne) est conservé.
 function cleanStyle(style){
  return String(style||'').split(';')
   .map(d=>{
