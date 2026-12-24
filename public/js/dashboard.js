@@ -3,6 +3,7 @@
 // présentés comme la liste des tickets (avatar unique, statut coloré, pastilles), puis un bouton qui ouvre la vue complète.
 import {esc,fmtDate,ago,S,api,reg,go,isOwner,openModal,closeModal,say,load} from './core.js';
 import {avatarSvg} from './avatar.js';
+import {resetPages} from './tickets.js';
 
 const TITLE={
  open:'Tickets en cours',
@@ -117,6 +118,44 @@ ${listHtml(k,d)}
 ${full}
 ${note}
 </div><div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div></div>`;
+}
+
+// ---------- Familles de demandes : diagramme à disque ----------
+// Couleurs des parts, dans l’ordre d’affichage. Chaque famille garde la même couleur d’un rendu à l’autre.
+const FAM_COLORS=['#E8702A','#2E7D32','#1565C0','#C9A227','#6A1B9A','#00838F','#B3261E','#6B4A36'];
+const pctOf=(n,t)=>Math.round(n/t*100);
+
+// Diagramme à disque en SVG, sans bibliothèque. Chaque part et chaque ligne de légende ouvre la liste de la famille.
+// Les parts sont légèrement décalées du centre (effet « éclaté ») ; les étiquettes ne s’affichent qu’à partir de 5 %.
+function famPie(items){
+ const total=items.reduce((s,i)=>s+i.n,0);
+ if(!total)return '<p class="m">Aucun ticket pour le moment.</p>';
+ const cx=160,cy=150,r=118,ex=7;
+ let a=-Math.PI/2;
+ const slices=items.map((it,i)=>{
+  const frac=it.n/total,color=FAM_COLORS[i%FAM_COLORS.length];
+  const a0=a,a1=a+frac*2*Math.PI;a=a1;
+  const mid=(a0+a1)/2,bx=cx+Math.cos(mid)*ex,by=cy+Math.sin(mid)*ex;
+  // Une famille qui couvre tout le disque se dessine comme un cercle plein.
+  const d=frac>=0.9999
+   ?`M${bx-r},${by} a${r},${r} 0 1,0 ${2*r},0 a${r},${r} 0 1,0 ${-2*r},0Z`
+   :`M${bx},${by} L${bx+r*Math.cos(a0)},${by+r*Math.sin(a0)} A${r},${r} 0 ${frac>0.5?1:0},1 ${bx+r*Math.cos(a1)},${by+r*Math.sin(a1)} Z`;
+  const p=pctOf(it.n,total),lr=r*0.62;
+  const label=p>=5
+   ?`<text x="${(bx+lr*Math.cos(mid)).toFixed(1)}" y="${(by+lr*Math.sin(mid)).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="fam-lab">${p} %</text>`
+   :'';
+  return `<g class="fam-slice" data-a="famGo" data-c="${esc(it.category)}" role="button" tabindex="0" aria-label="${esc(it.category)} : ${it.n} ticket(s)">
+   <title>${esc(it.category)} · ${it.n} ticket(s) (${p} %)</title>
+   <path d="${d}" fill="${color}" stroke="#FFF8EE" stroke-width="2"/>${label}</g>`;
+ }).join('');
+ const legend=items.map((it,i)=>`<button class="fam-leg" data-a="famGo" data-c="${esc(it.category)}">
+   <span class="fam-sw" style="background:${FAM_COLORS[i%FAM_COLORS.length]}"></span>
+   <span class="fam-name">${esc(it.category)}</span>
+   <b>${it.n}</b><span class="m">${pctOf(it.n,total)} %</span></button>`).join('');
+ return `<div class="fam-wrap">
+  <svg viewBox="0 0 320 300" class="fam-pie" role="img" aria-label="Répartition des familles de demandes">${slices}</svg>
+  <div class="fam-legend">${legend}</div>
+ </div>`;
 }
 
 // ---------- Tendance des deux dernières semaines : courbes lissées par jour ----------
@@ -372,7 +411,7 @@ reg.views.dash=async()=>{
   {k:'unchanged',l:'Envoyés sans modification',v:esc(unch)}
  ];
  const kpis=cards.map(c=>`<button class="dcard" data-a="dashCard" data-k="${c.k}"><span>${esc(c.l)}</span><b>${c.v}</b></button>`).join('');
- const fam=d.families.map(f=>{const max=Math.max(1,...d.families.map(x=>x.n));return `<div class="barrow"><span>${esc(f.category)}</span><b>${f.n}</b></div><div class="bar"><i style="width:${Math.round(f.n/max*100)}%"></i></div>`}).join('')||'<p class="m">Aucun ticket pour le moment.</p>';
+ const famCard=`<div class="card"><p class="sec">Familles de demandes</p>${famPie(d.families)}</div>`;
  const sts=d.statuses.map(s=>`<button class="row" data-a="statusGo" data-s="${esc(s.status)}"><span>${esc(s.status)}</span><span class="tag">${s.count}</span></button>`).join('');
  const team=t?`<div class="card"><p class="sec">Équipe · vue du propriétaire</p>${t.members.map(m=>`<div class="kv"><span>${esc(m.name)}</span><span>${m.absent?'Absent':'Disponible'} · ${m.open_tickets} ticket(s) en charge</span></div>`).join('')}</div>`:'';
  const trend=daily?trendCard(daily):'<div class="card"><p class="m">La tendance n’est pas disponible pour le moment.</p></div>';
@@ -380,7 +419,7 @@ reg.views.dash=async()=>{
  <div class="dcards">${kpis}</div>
  ${trend}
  ${team}
- <div class="card"><p class="sec">Familles de demandes</p>${fam}</div>
+ ${famCard}
  <div class="card"><p class="sec">Statuts</p>${sts}<p class="m">${esc(d.status_note)}</p></div>`;
 };
 
@@ -396,13 +435,21 @@ reg.act.dashCard=async el=>{
 // Ouvre la fiche du ticket, la fenêtre se ferme.
 reg.act.dashOpen=el=>{closeModal();return go('ticket',{tid:+el.dataset.id})};
 
-// Ouvre la vue complète correspondant à la carte, avec son filtre.
+// Ouvre la vue complète correspondant à la carte, avec son filtre. Le filtre famille est remis à zéro.
 reg.act.dashFull=el=>{
  const k=el.dataset.k,cfg=FULL[k];
  if(!cfg)return;
  closeModal();
+ S.category='';
  cfg.filter();
  return go(cfg.view);
+};
+
+// Clic sur une famille (part du diagramme ou ligne de légende) : liste des tickets de cette famille, tous statuts confondus.
+reg.act.famGo=el=>{
+ S.category=el.dataset.c;S.status='Tous';S.owner='';S.q='';S.tab='';
+ resetPages();
+ return go('tickets');
 };
 
 // Réponse depuis la fenêtre : même file d’envoi que la fiche (60 secondes, annulable).
@@ -422,7 +469,8 @@ reg.act.dashReply=async el=>{
  return load();
 };
 
-reg.act.statusGo=el=>{S.status=el.dataset.s;S.owner='';S.q='';S.tab='';go('tickets')};
+// Clic sur un statut : même principe, le filtre famille est remis à zéro.
+reg.act.statusGo=el=>{S.category='';S.status=el.dataset.s;S.owner='';S.q='';S.tab='';go('tickets')};
 
 reg.views.perf=async()=>{
  const d=await api('team?view=perf');
