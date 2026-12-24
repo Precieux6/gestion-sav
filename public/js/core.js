@@ -48,7 +48,8 @@ export const motionMs=ms=>matchMedia('(prefers-reduced-motion: reduce)').matches
 // themeSid : identifiant de l’espace dont l’apparence est appliquée ; logoUrl : adresse du logo de l’équipe, ou null.
 // counts : derniers compteurs connus (rafraîchis par refresh.js), affichés dès le rendu du menu.
 // wsAt : moment où la liste des espaces de travail a été lue pour la dernière fois.
-export const S={me:null,sv:null,ws:null,wsAt:0,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null,counts:{open:'',waiting:'',reminders:''}};
+// category : famille de demandes active (filtre posé depuis le tableau de bord), vide si aucun.
+export const S={me:null,sv:null,ws:null,wsAt:0,cfg:{},view:'dash',tid:null,tab:'ordinaire',status:'Tous',owner:'',q:'',category:'',msg:'',ok:true,reveal:false,editMacro:null,ticket:null,undo:null,photo:null,prevOpen:false,info:'',delCode:'',archive:'',fmt:false,hopen:{},menu:false,themeSid:null,logoUrl:null,counts:{open:'',waiting:'',reminders:''}};
 export const reg={views:{},act:{},chg:{},toLogin:()=>{}};
 const HIST=[];
 
@@ -268,7 +269,12 @@ window.addEventListener('beforeunload',e=>{if(S.undo){e.preventDefault();e.retur
 
 const menuOpen=()=>!!S.menu;
 
-reg.act.go=el=>{setMenu(false);return go(el.dataset.v)};
+// Clic sur « Tickets » dans le menu : le filtre famille est remis à zéro, la liste complète s’affiche.
+reg.act.go=el=>{
+ setMenu(false);
+ if(el.dataset.v==='tickets')S.category='';
+ return go(el.dataset.v);
+};
 reg.act.back=()=>back();
 reg.act.menu=()=>{setMenu(!menuOpen());};
 reg.act.menuClose=()=>{setMenu(false);};
@@ -294,7 +300,7 @@ reg.chg.workspace=async el=>{
  S.sv={name:t.service.name};
  // La liste est relue tout de suite : l’espace courant doit être marqué comme tel.
  S.ws=null;S.wsAt=0;
- S.view='dash';S.tid=null;S.q='';S.menu=false;
+ S.view='dash';S.tid=null;S.q='';S.category='';S.menu=false;
  // Les compteurs de l’ancien espace ne doivent pas rester affichés.
  S.counts={open:'',waiting:'',reminders:''};
  resetHistory();
