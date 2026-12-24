@@ -2,11 +2,12 @@
 import {$,esc,S,api,reg,say,draw,resetHistory,load} from './core.js';
 
 // Carte d’accueil : logo, nom de la plateforme et liens légaux. Les messages passent par les notifications.
+// Le lien vers la page de présentation publique est visible sur toutes les vues, pour que les moteurs de recherche et les visiteurs la trouvent.
 const authCard=inner=>`<div class="auth">
  <div class="auth-brand"><img src="/img/logo.png" alt="" width="56" height="56">
   <h1>${esc(S.cfg.platform||'Espace SAV')}</h1><p>Votre service client, en un seul endroit</p></div>
  <div class="card auth-card">${inner}</div>
- <p class="auth-foot"><a href="/politique-confidentialite.html">Confidentialité</a> · <a href="/cgu.html">CGU</a></p>
+ <p class="auth-foot"><a href="/gestion-sav.html">Qu’est-ce que la gestion SAV ?</a> · <a href="/politique-confidentialite.html">Confidentialité</a> · <a href="/cgu.html">CGU</a></p>
 </div>`;
 
 const loginHtml=()=>authCard(`<input id="le" type="email" placeholder="Adresse e-mail" autocomplete="username"><input id="lp" type="password" placeholder="Mot de passe" autocomplete="current-password"><button data-a="login">Se connecter</button><button class="g" data-a="authTo" data-v="signup">Créer l’espace de mon équipe</button><button class="g" data-a="authTo" data-v="forgot">Mot de passe oublié</button>`);
