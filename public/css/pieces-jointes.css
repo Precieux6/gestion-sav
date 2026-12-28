@@ -1,0 +1,37 @@
+/* Pièces jointes en attente d’envoi : liste, aperçu avant envoi, retrait, récapitulatif.
+   Chargé après harmonie.css et avant mailview.css. Toutes les couleurs viennent des variables du thème. */
+
+/* ---------- Liste des pièces en attente (sous la barre d’outils de l’éditeur) ---------- */
+.att-pend-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.att-pend-list:empty{display:none}
+
+/* Une ligne : aperçu à gauche, bouton de retrait à droite */
+.att-row{display:flex;align-items:stretch;gap:6px;min-width:0;width:100%}
+
+/* Pastille cliquable (aperçu) ou statique (fichier sans copie locale) */
+.att-pend{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:10px;font-size:13px;line-height:1.3;text-align:left;overflow-wrap:anywhere;white-space:normal}
+button.att-pend{background:var(--card2);color:var(--tx);border:.5px solid var(--or)}
+button.att-pend:hover:not(:disabled){background:var(--card);transform:none;filter:none}
+.att-pend.att-static{background:var(--card2);color:var(--m);border:.5px solid var(--line)}
+
+/* Bouton de retrait : carré, même hauteur que la pastille */
+.att-del{flex:0 0 40px;width:40px;min-width:40px;height:auto;min-height:40px;padding:0;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+
+/* ---------- Récapitulatif des pièces dans l’aperçu du message ---------- */
+.att-recap{margin-top:10px}
+.att-recap-line{padding:4px 0;font-size:13px;overflow-wrap:anywhere}
+
+/* ---------- Téléphone : pleine largeur, cibles tactiles ---------- */
+@media (max-width:640px){
+ .att-pend-list{gap:8px}
+ .att-row{gap:8px}
+ .att-pend{min-height:44px;padding:10px 12px;font-size:14px}
+ .att-del{flex:0 0 44px;width:44px;min-width:44px;min-height:44px}
+ .att-recap-line{font-size:14px;padding:6px 0}
+}
+
+/* ---------- Aperçu avant envoi (fenêtre commune) ---------- */
+/* Sur téléphone, l’aperçu PDF occupe 70 % de la hauteur, comme dans mailview.css */
+@media (max-width:640px){
+ .att-preview-hint{font-size:13px}
+}
