@@ -1,5 +1,5 @@
 // Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne, doublons.
-import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal} from './core.js';
+import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal,closeModal} from './core.js';
 import {avatarSvg} from './avatar.js';
 import * as offline from './offline.js';
 import {quoteFrame} from './mailview.js';
@@ -634,8 +634,8 @@ reg.views.ticket=async()=>{
  const sig=mySig?esc(mySig).replace(/\n/g,'<br>'):`${esc(me.name)} ${esc(me.surname||'')} · ${esc(S.sv?.name||'')}`;
  const sigTextPlain=mySig||`${me.name} ${me.surname||''} · ${S.sv?.name||''}`.trim();
 
- // Pièces jointes : une image s’affiche en miniature cliquable (une seule présentation, avec son nom en légende) ;
- // un PDF ou un autre fichier s’affiche en un seul bouton. Un clic ouvre l’aperçu, qui propose le téléchargement.
+ // Pièces jointes des messages : une image s’affiche en miniature cliquable ; un PDF ou un autre fichier en un bouton.
+ // Un clic ouvre l’aperçu dans la fenêtre, sans étape intermédiaire, et propose le téléchargement.
  const files=m=>{
   const l=(m.attachments||[]).map(a=>{
    const base=`/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}`;
@@ -755,7 +755,7 @@ ${local?offline.indicator(local):'<p class="hint" id="saved">Brouillon enregistr
 <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}${attCheck}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
-<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div><div class="note att-recap"><small>Pièces jointes à envoyer</small>${d.pending.map(a=>`<div class="att-recap-line">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></div>`).join('')}</div></div>
+<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${pendList}</div>
 <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
  const sensitiveNotice=tk.sensitive&&!d.queued
@@ -863,35 +863,39 @@ reg.act.more=el=>{
  el.textContent=open?'Réduire':'Voir la suite';
 };
 
-// Aperçu d’une pièce jointe dans une fenêtre : image ou PDF, avec bouton de téléchargement.
-reg.act.preview=el=>{
- const url=el.dataset.url,dl=el.dataset.dl,name=el.dataset.n;
- const body=el.dataset.k==='pdf'
-  ?`<iframe class="prev-frame" src="${url}" title="${esc(name)}"></iframe>`
-  :`<div class="prev-img"><img src="${url}" alt="${esc(name)}"></div>`;
+// Fenêtre d’aperçu commune : affiche le fichier directement (image ou PDF), sans bouton intermédiaire.
+// La fermeture retire seulement la fenêtre : la vue n’est pas reconstruite, le défilement reste en place.
+// Sur un PDF que le navigateur mobile refuse d’afficher dans un cadre, un lien de secours reste disponible.
+function openPreview({url,dl,name,kind,title,hint=''}){
+ const body=kind==='pdf'
+  ?`<iframe class="prev-frame" src="${esc(url)}" title="${esc(name)}"></iframe>
+    <p class="hint prev-fallback">Le document ne s’affiche pas ici ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le document</a></p>`
+  :`<div class="prev-img"><img src="${esc(url)}" alt="${esc(name)}"></div>`;
  openModal(`<div class="mbox preview">
-<div class="mbody prev-body"><p class="t">${esc(name)}</p>${body}</div>
-<div class="mfoot"><a class="btn" href="${dl}" download>Télécharger</a><button class="g" data-a="closeModal">Fermer</button></div>
+<div class="mbody prev-body">
+ <p class="t">${esc(title||name)}</p>
+ ${hint?`<p class="hint">${esc(hint)}</p>`:''}
+ ${body}
+</div>
+<div class="mfoot"><a class="btn" href="${esc(dl||url)}" download>Télécharger</a><button class="g" data-a="closePreview">Fermer</button></div>
 </div>`);
+}
+
+// Ferme l’aperçu sans recharger la vue : la position de défilement est conservée.
+reg.act.closePreview=()=>{closeModal()};
+
+// Aperçu d’une pièce déjà envoyée (fiche) : servi par le serveur.
+reg.act.preview=el=>{
+ openPreview({url:el.dataset.url,dl:el.dataset.dl,name:el.dataset.n,kind:el.dataset.k});
 };
 
-// Aperçu d’une pièce jointe en attente. La copie locale (si elle existe, juste après le téléversement) évite
-// un aller-retour ; sinon l’aperçu est servi par le serveur. Dans les deux cas, le nom est affiché en titre.
+// Aperçu d’une pièce en attente. La copie locale (juste après le téléversement) évite un aller-retour ;
+// sinon l’aperçu est servi par le serveur. Dans les deux cas, le nom est affiché en titre.
 reg.act.pendPreview=el=>{
  const id=Number(el.dataset.id),name=el.dataset.n,kind=el.dataset.k;
  const loc=LOCAL_ATT.get(id);
  const url=loc?loc.blobUrl:`/api/tickets?id=${S.tid}&attachment=${id}&inline=1`;
- const body=kind==='pdf'
-  ?`<iframe class="prev-frame" src="${url}" title="${esc(name)}"></iframe>`
-  :`<div class="prev-img"><img src="${url}" alt="${esc(name)}"></div>`;
- openModal(`<div class="mbox preview">
-<div class="mbody prev-body">
- <p class="t">Avant envoi : ${esc(name)}</p>
- <p class="hint">Vérifiez que c’est le bon document. Il sera envoyé avec le message, sauf annulation.</p>
- ${body}
-</div>
-<div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div>
-</div>`);
+ openPreview({url,dl:`/api/tickets?id=${S.tid}&attachment=${id}`,name,kind,title:`Avant envoi : ${name}`,hint:'Vérifiez que c’est le bon document. Il sera envoyé avec le message, sauf annulation.'});
 };
 
 // ---------- Éditeur : mise en forme, emojis, pièces jointes ----------
