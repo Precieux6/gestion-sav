@@ -874,21 +874,29 @@ function openPdfTab(url){
  if(!w)say('Le navigateur a bloqué l’ouverture. Autorisez les fenêtres pour ce site, ou utilisez le bouton Télécharger.',false);
 }
 
-// Fenêtre d’aperçu commune : affiche l’image directement, ou le PDF sur ordinateur.
-// La fermeture retire seulement la fenêtre : la vue n’est pas reconstruite, le défilement reste en place.
+// Fenêtre d’aperçu commune. Sur écran étroit, la fenêtre prend tout l’écran avec une barre « ← Retour » bien visible
+// (le bouton « Fermer » seul n’était pas repéré sur téléphone). La fermeture retire seulement la fenêtre :
+// la vue n’est pas reconstruite, le défilement reste en place.
 function openPreview({url,dl,name,kind,title,hint=''}){
+ const narrow=isNarrow();
  const body=kind==='pdf'
   ?`<iframe class="prev-frame" src="${esc(url)}" title="${esc(name)}"></iframe>
     <p class="hint prev-fallback">Le document ne s’affiche pas ici ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le document</a></p>`
   :`<div class="prev-img"><img src="${esc(url)}" alt="${esc(name)}"></div>`;
+ const bar=narrow
+  ?`<div class="prev-bar"><button class="g prev-back" data-a="closePreview" aria-label="Retour à la fiche">← Retour</button><span class="prev-title">${esc(title||name)}</span></div>`
+  :'';
  openModal(`<div class="mbox preview">
 <div class="mbody prev-body">
- <p class="t">${esc(title||name)}</p>
+ ${bar}
+ ${narrow?'':`<p class="t">${esc(title||name)}</p>`}
  ${hint?`<p class="hint">${esc(hint)}</p>`:''}
  ${body}
 </div>
 <div class="mfoot"><a class="btn" href="${esc(dl||url)}" download>Télécharger</a><button class="g" data-a="closePreview">Fermer</button></div>
 </div>`);
+ // Plein écran sur écran étroit : classe posée sur l’overlay, retirée à la fermeture.
+ document.querySelector('#modal .overlay')?.classList.toggle('preview-full',narrow);
 }
 
 // Ferme l’aperçu sans recharger la vue : la position de défilement est conservée.
