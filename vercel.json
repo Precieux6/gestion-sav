@@ -1,6 +1,8 @@
 {
  "functions":{"api/*.js":{"maxDuration":60}},
  "rewrites":[
-  {"source":"/api/absences","destination":"/api/team?module=absences"}
+  {"source":"/api/absences","destination":"/api/team?module=absences"},
+  {"source":"/api/r/:t","destination":"/api/team?module=read&t=:t"},
+  {"source":"/api/brevo","destination":"/api/team?module=brevo"}
  ]
 }
