@@ -208,3 +208,7 @@ create table if not exists read_receipts(
  note_viewed_by text,
  note_viewed_at timestamptz);
 create index if not exists read_receipts_svc on read_receipts(service_id,sent_at);
+
+-- v0.17.1 : première consultation d’une note interne (voir db/migrations/0.17.1-notes-vues.sql)
+alter table messages add column if not exists note_viewed_by text;
+alter table messages add column if not exists note_viewed_at timestamptz;
