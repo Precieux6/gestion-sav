@@ -21,8 +21,18 @@ const MAX_PENDING=8;
 const PAGE_SIZE=15;
 
 // Contenu des pièces jointes téléversées, pour l'aperçu avant envoi (id serveur -> {filename, mime, size, blobUrl}).
-// Les blob: sont libérés à la fermeture de la fiche ticket.
+// Les blob: sont libérés après envoi réussi, à la suppression d'une pièce, et au changement de ticket.
 const LOCAL_ATT=new Map();
+
+// Libère les copies locales : révoque les blob: et vide la table. Ne touche jamais au serveur.
+// ids : sous-ensemble à libérer (envoi partiel) ; sinon tout est libéré.
+function purgeLocalAtt(ids=null){
+ for(const [id,loc] of [...LOCAL_ATT]){
+  if(ids&&!ids.includes(id))continue;
+  try{URL.revokeObjectURL(loc.blobUrl)}catch{}
+  LOCAL_ATT.delete(id);
+ }
+}
 
 const toHtml=t=>esc(t).replace(/\r?\n/g,'<br>');
 const fmtSize=n=>n<1024?n+' o':n<1048576?Math.round(n/1024)+' Ko':(n/1048576).toFixed(1)+' Mo';
@@ -468,8 +478,12 @@ reg.act.aPage=el=>{APAGE=Number(el.dataset.p)||1;return load()};
 // ---------- Fiche ticket ----------
 reg.views.ticket=async()=>{
  await flush(); // envoie le brouillon en cours avant tout rechargement de la fiche
- // Changer de ticket referme le volet de l’historique.
- if(LAST_TID!==S.tid){HIST_OPEN=false;LAST_TID=S.tid}
+ // Changer de ticket referme le volet de l’historique, et libère les copies locales de l’ancien ticket.
+ if(LAST_TID!==S.tid){
+  HIST_OPEN=false;
+  if(LAST_TID!==null)purgeLocalAtt();
+  LAST_TID=S.tid;
+ }
  const me=S.me;
  const [d,mac,t,lab]=await Promise.all([
   api(`tickets?id=${S.tid}${S.reveal?'&reveal=1':''}`),
@@ -599,6 +613,11 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
   ?`<div class="note att-recap"><small>Pièces jointes à envoyer</small>${d.pending.map(a=>`<div class="att-recap-line">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></div>`).join('')}</div>`
   :'';
 
+ // Sur ticket sensible, la consultation des pièces jointes est à confirmer avant envoi (en plus de la relecture du message).
+ const attCheck=tk.sensitive&&d.pending.length
+  ?'<label class="chk"><input type="checkbox" id="attok"> J’ai consulté les pièces jointes et vérifié qu’elles sont les bonnes</label>'
+  :'';
+
  const editor=`
 <label class="fld">Salutation<input id="gr" value="${esc(tk.greeting||'')}" placeholder="${esc(tk.customer_name||'')}" data-c="greet"></label>
 ${local?offline.conflictBox(local):''}
@@ -616,7 +635,7 @@ ${dupNote}
 <p class="fld">Votre réponse, à partir du brouillon généré</p>
 <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
 ${local?offline.indicator(local):'<p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>'}
-<div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
+<div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}${attCheck}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
 <div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${pendList}</div>
@@ -683,6 +702,18 @@ async function queueSend(body){
    return api(`tickets?id=${S.tid}&action=queue`,{body:{...body,takeover:true}});
   throw e;
  }
+}
+
+// Rappel avant envoi : la liste des pièces jointes en attente est affichée, et l’envoi attend une confirmation.
+// Renvoie true si l’agent confirme. Sans pièce, aucune question n’est posée.
+function confirmAttachments(){
+ const pills=[...document.querySelectorAll('#atl .att-row')];
+ if(!pills.length)return true;
+ const names=pills.map(p=>{
+  const btn=p.querySelector('.att-pend');
+  return (btn?.textContent||'').replace(/\s+/g,' ').replace(/^👁\s*|^📎\s*/,'').trim();
+ }).filter(Boolean);
+ return confirm(`Envoyer ce message avec ${names.length} pièce(s) jointe(s) :\n\n• ${names.join('\n• ')}\n\nVérifiez que ce sont les bons fichiers.`);
 }
 
 async function draftAct(name,body,ok){
@@ -830,7 +861,7 @@ reg.chg.attFile=async el=>{
    const mime=f.type||'application/octet-stream';
    const r=await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime,data}});
    // Copie locale du fichier réellement choisi, pour vérifier son contenu avant l’envoi.
-   LOCAL_ATT.set(r.id,{filename:f.name,mime,size:f.size,blobUrl:URL.createObjectURL(f)});
+   LOCAL_ATT.set(r.id,{filename:f.name,mime:r.mime||mime,size:f.size,blobUrl:URL.createObjectURL(f)});
    ok++;count++;total+=f.size;
   }catch(e){
    err=e.code==='storage'
@@ -847,8 +878,7 @@ reg.act.attDel=async el=>{
  const id=Number(el.dataset.id);
  try{
   await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id}});
-  const loc=LOCAL_ATT.get(id);
-  if(loc){URL.revokeObjectURL(loc.blobUrl);LOCAL_ATT.delete(id)}
+  purgeLocalAtt([id]);
  }
  catch(e){say(e.message,false)}
  return load();
@@ -861,15 +891,20 @@ reg.act.send=async()=>{
  const text=(ed?.innerText||'').trim();
  if(!text){say('Écrivez un message avant d’envoyer.',false);return load()}
  if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
- const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked;
+ const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked,attOk=!!$('#attok')?.checked;
+ // Rappel des pièces jointes avant envoi : l’agent doit confirmer les noms affichés (pas pour une note interne).
+ if(!note&&!confirmAttachments())return load();
  const html=ed.innerHTML;
+ const sentIds=[...document.querySelectorAll('#atl .att-row')].map(p=>Number(p.dataset.id));
  BUSY=true;
  try{
   dirty=true;await flush();
-  const r=await queueSend({html,note,read_confirmed:read});
+  const r=await queueSend({html,note,read_confirmed:read,attachments_checked:attOk});
   if(r.note){say('Note interne ajoutée.');return load()}
   // Le message est pris en charge par le serveur : la copie locale du brouillon n’a plus d’objet.
   await offline.clear(id);
+  // Les pièces jointes sont désormais dans la file d’envoi : leurs copies locales ne servent plus.
+  purgeLocalAtt(sentIds);
   DUP=null;
   armUndo(id,r.id,r.send_at);
   say('');
