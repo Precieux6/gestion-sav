@@ -68,6 +68,29 @@
 .prev-img img{max-width:100%;height:auto;max-height:78vh;object-fit:contain}
 .prev-frame{width:100%;height:78vh;min-height:420px}
 
+/* Accusé de lecture : en bas de la bulle, discret, hérite de la couleur de la bulle.
+   L’état est porté par data-state, mis à jour par refresh.js. */
+.rcpt{
+ display:block;
+ margin-top:6px;
+ font-size:11px;
+ line-height:1.3;
+ text-align:right;
+ color:inherit;
+ opacity:.8;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+.rcpt[data-state="sent"]::before{content:"✓ "}
+.rcpt[data-state="delivered"]::before{content:"✓✓ "}
+.rcpt[data-state="seen"]{opacity:1;font-weight:600}
+.rcpt[data-state="seen"]::before{content:"✓✓ "}
+.rcpt[data-state="bounced"]{opacity:1;font-weight:600}
+.rcpt[data-state="bounced"]::before{content:"⚠ "}
+/* Notes internes : même présentation, dans le bloc note (fond clair) */
+.note .rcpt{color:var(--m)}
+
 /* Tablette : bulles un peu plus étroites, même espace de 70 px */
 @media (max-width:1100px){
  .rw .bub{width:min(calc(100% - 70px),600px)}
@@ -93,4 +116,5 @@
  .bub .quote-frame{border-radius:8px}
  .bub .att-thumb{width:100%}
  .prev-frame{height:70vh;min-height:300px}
+ .rcpt{font-size:10px}
 }
