@@ -50,6 +50,120 @@ const depuis=iso=>{
  return h<48?`${h} h`:`${Math.round(h/24)} j`;
 };
 
+// ---------- Téléversement : envoi avec suivi de progression, sans recharger la vue ----------
+// Envoie une pièce au serveur (route upload, même contrat que avant) et signale l'avancement en pourcentage.
+// Retourne la réponse JSON du serveur, ou rejette avec un message lisible et un code éventuel.
+function uploadWithProgress(tid,body,onProgress){
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST',`/api/tickets?id=${tid}&action=upload`);
+  xhr.setRequestHeader('content-type','application/json');
+  xhr.withCredentials=true;
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100))};
+  xhr.upload.onloadend=()=>onProgress(100);
+  xhr.onload=()=>{
+   let j={};
+   try{j=JSON.parse(xhr.responseText||'{}')}catch{}
+   if(xhr.status>=200&&xhr.status<300)return resolve(j);
+   const e=new Error(j.error||`Le serveur n’a pas répondu (erreur ${xhr.status}).`);
+   e.code=j.code;e.status=xhr.status;
+   reject(e);
+  };
+  xhr.onerror=()=>{const e=new Error('Connexion interrompue pendant l’envoi. Réessayez.');e.code='network';reject(e)};
+  xhr.onabort=()=>{const e=new Error('Envoi annulé.');e.code='abort';reject(e)};
+  xhr.send(JSON.stringify(body));
+ });
+}
+
+// Panneau de progression : une ligne par fichier en cours ou terminé. Affiché au-dessus de la liste des pièces.
+// Il vit hors de la vue reconstruite : il n'est jamais effacé par un rendu. Les lignes terminées disparaissent après quelques secondes.
+const UPL_HIDE_MS=4000;
+function uplBox(){
+ let box=document.getElementById('upl');
+ if(!box){
+  const anchor=document.getElementById('atl');
+  if(!anchor)return null;
+  box=document.createElement('div');
+  box.id='upl';
+  box.className='upl-panel';
+  box.setAttribute('role','status');
+  box.setAttribute('aria-live','polite');
+  anchor.before(box);
+ }
+ return box;
+}
+function uplRow(name){
+ const box=uplBox();
+ if(!box)return null;
+ const row=document.createElement('div');
+ row.className='upl-row';
+ row.innerHTML=`<div class="upl-head"><span class="upl-name"></span><span class="upl-pct">0 %</span></div>
+  <div class="upl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></div>
+  <div class="upl-state">Envoi en cours…</div>`;
+ row.querySelector('.upl-name').textContent=name;
+ box.appendChild(row);
+ return row;
+}
+function uplSetProgress(row,pct){
+ if(!row)return;
+ row.querySelector('.upl-pct').textContent=`${pct} %`;
+ const bar=row.querySelector('.upl-bar');
+ bar.setAttribute('aria-valuenow',String(pct));
+ row.querySelector('.upl-bar i').style.width=`${pct}%`;
+}
+function uplFinish(row,ok,message){
+ if(!row)return;
+ row.classList.add(ok?'upl-ok':'upl-ko');
+ row.querySelector('.upl-state').textContent=message;
+ if(ok){
+  row.querySelector('.upl-pct').textContent='100 %';
+  setTimeout(()=>row.remove(),UPL_HIDE_MS);
+ }else{
+  // Une erreur reste visible jusqu'à ce que l'agent la ferme.
+  const x=document.createElement('button');
+  x.className='g upl-close';x.type='button';x.textContent='Fermer';
+  x.addEventListener('click',()=>row.remove());
+  row.appendChild(x);
+ }
+}
+
+// Ajoute la pastille d'une pièce téléversée directement dans la liste, sans reconstruire la vue.
+// Même structure que celle du rendu de la fiche (reg.views.ticket), pour que la suppression et l'aperçu fonctionnent.
+function addPendingChip(a,tid){
+ const list=document.getElementById('atl');
+ if(!list)return;
+ const url=`/api/tickets?id=${tid}&attachment=${a.id}&inline=1`;
+ const kind=previewKind(a)||'download';
+ const label=`${esc(a.filename)} · ${fmtSize(a.size)}`;
+ const preview=kind==='download'
+  ?`<a class="att att-pend" href="${esc(url.replace('&inline=1',''))}" target="_blank" rel="noopener" title="Télécharger ${esc(a.filename)}">📎 ${label}</a>`
+  :`<button class="att att-pend" data-a="pendPreview" data-id="${a.id}" data-k="${kind}" data-n="${esc(a.filename)}" title="Voir ${esc(a.filename)} avant envoi">👁 ${label}</button>`;
+ const row=document.createElement('span');
+ row.className='att-row';
+ row.dataset.id=String(a.id);
+ row.innerHTML=`${preview}<button class="g att-del" data-a="attDel" data-id="${a.id}" title="Retirer ${esc(a.filename)}" aria-label="Retirer ${esc(a.filename)}">×</button>`;
+ list.appendChild(row);
+ refreshAttRecap();
+}
+
+// Met à jour le récapitulatif des pièces dans l'aperçu, à partir de la liste affichée (sans rechargement).
+function refreshAttRecap(){
+ const rows=[...document.querySelectorAll('#atl .att-row')];
+ const recap=document.querySelector('#prev .att-recap');
+ if(!recap)return;
+ const lines=rows.map(r=>{
+  const b=r.querySelector('.att-pend');
+  return (b?.textContent||'').replace(/\s+/g,' ').replace(/^👁\s*|^📎\s*/,'').trim();
+ }).filter(Boolean);
+ recap.querySelectorAll('.att-recap-line').forEach(n=>n.remove());
+ for(const l of lines){
+  const d=document.createElement('div');
+  d.className='att-recap-line';
+  d.textContent='📎 '+l;
+  recap.appendChild(d);
+ }
+}
+
 // ---------- Liens et texte des messages ----------
 // Dans le texte courant (messages envoyés, reçus, notes, historique), les liens restent dans le texte.
 // Seul le message cité affiche ses liens sous le texte : « (lien n) » dans le texte, puis la liste « Liens ».
@@ -633,6 +747,7 @@ ${dupNote}
 <div class="fmt" id="fmt" ${S.fmt?'':'hidden'}>${FMT}</div>
 <div class="pal" id="pal" hidden>${COLORS.map(c=>`<button class="sw" data-a="fxColor" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
 <div class="emo" id="emo" hidden>${EMOJIS.map(e=>`<button class="eb" data-a="emo" data-e="${e}">${e}</button>`).join('')}</div>
+<div class="upl-panel" id="upl" role="status" aria-live="polite"></div>
 <div class="att-pend-list" id="atl">${pend}</div>
 <p class="fld">Votre réponse, à partir du brouillon généré</p>
 <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
@@ -640,7 +755,7 @@ ${local?offline.indicator(local):'<p class="hint" id="saved">Brouillon enregistr
 <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}${attCheck}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
-<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${pendList}</div>
+<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div><div class="note att-recap"><small>Pièces jointes à envoyer</small>${d.pending.map(a=>`<div class="att-recap-line">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></div>`).join('')}</div></div>
 <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
  const sensitiveNotice=tk.sensitive&&!d.queued
@@ -840,45 +955,68 @@ reg.act.emo=el=>{
  ed.focus();ex('insertText',el.dataset.e);touched();
 };
 
-// Téléversement : chaque fichier est envoyé à part. Un refus du stockage arrête la série avec un message clair.
-// Chaque fichier réussi garde sa copie locale (LOCAL_ATT) pour l’aperçu instantané.
+// Téléversement : chaque fichier est envoyé à part, avec son propre panneau de progression.
+// La vue n'est jamais reconstruite pendant l'envoi : la position de défilement reste en place.
+// Un refus du stockage arrête la série ; un fichier refusé n'empêche pas les suivants d'être envoyés.
 reg.chg.attFile=async el=>{
  const list=[...el.files];el.value='';
  if(!list.length)return;
  const tid=S.tid;
+ // Le brouillon est sauvegardé avant l'envoi des fichiers, sans rechargement de la vue.
  dirty=true;await flush();
- let ok=0,err='';
- let count=document.querySelectorAll('#atl [data-id]').length;
- let total=(S.ticket?.pending||[]).reduce((n,a)=>n+(a.size||0),0);
+ let count=document.querySelectorAll('#atl .att-row').length;
+ let total=[...document.querySelectorAll('#atl .att-row')].reduce((n,r)=>n+(Number(r.dataset.size)||0),0);
+ let ok=0;
  for(const f of list){
-  if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo : il n’a pas été joint.`;continue}
-  if(count>=MAX_PENDING){err=`Maximum ${MAX_PENDING} pièces jointes par message.`;break}
-  if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message. Les fichiers suivants n’ont pas été joints.';break}
+  if(f.size>MAX_FILE){
+   const row=uplRow(f.name);uplFinish(row,false,'Fichier trop volumineux (2,5 Mo maximum).');
+   continue;
+  }
+  if(count>=MAX_PENDING){
+   const row=uplRow(f.name);uplFinish(row,false,`Maximum ${MAX_PENDING} pièces jointes par message.`);
+   break;
+  }
+  if(total+f.size>MAX_TOTAL){
+   const row=uplRow(f.name);uplFinish(row,false,'Total des pièces jointes : 8 Mo maximum par message.');
+   break;
+  }
+  const row=uplRow(f.name);
   try{
    const data=await readB64(f);
    const mime=f.type||'application/octet-stream';
-   const r=await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime,data}});
+   const r=await uploadWithProgress(tid,{filename:f.name,mime,data},pct=>uplSetProgress(row,pct));
    LOCAL_ATT.set(r.id,{filename:f.name,mime:r.mime||mime,size:f.size,blobUrl:URL.createObjectURL(f)});
+   // La pastille est ajoutée à la liste sans reconstruire la vue.
+   const chip=document.getElementById('atl');
+   if(chip&&tid===S.tid){
+    addPendingChip({id:r.id,filename:f.name,mime:r.mime||mime,size:f.size},tid);
+    const last=chip.querySelector(`.att-row[data-id="${r.id}"]`);
+    if(last)last.dataset.size=String(f.size);
+   }
    ok++;count++;total+=f.size;
+   uplFinish(row,true,'Envoyé.');
   }catch(e){
-   err=e.code==='storage'
-    ? e.message
-    : `« ${f.name} » n’a pas pu être joint : ${e.message}`;
-   if(e.code==='storage')break;
+   if(e.code==='storage'){
+    uplFinish(row,false,e.message);
+    break;
+   }
+   uplFinish(row,false,e.message||'Envoi impossible.');
   }
  }
- if(err)say(err,false);else say(ok>1?`${ok} fichiers joints.`:'Fichier joint.');
- return load();
+ if(ok>1)say(`${ok} fichiers joints.`);
 };
+
+// Retire une pièce en attente : la pastille disparaît du DOM, sans rechargement de la vue.
 reg.act.attDel=async el=>{
  await flush();
  const id=Number(el.dataset.id);
  try{
   await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id}});
   purgeLocalAtt([id]);
+  document.querySelector(`#atl .att-row[data-id="${id}"]`)?.remove();
+  refreshAttRecap();
  }
  catch(e){say(e.message,false)}
- return load();
 };
 
 // Envoi : une note part tout de suite ; une réponse est programmée côté serveur (annulable pendant SEND_DELAY secondes).
@@ -890,7 +1028,7 @@ reg.act.send=async()=>{
  if(S.undo){say('Un envoi est déjà en attente.',false);return load()}
  const id=S.tid,note=!!$('#asnote')?.checked,read=!!$('#lu')?.checked,attOk=!!$('#attok')?.checked;
  // Rappel des pièces jointes avant envoi : l’agent doit confirmer les noms affichés (pas pour une note interne).
- if(!note&&!confirmAttachments())return load();
+ if(!note&&!confirmAttachments())return;
  const html=ed.innerHTML;
  const sentIds=[...document.querySelectorAll('#atl .att-row')].map(p=>Number(p.dataset.id));
  BUSY=true;
