@@ -8,12 +8,15 @@ export const config={api:{bodyParser:{sizeLimit:'4mb'}}};
 
 // Modules servis par cette fonction (limite de 12 fonctions serverless sur le plan Hobby).
 // Chargés seulement à la demande : une erreur dans un module ne fait pas tomber la route équipe, donc la connexion.
+// « read » et « brevo » sont appelés sans session : ils sont traités avant session(), comme les autres modules.
 const MODULES={
  'absences':()=>import('../lib/absences.js'),
  'kb-import':()=>import('../lib/kb-import.js'),
  'transfert':()=>import('../lib/transfer.js'),
  'push':()=>import('../lib/push-api.js'),
- 'sensible':()=>import('../lib/sensitive.js')
+ 'sensible':()=>import('../lib/sensitive.js'),
+ 'read':()=>import('../lib/read-api.js'),
+ 'brevo':()=>import('../lib/brevo-api.js')
 };
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
