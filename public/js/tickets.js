@@ -1,4 +1,4 @@
-// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne, doublons.
+// Tickets : liste paginée (15 par page), archives, fiche, éditeur riche, emojis, pièces jointes, historique du client, envoi programmé (annulable), macros, raccourcis, relances, transfert, régénération du brouillon, brouillon hors ligne, doublons, accusés de lecture.
 import {$,esc,fmtDate,S,api,reg,say,load,go,isOwner,toast,TABS,STAT,SEND_DELAY,LB_LINK,openModal,closeModal} from './core.js';
 import {avatarSvg} from './avatar.js';
 import * as offline from './offline.js';
@@ -52,6 +52,17 @@ const depuis=iso=>{
 
 // Écran étroit (téléphone, tablette) : les PDF ne sont pas affichés dans un cadre, ils s'ouvrent dans un nouvel onglet.
 const isNarrow=()=>matchMedia('(max-width:1099px)').matches;
+
+// ---------- Accusé de lecture : libellé initial et attributs de suivi ----------
+// Le serveur renvoie pour chaque réponse envoyée ou note interne un objet receipt={state,text}.
+// En l’absence de cet objet, la réponse affiche « Envoyé » et la note n’affiche rien.
+// L’attribut data-rcpt identifie le message ; refresh.js met à jour le texte et data-state à chaque passage.
+function receiptHtml(m){
+ if(m.direction==='in')return '';
+ const r=m.receipt||(m.direction==='out'?{state:'sent',text:'Envoyé'}:{state:'none',text:''});
+ if(!r.text)return '';
+ return `<span class="rcpt" data-rcpt="${m.id}" data-state="${esc(r.state)}">${esc(r.text)}</span>`;
+}
 
 // ---------- Téléversement : envoi avec suivi de progression, sans recharger la vue ----------
 // Envoie une pièce au serveur (route upload, même contrat que avant) et signale l'avancement en pourcentage.
@@ -655,18 +666,21 @@ reg.views.ticket=async()=>{
  const av=(email,name)=>`<span class="msg-av" aria-hidden="true">${avatarSvg(email||'',name||'Support')}</span>`;
  const thread=d.messages.map(m=>{
   const len=(m.text||'').length;
-  if(m.direction==='note')return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html?linkifyHtml(m.html):renderMailText(m.text||''),len)}${files(m)}</div>`;
-  // Message reçu : avatar du client à droite, bulle à gauche.
+  if(m.direction==='note'){
+   // Note interne : pas de pixel. L’accusé « Vue par … » vient du serveur (note_viewed_by / note_viewed_at).
+   return `<div class="note hi${m.html?' rich':''}"><small>Note interne · ${esc(m.author||'')} · ${fmtDate(m.at)}</small>${boxed(m.id,m.html?linkifyHtml(m.html):renderMailText(m.text||''),len)}${files(m)}${receiptHtml(m)}</div>`;
+  }
+  // Message reçu : avatar du client à droite, bulle à gauche. Aucun accusé côté équipe.
   if(m.direction==='in'){
    const body=m.text==null?'Message masqué dans cette vue.':(m.html?m.html:formatIncoming(m.text,!!m.quote_html));
    const quote=m.quote_html?quoteFrame(m.quote_html):'';
    return `<div class="rw r">${av(tk.customer_email,tk.customer_name)}<div class="bub bc${m.html?' rich':''}"><small>${esc(tk.customer_name||'Client')} · ${fmtDate(m.at)}</small>${mailMeta(m)}${boxed(m.id,body,len)}${quote}${files(m)}</div></div>`;
   }
-  // Message envoyé par l’équipe : avatar du membre à gauche, bulle à droite de l’avatar.
+  // Message envoyé par l’équipe : avatar du membre à gauche, bulle à droite de l’avatar. Accusé en bas de la bulle.
   const baseBody=m.html?linkifyHtml(m.html):renderMailText(m.text||'');
   const hasSig=sigTextPlain&&String(m.text||'').includes(sigTextPlain);
   const withSig=hasSig?baseBody:`${baseBody}<div class="mail-sig">— ${sig}</div>`;
-  return `<div class="rw l">${av('',m.author||me.name)}<div class="bub bt${m.html?' rich':''}"><small>${esc(m.author||'Support')} · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}</div></div>`;
+  return `<div class="rw l">${av('',m.author||me.name)}<div class="bub bt${m.html?' rich':''}"><small>${esc(m.author||'Support')} · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}${receiptHtml(m)}</div></div>`;
  }).join('');
  const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
 
