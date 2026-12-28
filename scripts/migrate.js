@@ -26,7 +26,8 @@ const FILES=[
  '../db/migrations/0.16.8-nettoyage-brouillons.sql',
  '../db/migrations/0.16.9-securite.sql',
  '../db/migrations/0.16.10-message-id-unique.sql',
- '../db/migrations/0.17.0-accuse-lecture.sql'
+ '../db/migrations/0.17.0-accuse-lecture.sql',
+ '../db/migrations/0.17.1-notes-vues.sql'
 ];
 
 const c=new pg.Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});
