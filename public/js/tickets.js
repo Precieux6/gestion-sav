@@ -50,6 +50,9 @@ const depuis=iso=>{
  return h<48?`${h} h`:`${Math.round(h/24)} j`;
 };
 
+// Écran étroit (téléphone, tablette) : les PDF ne sont pas affichés dans un cadre, ils s'ouvrent dans un nouvel onglet.
+const isNarrow=()=>matchMedia('(max-width:1099px)').matches;
+
 // ---------- Téléversement : envoi avec suivi de progression, sans recharger la vue ----------
 // Envoie une pièce au serveur (route upload, même contrat que avant) et signale l'avancement en pourcentage.
 // Retourne la réponse JSON du serveur, ou rejette avec un message lisible et un code éventuel.
@@ -635,7 +638,7 @@ reg.views.ticket=async()=>{
  const sigTextPlain=mySig||`${me.name} ${me.surname||''} · ${S.sv?.name||''}`.trim();
 
  // Pièces jointes des messages : une image s’affiche en miniature cliquable ; un PDF ou un autre fichier en un bouton.
- // Un clic ouvre l’aperçu dans la fenêtre, sans étape intermédiaire, et propose le téléchargement.
+ // Un clic ouvre l’aperçu (ou, sur écran étroit pour un PDF, un nouvel onglet), sans étape intermédiaire.
  const files=m=>{
   const l=(m.attachments||[]).map(a=>{
    const base=`/api/tickets?id=${tk.id}&attachment=${a.id}${S.reveal?'&reveal=1':''}`;
@@ -863,9 +866,16 @@ reg.act.more=el=>{
  el.textContent=open?'Réduire':'Voir la suite';
 };
 
-// Fenêtre d’aperçu commune : affiche le fichier directement (image ou PDF), sans bouton intermédiaire.
+// Ouvre un PDF dans un nouvel onglet. Appelé directement depuis un clic : le navigateur accepte l'ouverture.
+// Sur téléphone et tablette, c'est le seul rendu fiable pour un PDF (les navigateurs mobiles n'affichent pas
+// un PDF dans un cadre et proposent un bouton « Ouvrir » à la place).
+function openPdfTab(url){
+ const w=window.open(url,'_blank','noopener');
+ if(!w)say('Le navigateur a bloqué l’ouverture. Autorisez les fenêtres pour ce site, ou utilisez le bouton Télécharger.',false);
+}
+
+// Fenêtre d’aperçu commune : affiche l’image directement, ou le PDF sur ordinateur.
 // La fermeture retire seulement la fenêtre : la vue n’est pas reconstruite, le défilement reste en place.
-// Sur un PDF que le navigateur mobile refuse d’afficher dans un cadre, un lien de secours reste disponible.
 function openPreview({url,dl,name,kind,title,hint=''}){
  const body=kind==='pdf'
   ?`<iframe class="prev-frame" src="${esc(url)}" title="${esc(name)}"></iframe>
@@ -884,17 +894,20 @@ function openPreview({url,dl,name,kind,title,hint=''}){
 // Ferme l’aperçu sans recharger la vue : la position de défilement est conservée.
 reg.act.closePreview=()=>{closeModal()};
 
-// Aperçu d’une pièce déjà envoyée (fiche) : servi par le serveur.
+// Aperçu d’une pièce déjà envoyée (fiche) : PDF ouvert dans un onglet sur écran étroit, sinon dans la fenêtre.
 reg.act.preview=el=>{
- openPreview({url:el.dataset.url,dl:el.dataset.dl,name:el.dataset.n,kind:el.dataset.k});
+ const kind=el.dataset.k;
+ if(kind==='pdf'&&isNarrow())return openPdfTab(el.dataset.url);
+ openPreview({url:el.dataset.url,dl:el.dataset.dl,name:el.dataset.n,kind});
 };
 
 // Aperçu d’une pièce en attente. La copie locale (juste après le téléversement) évite un aller-retour ;
-// sinon l’aperçu est servi par le serveur. Dans les deux cas, le nom est affiché en titre.
+// sinon l’aperçu est servi par le serveur. PDF : onglet sur écran étroit, fenêtre sinon.
 reg.act.pendPreview=el=>{
  const id=Number(el.dataset.id),name=el.dataset.n,kind=el.dataset.k;
  const loc=LOCAL_ATT.get(id);
  const url=loc?loc.blobUrl:`/api/tickets?id=${S.tid}&attachment=${id}&inline=1`;
+ if(kind==='pdf'&&isNarrow())return openPdfTab(url);
  openPreview({url,dl:`/api/tickets?id=${S.tid}&attachment=${id}`,name,kind,title:`Avant envoi : ${name}`,hint:'Vérifiez que c’est le bon document. Il sera envoyé avec le message, sauf annulation.'});
 };
 
