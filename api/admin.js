@@ -2,6 +2,7 @@ import {q,tx} from '../lib/db.js';
 import {session,fullName} from '../lib/actor.js';
 import {deleteBytes} from '../lib/storage.js';
 import {compare,weeklyDaily} from '../lib/metrics.js';
+import {readLabel,noteLabel} from '../lib/receipts.js';
 
 const NEW='Nouveau',DRAFT='Brouillon prêt',SENT='Envoyé',DONE='Résolu',ADMIN='Transmis à l’administrateur';
 const STATUSES=[NEW,DRAFT,SENT,DONE,ADMIN];
@@ -10,6 +11,9 @@ const YM=/^\d{4}-(0[1-9]|1[0-2])$/;
 const mins=ts=>ts?Math.round((Date.now()-new Date(ts).getTime())/60000):0;
 const clip=(s,n)=>String(s??'').trim().slice(0,n);
 const fail=(res,c,error)=>res.status(c).json({error});
+
+// Nombre maximal de messages demandés en une fois par l’interface (voir MAX_RCPT dans public/js/refresh.js).
+const RCPT_MAX=60;
 
 // Cache court des compteurs : évite de refaire les mêmes requêtes à chaque passage de l’interface.
 // Par espace et par utilisateur, 10 secondes. Propre à chaque instance de fonction : une donnée n’est jamais périmée de plus de 10 s.
@@ -75,6 +79,30 @@ async function counts(sv,me){
  return value;
 }
 
+// Libellés d’accusé de lecture pour une liste d’identifiants de messages.
+// Seuls les messages de l’espace courant sont lus ; un identifiant étranger ou invalide est ignoré.
+// Réponses envoyées : readLabel à partir de read_receipts. Notes : noteLabel à partir de messages.note_viewed_*.
+async function receipts(sv,req,res){
+ const ids=[...new Set(String(req.query.ids||'').split(',').map(x=>Number(x)).filter(n=>Number.isInteger(n)&&n>0))].slice(0,RCPT_MAX);
+ if(!ids.length)return res.json({labels:{}});
+ const msgs=(await q(
+  `select m.id,m.direction,m.note_viewed_by,m.note_viewed_at,
+    r.sent_at,r.delivered_at,r.opened_at,r.bounced_at
+   from messages m
+   join tickets t on t.id=m.ticket_id
+   left join read_receipts r on r.message_id=m.id
+   where t.service_id=$1 and m.id=any($2::bigint[]) and m.direction in ('out','note')`,
+  [sv.id,ids])).rows;
+ const labels={};
+ for(const m of msgs){
+  labels[String(m.id)]=m.direction==='note'
+   ?noteLabel(m.note_viewed_by,m.note_viewed_at)
+   :readLabel(m.sent_at?{sent_at:m.sent_at,delivered_at:m.delivered_at,opened_at:m.opened_at,bounced_at:m.bounced_at}:null);
+ }
+ return res.json({labels});
+}
+
+// Tableau de bord : indicateurs d’ensemble pour l’espace, avec les délais et le taux de réponses sans modification.
 async function dashboard(sv,me){
  const [tot,st,cat,del,rep]=await Promise.all([
   q('select count(*)::int n from tickets where service_id=$1',[sv.id]),
@@ -310,6 +338,8 @@ export default async function h(req,res){
   if(req.method==='GET'){
    // Compteurs du menu et du tableau de bord : nombres seulement, rafraîchis à intervalle régulier.
    if(view==='counts')return res.json(await counts(sv,me));
+   // Libellés d’accusé de lecture : accessibles à tous les membres, pour les tickets qu’ils consultent.
+   if(view==='receipts')return receipts(sv,req,res);
    if(view==='relances')return res.json({items:await relances(sv,me)});
    if(view==='demandes')return res.json({items:await demandes(sv,me)});
    if(view==='dash')return res.json(await dashboard(sv,me));
