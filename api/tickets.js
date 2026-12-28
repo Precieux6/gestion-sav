@@ -3,6 +3,7 @@ import {session,fullName} from '../lib/actor.js';
 import {findDuplicate,whenLabel} from '../lib/duplicates.js';
 import {fillVariables} from '../lib/variables.js';
 import {splitIncoming,quoteHtml,restructureQuoteHtml,structureBody} from '../lib/quote-text.js';
+import {readLabel,noteLabel} from '../lib/receipts.js';
 
 // Modules chargés à la demande : une panne de l’un d’eux ne doit pas faire tomber la liste, les archives ou la fiche.
 const rich=()=>import('../lib/rich.js');
@@ -226,13 +227,24 @@ async function listTickets(sv,actor,qs){
  return {items,counts,total,page,pages,page_size:PAGE_SIZE};
 }
 
+// Accusés de lecture des messages d’un ticket, chargés en une seule requête.
+// Renvoie une Map message_id -> ligne read_receipts. Une note sans accusé n’a pas de ligne.
+async function receiptsOf(messageIds){
+ if(!messageIds.length)return new Map();
+ const rows=(await q(
+  'select message_id,sent_at,delivered_at,opened_at,bounced_at from read_receipts where message_id=any($1::bigint[])',
+  [messageIds])).rows;
+ return new Map(rows.map(r=>[String(r.message_id),r]));
+}
+
 async function detail(sv,t,reveal,who){
  const {fillMarkers}=await library();
  const masked=!!t.sensitive&&!reveal;
  if(t.sensitive&&reveal)await ev(sv.id,t.id,who,'Message complet affiché');
  const att=(await q('select id,message_id,kind,filename,size,mime from attachments where ticket_id=$1 order by id',[t.id])).rows;
- const messages=(await q('select id,direction,body_text,body_html,author_name,created_at,meta from messages where ticket_id=$1 order by created_at',[t.id])).rows
-  .map(m=>{
+ const rawMsgs=(await q('select id,direction,body_text,body_html,author_name,created_at,meta,note_viewed_by,note_viewed_at from messages where ticket_id=$1 order by created_at',[t.id])).rows;
+ const rcpts=await receiptsOf(rawMsgs.filter(m=>m.direction!=='in').map(m=>m.id));
+ const messages=rawMsgs.map(m=>{
    const mine=att.filter(a=>a.message_id!=null&&String(a.message_id)===String(m.id));
    const hide=masked&&m.direction==='in';
    const md=m.meta||{};
@@ -242,6 +254,10 @@ async function detail(sv,t,reveal,who){
    const quote=md.quote_html?restructureQuoteHtml(md.quote_html):(split&&split.quote?quoteHtml(split.quote.slice(0,20000)):null);
    const raw=split?split.main:m.body_text;
    const text=hide?null:(m.direction==='in'&&!m.body_html?structureBody(raw):raw);
+   // Accusé : réponse envoyée (pixel, Brevo) ou note interne (première consultation). Rien pour un message reçu.
+   let receipt=null;
+   if(m.direction==='out')receipt=readLabel(rcpts.get(String(m.id))||null);
+   if(m.direction==='note')receipt=noteLabel(m.note_viewed_by,m.note_viewed_at);
    return {id:m.id,direction:m.direction,author:m.author_name,at:m.created_at,
     text,
     html:m.direction==='in'?null:(m.body_html||null),
@@ -250,7 +266,8 @@ async function detail(sv,t,reveal,who){
      :null,
     quote_html:m.direction==='in'&&!hide?(quote||null):null,
     attachments:hide?[]:mine.map(a=>({id:a.id,filename:a.filename,size:a.size,mime:a.mime})),
-    hidden_att:hide?mine.length:0};
+    hidden_att:hide?mine.length:0,
+    receipt};
   });
  const pending=att.filter(a=>a.kind==='out'&&a.message_id==null).map(a=>({id:a.id,filename:a.filename,size:a.size}));
  const events=(await q('select actor,label,created_at from events where ticket_id=$1 order by created_at desc',[t.id])).rows;
@@ -333,6 +350,8 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(b.note){
    const n=(await q("insert into messages(ticket_id,direction,body_text,body_html,author_name) values($1,'note',$2,$3,$4) returning id",[t.id,text,clean,who])).rows[0];
    if(atts.length)await q('update attachments set message_id=$1 where id=any($2::bigint[])',[n.id,atts.map(a=>a.id)]);
+   // Une note est vue par son auteur au moment de l’enregistrement : l’accusé s’affiche « Vue par … » dès l’envoi.
+   await q('update messages set note_viewed_by=$2,note_viewed_at=now() where id=$1',[n.id,who]);
    await ev(sid,t.id,who,'Note interne ajoutée');
    return res.json({ok:true,note:true});
   }
@@ -396,6 +415,15 @@ async function action(act,req,res,sv,actor,who,t,b){
   if(!p)return res.json({ok:true,gone:true});
   await q('update tickets set draft=$2,draft_html=$3,updated_at=now() where id=$1',[t.id,p.body,p.html]);
   await ev(sid,t.id,who,'Envoi annulé : message revenu dans l’éditeur');
+  return res.json({ok:true});
+ }
+
+ // Première consultation d’une note interne par un membre : enregistrée une seule fois, sans écraser la première date.
+ case 'view-note':{
+  const mid=Number(b.id);
+  if(!Number.isInteger(mid)||mid<=0)return fail(res,400,'Note invalide.');
+  await q(`update messages set note_viewed_by=coalesce(note_viewed_by,$3),note_viewed_at=coalesce(note_viewed_at,now())
+   where id=$1 and ticket_id=$2 and direction='note'`,[mid,t.id,who]);
   return res.json({ok:true});
  }
 
