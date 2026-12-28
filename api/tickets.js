@@ -87,7 +87,7 @@ async function storeAtt(sid,tid,filename,mime,buf){
 
 async function pendingAtts(tid){
  return (await q(
-  "select id,filename,mime,data,stored_in,storage_key from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",
+  "select id,filename,mime,size,data,stored_in,storage_key from attachments where ticket_id=$1 and kind='out' and message_id is null order by id limit $2",
   [tid,MAX_PENDING])).rows;
 }
 
@@ -307,7 +307,7 @@ async function action(act,req,res,sv,actor,who,t,b){
   let id;
   try{id=await storeAtt(sid,t.id,filename,mime,buf)}
   catch(e){return storageError(res,e)}
-  return res.json({ok:true,id,filename,size:buf.length});
+  return res.json({ok:true,id,filename,size:buf.length,mime});
  }
 
  case 'attach-remove':{
@@ -340,7 +340,15 @@ async function action(act,req,res,sv,actor,who,t,b){
    return fail(res,409,'Ticket pris en charge par un autre membre.',{code:'owner',owner:await ownerName(t.owner_id)});
   const ph=text.match(/\[[^\]]+\]/);
   if(ph)return fail(res,400,'Le message contient encore un marqueur à compléter : '+ph[0]+'.');
-  if(t.sensitive&&!b.read_confirmed)return fail(res,400,'Pour un ticket sensible, confirmez que vous avez relu le message complet.');
+
+  // Ticket sensible : la relecture du message complet ET la consultation des pièces jointes doivent être confirmées.
+  // Le contrôle est fait ici, côté serveur : une requête qui contourne l’interface reste refusée.
+  if(t.sensitive){
+   if(!b.read_confirmed)
+    return fail(res,400,'Pour un ticket sensible, confirmez que vous avez relu le message complet.');
+   if(atts.length&&!b.attachments_checked)
+    return fail(res,400,'Pour un ticket sensible, confirmez que vous avez consulté les pièces jointes avant l’envoi.');
+  }
 
   // Doublon d’envoi : même texte déjà envoyé ou en attente. Contrôlé avant la file et avant « envoi déjà en attente ».
   // Le message ne contient ni le texte du client ni le texte envoyé : seulement la date d’un envoi passé.
@@ -368,7 +376,9 @@ async function action(act,req,res,sv,actor,who,t,b){
    [sid,t.id,actor.id,who,clean,text,!!b.read_confirmed,atts.map(a=>a.id),String(SEND_DELAY),sigRow?.signature||null])).rows[0];
   await q('update tickets set draft=null,draft_html=null,updated_at=now() where id=$1',[t.id]);
   await ev(sid,t.id,who,'Envoi programmé (annulable)');
-  return res.json({ok:true,id:p.id,send_at:p.send_at});
+  // Noms des pièces jointes renvoyés à l’interface, pour le rappel avant envoi (aucun contenu).
+  const names=atts.map(a=>({id:a.id,filename:a.filename,size:a.size}));
+  return res.json({ok:true,id:p.id,send_at:p.send_at,attachments:names});
  }
 
  case 'flush':{
