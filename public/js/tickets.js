@@ -20,7 +20,8 @@ const MAX_PENDING=8;
 // Nombre de tickets par page : doit rester identique à api/tickets.js.
 const PAGE_SIZE=15;
 
-// Contenu des pièces jointes téléversées, pour l'aperçu avant envoi (id serveur -> {filename, mime, size, blobUrl}).
+// Copies locales des pièces téléversées pendant cette session (id serveur -> {filename, mime, size, blobUrl}).
+// Sert uniquement à l'aperçu instantané ; sans copie, l'aperçu passe par le serveur.
 // Les blob: sont libérés après envoi réussi, à la suppression d'une pièce, et au changement de ticket.
 const LOCAL_ATT=new Map();
 
@@ -586,14 +587,15 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
  const draftHtml=local?local.html:serverDraft;
  // Brouillon local non synchronisé et versions concordantes : il est envoyé dès l’affichage.
  if(local?.push)setTimeout(()=>offline.pushDraft(tk.id),0);
- // Pièces en attente : sur mobile, chacune est une pleine largeur tactile ; l’aperçu est disponible
- // tant que le fichier est encore en mémoire (téléversé pendant cette session), sinon seul son nom s’affiche.
+ // Pièces en attente : toujours cliquables. L’aperçu passe par le serveur (route inline), que la copie locale
+ // existe ou non. La copie locale ne sert qu’à l’aperçu instantané juste après le téléversement.
  const pend=d.pending.map(a=>{
-  const local=LOCAL_ATT.get(a.id);
+  const url=`/api/tickets?id=${tk.id}&attachment=${a.id}&inline=1`;
+  const kind=previewKind(a)||'download';
   const label=`${esc(a.filename)} · ${fmtSize(a.size)}`;
-  const preview=local
-   ?`<button class="att att-pend" data-a="attPreview" data-id="${a.id}" title="Voir ${esc(a.filename)} avant envoi">👁 ${label}</button>`
-   :`<span class="att att-pend att-static">📎 ${label}</span>`;
+  const preview=kind==='download'
+   ?`<a class="att att-pend" href="${esc(url.replace('&inline=1',''))}" target="_blank" rel="noopener" title="Télécharger ${esc(a.filename)}">📎 ${label}</a>`
+   :`<button class="att att-pend" data-a="pendPreview" data-id="${a.id}" data-k="${kind}" data-n="${esc(a.filename)}" title="Voir ${esc(a.filename)} avant envoi">👁 ${label}</button>`;
   return `<span class="att-row" data-id="${a.id}">${preview}<button class="g att-del" data-a="attDel" data-id="${a.id}" title="Retirer ${esc(a.filename)}" aria-label="Retirer ${esc(a.filename)}">×</button></span>`;
  }).join('');
 
@@ -758,22 +760,18 @@ reg.act.preview=el=>{
 </div>`);
 };
 
-// Aperçu d’une pièce jointe AVANT envoi, depuis la copie locale du fichier choisi (aucun aller-retour serveur).
-// Le nom du fichier est affiché en titre pour vérifier qu’on a bien choisi le bon document.
-reg.act.attPreview=el=>{
- const id=Number(el.dataset.id),loc=LOCAL_ATT.get(id);
- if(!loc){say('Aperçu indisponible : rechargez la page pour retrouver le fichier.',false);return}
- const kind=previewKind({mime:loc.mime,filename:loc.filename});
- if(!kind){
-  say('Aperçu impossible pour ce format : le fichier sera envoyé tel quel.',false);
-  return;
- }
+// Aperçu d’une pièce jointe en attente. La copie locale (si elle existe, juste après le téléversement) évite
+// un aller-retour ; sinon l’aperçu est servi par le serveur. Dans les deux cas, le nom est affiché en titre.
+reg.act.pendPreview=el=>{
+ const id=Number(el.dataset.id),name=el.dataset.n,kind=el.dataset.k;
+ const loc=LOCAL_ATT.get(id);
+ const url=loc?loc.blobUrl:`/api/tickets?id=${S.tid}&attachment=${id}&inline=1`;
  const body=kind==='pdf'
-  ?`<iframe class="prev-frame" src="${loc.blobUrl}" title="${esc(loc.filename)}"></iframe>`
-  :`<div class="prev-img"><img src="${loc.blobUrl}" alt="${esc(loc.filename)}"></div>`;
+  ?`<iframe class="prev-frame" src="${url}" title="${esc(name)}"></iframe>`
+  :`<div class="prev-img"><img src="${url}" alt="${esc(name)}"></div>`;
  openModal(`<div class="mbox preview">
 <div class="mbody prev-body">
- <p class="t">Avant envoi : ${esc(loc.filename)}</p>
+ <p class="t">Avant envoi : ${esc(name)}</p>
  <p class="hint">Vérifiez que c’est le bon document. Il sera envoyé avec le message, sauf annulation.</p>
  ${body}
 </div>
@@ -843,7 +841,7 @@ reg.act.emo=el=>{
 };
 
 // Téléversement : chaque fichier est envoyé à part. Un refus du stockage arrête la série avec un message clair.
-// Chaque fichier réussi garde sa copie locale (LOCAL_ATT) pour l’aperçu avant envoi.
+// Chaque fichier réussi garde sa copie locale (LOCAL_ATT) pour l’aperçu instantané.
 reg.chg.attFile=async el=>{
  const list=[...el.files];el.value='';
  if(!list.length)return;
@@ -860,7 +858,6 @@ reg.chg.attFile=async el=>{
    const data=await readB64(f);
    const mime=f.type||'application/octet-stream';
    const r=await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime,data}});
-   // Copie locale du fichier réellement choisi, pour vérifier son contenu avant l’envoi.
    LOCAL_ATT.set(r.id,{filename:f.name,mime:r.mime||mime,size:f.size,blobUrl:URL.createObjectURL(f)});
    ok++;count++;total+=f.size;
   }catch(e){
