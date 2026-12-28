@@ -64,6 +64,19 @@ function receiptHtml(m){
  return `<span class="rcpt" data-rcpt="${m.id}" data-state="${esc(r.state)}">${esc(r.text)}</span>`;
 }
 
+// Notes déjà signalées comme vues depuis cet appareil : évite un appel serveur à chaque affichage de la fiche.
+const NOTES_SEEN=new Set();
+// Pour une note que l’agent courant n’a pas encore vue, enregistre la première consultation (une seule fois).
+// Appel sans rechargement de la vue : le serveur ne modifie jamais une date déjà enregistrée.
+function markNotesSeen(tid,notes){
+ for(const m of notes){
+  const key=`${tid}:${m.id}`;
+  if(NOTES_SEEN.has(key))continue;
+  NOTES_SEEN.add(key);
+  api(`tickets?id=${tid}&action=view-note`,{body:{id:m.id}}).catch(()=>NOTES_SEEN.delete(key));
+ }
+}
+
 // ---------- Téléversement : envoi avec suivi de progression, sans recharger la vue ----------
 // Envoie une pièce au serveur (route upload, même contrat que avant) et signale l'avancement en pourcentage.
 // Retourne la réponse JSON du serveur, ou rejette avec un message lisible et un code éventuel.
@@ -683,6 +696,10 @@ reg.views.ticket=async()=>{
   return `<div class="rw l">${av('',m.author||me.name)}<div class="bub bt${m.html?' rich':''}"><small>${esc(m.author||'Support')} · ${fmtDate(m.at)}</small>${boxed(m.id,withSig,len)}${files(m)}${receiptHtml(m)}</div></div>`;
  }).join('');
  const reveal=d.masked?'<div class="acts"><button class="g" data-a="reveal">Afficher le message complet</button></div>':'';
+
+ // Notes du ticket non vues par l’agent courant : signalées au serveur après l’affichage (voir markNotesSeen).
+ const unseenNotes=d.messages.filter(m=>m.direction==='note'&&m.receipt&&m.receipt.state==='none');
+ if(unseenNotes.length)setTimeout(()=>markNotesSeen(tk.id,unseenNotes),0);
 
  const reqs=d.requests.map(r=>`<div class="note"><small>Demande à l’administrateur · ${esc(r.requested_by||'')} · ${fmtDate(r.created_at)}</small>${esc(r.situation)}</div>`+
  (r.answer
