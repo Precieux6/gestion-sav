@@ -1,4 +1,4 @@
-/* Pièces jointes en attente d’envoi : liste, aperçu avant envoi, retrait, récapitulatif.
+/* Pièces jointes en attente d’envoi : liste, aperçu avant envoi, retrait, récapitulatif, panneau de progression.
    Chargé après harmonie.css et avant mailview.css. Toutes les couleurs viennent des variables du thème. */
 
 /* ---------- Liste des pièces en attente (sous la barre d’outils de l’éditeur) ---------- */
@@ -8,10 +8,18 @@
 /* Une ligne : aperçu à gauche, bouton de retrait à droite */
 .att-row{display:flex;align-items:stretch;gap:6px;min-width:0;width:100%}
 
-/* Pastille cliquable (aperçu) ou statique (fichier sans copie locale) */
-.att-pend{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:10px;font-size:13px;line-height:1.3;text-align:left;overflow-wrap:anywhere;white-space:normal}
-button.att-pend{background:var(--card2);color:var(--tx);border:.5px solid var(--or)}
-button.att-pend:hover:not(:disabled){background:var(--card);transform:none;filter:none}
+/* Pastille cliquable (aperçu) ou statique. La couleur du texte est fixée par le thème,
+   dans tous les états (repos, survol, focus, activation), pour rester lisible sur fond clair comme sombre. */
+.att-pend,
+.att-pend:link,
+.att-pend:visited,
+.att-pend:hover,
+.att-pend:focus,
+.att-pend:active{color:var(--tx)}
+.att-pend{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:10px;font-size:13px;line-height:1.3;text-align:left;overflow-wrap:anywhere;white-space:normal;text-decoration:none}
+button.att-pend{background:var(--card2);border:.5px solid var(--or)}
+button.att-pend:hover:not(:disabled),
+button.att-pend:focus-visible{background:var(--card);transform:none;filter:none}
 .att-pend.att-static{background:var(--card2);color:var(--m);border:.5px solid var(--line)}
 
 /* Bouton de retrait : carré, même hauteur que la pastille */
@@ -21,6 +29,35 @@ button.att-pend:hover:not(:disabled){background:var(--card);transform:none;filte
 .att-recap{margin-top:10px}
 .att-recap-line{padding:4px 0;font-size:13px;overflow-wrap:anywhere}
 
+/* ---------- Panneau de progression du téléversement ---------- */
+.upl-panel{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.upl-panel:empty{display:none}
+.upl-row{border:.5px solid var(--line);border-radius:10px;background:var(--card2);color:var(--tx);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.upl-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;min-width:0}
+.upl-name{overflow-wrap:anywhere;min-width:0}
+.upl-pct{color:var(--m);white-space:nowrap}
+.upl-bar{height:8px;background:var(--card);border-radius:4px;overflow:hidden}
+.upl-bar i{display:block;height:100%;width:0;background:var(--or);transition:width .2s ease}
+.upl-state{font-size:12px;color:var(--m);overflow-wrap:anywhere}
+.upl-row.upl-ok .upl-bar i{background:var(--ok)}
+.upl-row.upl-ko{border-color:var(--ko)}
+.upl-row.upl-ko .upl-state{color:var(--ko)}
+.upl-close{align-self:flex-end;min-height:36px}
+
+/* ---------- Aperçu avant envoi : barre de retour (ordinateur et téléphone) ---------- */
+.prev-bar{display:flex;align-items:center;gap:10px;margin:0 0 10px;min-width:0}
+.prev-back{flex:0 0 auto;min-height:40px;padding:8px 14px;font-size:14px;color:var(--tx);border:.5px solid var(--br);background:var(--card)}
+.prev-title{flex:1 1 auto;min-width:0;font-size:14px;color:var(--tx);overflow-wrap:anywhere}
+
+/* Mode plein écran sur téléphone et tablette : la fenêtre occupe toute la hauteur, le PDF prend l’espace restant */
+@media (max-width:1099px){
+ .overlay.preview-full{padding:0}
+ .overlay.preview-full .mbox.preview{max-width:100vw;width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:0}
+ .overlay.preview-full .mbody.prev-body{flex:1 1 auto;display:flex;flex-direction:column;padding:12px}
+ .overlay.preview-full .prev-frame{flex:1 1 auto;height:auto;min-height:0}
+ .overlay.preview-full .mfoot{display:none}
+}
+
 /* ---------- Téléphone : pleine largeur, cibles tactiles ---------- */
 @media (max-width:640px){
  .att-pend-list{gap:8px}
@@ -28,10 +65,14 @@ button.att-pend:hover:not(:disabled){background:var(--card);transform:none;filte
  .att-pend{min-height:44px;padding:10px 12px;font-size:14px}
  .att-del{flex:0 0 44px;width:44px;min-width:44px;min-height:44px}
  .att-recap-line{font-size:14px;padding:6px 0}
+ .prev-back{min-height:44px;font-size:15px}
+ .upl-row{padding:12px}
+ .upl-close{width:100%;min-height:44px}
 }
 
-/* ---------- Aperçu avant envoi (fenêtre commune) ---------- */
-/* Sur téléphone, l’aperçu PDF occupe 70 % de la hauteur, comme dans mailview.css */
-@media (max-width:640px){
- .att-preview-hint{font-size:13px}
-}
+/* ---------- Panneau de gauche : libellé lisible sur le bouton actif, même au survol ---------- */
+.nav button.on,
+.nav button.on:hover,
+.nav button.on:focus-visible,
+.nav button.on:active{color:var(--cr)}
+.nav button:hover:not(:disabled){color:var(--tx)}
