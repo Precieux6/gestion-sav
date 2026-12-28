@@ -20,6 +20,10 @@ const MAX_PENDING=8;
 // Nombre de tickets par page : doit rester identique à api/tickets.js.
 const PAGE_SIZE=15;
 
+// Contenu des pièces jointes téléversées, pour l'aperçu avant envoi (id serveur -> {filename, mime, size, blobUrl}).
+// Les blob: sont libérés à la fermeture de la fiche ticket.
+const LOCAL_ATT=new Map();
+
 const toHtml=t=>esc(t).replace(/\r?\n/g,'<br>');
 const fmtSize=n=>n<1024?n+' o':n<1048576?Math.round(n/1024)+' Ko':(n/1048576).toFixed(1)+' Mo';
 const monthName=d=>new Date(d).toLocaleDateString('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -568,7 +572,16 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
  const draftHtml=local?local.html:serverDraft;
  // Brouillon local non synchronisé et versions concordantes : il est envoyé dès l’affichage.
  if(local?.push)setTimeout(()=>offline.pushDraft(tk.id),0);
- const pend=d.pending.map(a=>`<span class="tag att" data-id="${a.id}">📎 ${esc(a.filename)} · ${fmtSize(a.size)} <a href="#" class="x" data-a="attDel" data-id="${a.id}" title="Retirer">×</a></span>`).join('');
+ // Pièces en attente : sur mobile, chacune est une pleine largeur tactile ; l’aperçu est disponible
+ // tant que le fichier est encore en mémoire (téléversé pendant cette session), sinon seul son nom s’affiche.
+ const pend=d.pending.map(a=>{
+  const local=LOCAL_ATT.get(a.id);
+  const label=`${esc(a.filename)} · ${fmtSize(a.size)}`;
+  const preview=local
+   ?`<button class="att att-pend" data-a="attPreview" data-id="${a.id}" title="Voir ${esc(a.filename)} avant envoi">👁 ${label}</button>`
+   :`<span class="att att-pend att-static">📎 ${label}</span>`;
+  return `<span class="att-row" data-id="${a.id}">${preview}<button class="g att-del" data-a="attDel" data-id="${a.id}" title="Retirer ${esc(a.filename)}" aria-label="Retirer ${esc(a.filename)}">×</button></span>`;
+ }).join('');
 
  const queuedBox=d.queued
   ?`<div class="note hi"><small>Envoi programmé · ${esc(d.queued.by)} · à ${hhmm(d.queued.send_at)}</small>${renderMailText(d.queued.text)}</div>
@@ -579,6 +592,11 @@ ${tk.spam?'<button class="g" data-a="notSpam">Ce n’est pas du spam</button>':'
  // Avertissement de doublon d’envoi : affiché une seule fois, à l’endroit où l’agent écrit.
  const dupNote=DUP&&DUP.tid===tk.id
   ?`<div class="notice" id="dupnote" role="status">${esc(DUP.text)}</div>`
+  :'';
+
+ // Liste des pièces jointes en attente, pour l’aperçu du composeur : nom et taille, sans relecture ailleurs.
+ const pendList=d.pending.length
+  ?`<div class="note att-recap"><small>Pièces jointes à envoyer</small>${d.pending.map(a=>`<div class="att-recap-line">📎 ${esc(a.filename)} <span class="sz">${fmtSize(a.size)}</span></div>`).join('')}</div>`
   :'';
 
  const editor=`
@@ -594,14 +612,14 @@ ${dupNote}
 <div class="fmt" id="fmt" ${S.fmt?'':'hidden'}>${FMT}</div>
 <div class="pal" id="pal" hidden>${COLORS.map(c=>`<button class="sw" data-a="fxColor" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>
 <div class="emo" id="emo" hidden>${EMOJIS.map(e=>`<button class="eb" data-a="emo" data-e="${e}">${e}</button>`).join('')}</div>
-<div class="acts" id="atl">${pend}</div>
+<div class="att-pend-list" id="atl">${pend}</div>
 <p class="fld">Votre réponse, à partir du brouillon généré</p>
 <div id="dr" class="editor" contenteditable="true" role="textbox" aria-multiline="true" data-tid="${tk.id}" data-ph="Écrivez votre réponse…">${draftHtml}</div>
 ${local?offline.indicator(local):'<p class="hint" id="saved">Brouillon enregistré automatiquement · visible par vous seul</p>'}
 <div class="foot"><label class="chk"><input type="checkbox" id="asnote"> Envoyer comme note interne (visible de l’équipe seulement)</label>${tk.sensitive?'<label class="chk"><input type="checkbox" id="lu"> J’ai relu le message complet du client</label>':''}</div>
 <p class="hint">Signature : ${mySig?'votre signature personnelle':sig}</p>
 <div class="acts"><button class="g" data-a="prev">Aperçu</button><button data-a="send">Envoyer</button></div>
-<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${d.pending.length?`<p class="m">Pièces jointes : ${d.pending.map(a=>esc(a.filename)).join(', ')}</p>`:''}</div>
+<div id="prev" class="note rich" ${S.prevOpen?'':'hidden'}>${draftHtml}<div class="mail-sig">— ${sig}</div>${pendList}</div>
 <p class="hint">Ctrl+Entrée pour envoyer. Le message part après ${SEND_DELAY} secondes, sauf annulation. Pièces jointes : 2,5 Mo par fichier, 8 Mo au total par message.</p>`;
 
  const sensitiveNotice=tk.sensitive&&!d.queued
@@ -709,6 +727,29 @@ reg.act.preview=el=>{
 </div>`);
 };
 
+// Aperçu d’une pièce jointe AVANT envoi, depuis la copie locale du fichier choisi (aucun aller-retour serveur).
+// Le nom du fichier est affiché en titre pour vérifier qu’on a bien choisi le bon document.
+reg.act.attPreview=el=>{
+ const id=Number(el.dataset.id),loc=LOCAL_ATT.get(id);
+ if(!loc){say('Aperçu indisponible : rechargez la page pour retrouver le fichier.',false);return}
+ const kind=previewKind({mime:loc.mime,filename:loc.filename});
+ if(!kind){
+  say('Aperçu impossible pour ce format : le fichier sera envoyé tel quel.',false);
+  return;
+ }
+ const body=kind==='pdf'
+  ?`<iframe class="prev-frame" src="${loc.blobUrl}" title="${esc(loc.filename)}"></iframe>`
+  :`<div class="prev-img"><img src="${loc.blobUrl}" alt="${esc(loc.filename)}"></div>`;
+ openModal(`<div class="mbox preview">
+<div class="mbody prev-body">
+ <p class="t">Avant envoi : ${esc(loc.filename)}</p>
+ <p class="hint">Vérifiez que c’est le bon document. Il sera envoyé avec le message, sauf annulation.</p>
+ ${body}
+</div>
+<div class="mfoot"><button class="g" data-a="closeModal">Fermer</button></div>
+</div>`);
+};
+
 // ---------- Éditeur : mise en forme, emojis, pièces jointes ----------
 const ex=(c,v=null)=>document.execCommand(c,false,v);
 const block=tag=>{
@@ -771,13 +812,14 @@ reg.act.emo=el=>{
 };
 
 // Téléversement : chaque fichier est envoyé à part. Un refus du stockage arrête la série avec un message clair.
+// Chaque fichier réussi garde sa copie locale (LOCAL_ATT) pour l’aperçu avant envoi.
 reg.chg.attFile=async el=>{
  const list=[...el.files];el.value='';
  if(!list.length)return;
  const tid=S.tid;
  dirty=true;await flush();
  let ok=0,err='';
- let count=document.querySelectorAll('#atl span[data-id]').length;
+ let count=document.querySelectorAll('#atl [data-id]').length;
  let total=(S.ticket?.pending||[]).reduce((n,a)=>n+(a.size||0),0);
  for(const f of list){
   if(f.size>MAX_FILE){err=`« ${f.name} » dépasse 2,5 Mo : il n’a pas été joint.`;continue}
@@ -785,7 +827,10 @@ reg.chg.attFile=async el=>{
   if(total+f.size>MAX_TOTAL){err='Total des pièces jointes : 8 Mo maximum par message. Les fichiers suivants n’ont pas été joints.';break}
   try{
    const data=await readB64(f);
-   await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime:f.type||'application/octet-stream',data}});
+   const mime=f.type||'application/octet-stream';
+   const r=await api(`tickets?id=${tid}&action=upload`,{body:{filename:f.name,mime,data}});
+   // Copie locale du fichier réellement choisi, pour vérifier son contenu avant l’envoi.
+   LOCAL_ATT.set(r.id,{filename:f.name,mime,size:f.size,blobUrl:URL.createObjectURL(f)});
    ok++;count++;total+=f.size;
   }catch(e){
    err=e.code==='storage'
@@ -799,7 +844,12 @@ reg.chg.attFile=async el=>{
 };
 reg.act.attDel=async el=>{
  await flush();
- try{await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id:+el.dataset.id}})}
+ const id=Number(el.dataset.id);
+ try{
+  await api(`tickets?id=${S.tid}&action=attach-remove`,{body:{id}});
+  const loc=LOCAL_ATT.get(id);
+  if(loc){URL.revokeObjectURL(loc.blobUrl);LOCAL_ATT.delete(id)}
+ }
  catch(e){say(e.message,false)}
  return load();
 };
